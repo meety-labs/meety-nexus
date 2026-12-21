@@ -1,6 +1,7 @@
 import { ApiError, type Api } from './api';
 import { CallOnScreen } from './callOnScreen';
 import { Connection } from './connection';
+import type { Typing } from './contract';
 import type { ActionResult, Call, CallAction, StartOrder } from './types';
 import { waitAfter } from './waits';
 
@@ -27,6 +28,7 @@ export class Session {
   readonly #connection: Connection;
   readonly #screen = new CallOnScreen();
   readonly #listeners = new Set<() => void>();
+  readonly #typing = new Set<(typing: Typing) => void>();
   #snapshot: Snapshot = {
     connection: 'connecting',
     upToDate: false,
@@ -72,6 +74,7 @@ export class Session {
         },
         presence: () => this.#update({ presence: ++this.#news }),
         conversations: () => this.#update({ conversations: ++this.#news }),
+        typing: (typing) => this.#typing.forEach((listener) => listener(typing)),
         lost: () =>
           this.#update({
             connection: 'connecting',
@@ -104,6 +107,14 @@ export class Session {
   renew = () => this.#connection.renew();
 
   getSnapshot = () => this.#snapshot;
+
+  /** Notices of typing, as they come. @returns what ends the listening. */
+  onTyping = (listener: (typing: Typing) => void) => {
+    this.#typing.add(listener);
+    return () => {
+      this.#typing.delete(listener);
+    };
+  };
 
   subscribe = (listener: () => void) => {
     this.#listeners.add(listener);

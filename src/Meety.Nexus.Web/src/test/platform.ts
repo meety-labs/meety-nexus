@@ -1,11 +1,11 @@
-import type { Notifications, Platform, RingTone, ShownCall, Sound } from '../app';
+import type { Notifications, Platform, ShownCall, Sound, ToneName } from '../app';
 
 /** Sound in memory: what is playing now, and what was played once. */
 export class FakeSound implements Sound {
   possible = true;
   ready = true;
-  playing: (RingTone | 'waiting')[] = [];
-  once: RingTone[] = [];
+  playing: ToneName[] = [];
+  once: ToneName[] = [];
   readonly #listeners = new Set<() => void>();
 
   onReady(listener: () => void) {
@@ -19,9 +19,9 @@ export class FakeSound implements Sound {
     return Promise.resolve();
   }
 
-  play(tone: RingTone | 'waiting', signal: AbortSignal, once = false) {
+  play(tone: ToneName, signal: AbortSignal, once = false) {
     if (once) {
-      this.once.push(tone as RingTone);
+      this.once.push(tone);
     } else {
       this.playing.push(tone);
       signal.addEventListener('abort', () => this.playing.splice(this.playing.indexOf(tone), 1));

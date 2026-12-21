@@ -10,7 +10,7 @@ import { Settings, type Ringing } from './settings';
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-const on: Ringing = { sound: true, tone: 'chime' };
+const on: Ringing = { sound: true, tone: 'chime', messageSound: true, messageTone: 'pop' };
 const at = (state: Call['state'], role: Call['role'] = 'recipient', left = 20_000): Call => {
   const { id, version, type, otherUser } = call('1', state, 1);
   const rest = {
@@ -228,21 +228,26 @@ describe('the settings', () => {
     server.settings = { version: 4, settings: { 'web.ringtone': 'from-the-future', other: 'x' } };
     settings.follow(4);
     await settle();
-    expect(last()).toEqual({ sound: true, tone: 'classic' });
+    expect(last()).toEqual({
+      sound: true,
+      tone: 'classic',
+      messageSound: true,
+      messageTone: 'pop',
+    });
     server.settings = { version: 5, settings: { 'web.ringtone': 'soft', 'ring.sound': 'off' } };
     settings.follow(4);
     await settle();
     expect(shown).toHaveLength(1);
     settings.follow(5);
     await settle();
-    expect(last()).toEqual({ sound: false, tone: 'soft' });
+    expect(last()).toEqual({ sound: false, tone: 'soft', messageSound: true, messageTone: 'pop' });
   });
 
   test('a change counts at once and names only itself', async () => {
     settings.follow(0);
     await settle();
     const saved = settings.change({ tone: 'chime' });
-    expect(last()).toEqual({ sound: true, tone: 'chime' });
+    expect(last()).toEqual({ sound: true, tone: 'chime', messageSound: true, messageTone: 'pop' });
     await settle();
     expect(server.requests[0]?.content).toEqual({ settings: { 'web.ringtone': 'chime' } });
     server.settings = { version: 1, settings: { 'web.ringtone': 'chime' } };
@@ -250,7 +255,7 @@ describe('the settings', () => {
     await saved;
     settings.follow(1);
     await settle();
-    expect(last()).toEqual({ sound: true, tone: 'chime' });
+    expect(last()).toEqual({ sound: true, tone: 'chime', messageSound: true, messageTone: 'pop' });
   });
 
   test('quick changes are saved in their order, and nothing jumps back meanwhile', async () => {
@@ -311,7 +316,12 @@ describe('the settings', () => {
     settings.forget();
     settings.follow(0);
     await settle();
-    expect(last()).toEqual({ sound: true, tone: 'classic' });
+    expect(last()).toEqual({
+      sound: true,
+      tone: 'classic',
+      messageSound: true,
+      messageTone: 'pop',
+    });
     expect(server.requests).toHaveLength(0);
   });
 });

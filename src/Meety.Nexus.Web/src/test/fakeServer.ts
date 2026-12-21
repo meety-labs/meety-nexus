@@ -17,6 +17,8 @@ export interface FakeChats {
   messages: Record<string, ChatMessage[]>;
   /** The paths of what was changed, with the method first. */
   changes: string[];
+  /** Grows with every message. */
+  version: number;
 }
 
 /** A server in memory: each opened stream and each request waits until the test answers it. */
@@ -238,11 +240,18 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
     return json(found);
   }
   if (part === 'messages' && method === 'GET') {
-    return json({ messages, version: messages.length, complete: true });
+    // Every change counts as one: the version is the number of changes, and `since` gives all.
+    const thread = /[?&]thread=([^&]+)/.exec(path)?.[1];
+    const shown = thread
+      ? messages.filter(({ id: message, threadId }) => message === thread || threadId === thread)
+      : messages.filter(({ threadId }) => threadId === null);
+    return json({ messages: shown, version: chats.version, complete: true });
   }
   if (part === 'messages' && method === 'POST') {
     const sequence = messages.length + 1;
     const [own] = found.members;
+    const threadId = typeof content.threadId === 'string' ? content.threadId : null;
+    chats.version++;
     const sent: ChatMessage = {
       id: String(content.requestId),
       sequence,
@@ -252,9 +261,20 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
       createdAt: '2026-12-21T10:00:00Z',
       editedAt: null,
       deletedAt: null,
-      changedIn: sequence,
+      changedIn: chats.version,
+      threadId,
+      replies: 0,
+      lastReplyAt: null,
     };
     messages.push(sent);
+    const root = messages.find(({ id: message }) => message === threadId);
+    if (root) {
+      Object.assign(root, {
+        replies: root.replies + 1,
+        lastReplyAt: sent.createdAt,
+        changedIn: chats.version,
+      });
+    }
     return json(sent, 201);
   }
   return new Response(null, { status: 204 });

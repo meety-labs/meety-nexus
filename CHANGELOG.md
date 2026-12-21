@@ -14,6 +14,11 @@ All notable changes are recorded here. The format follows
   devices of the user. The web client has a **Messages** page and a **Message** button on contacts. Switched on by
   default; `NEXUS_MESSAGES=false` switches it off, and `Nexus:Messages:*` sets the limits. Messages are stored readable on the server, without
   end-to-end encryption. The Client API has the requests under `/conversations` and a `conversations` event.
+- Messages: threads of one level (replies to a message, shown beside the conversation and counted under it), and
+  notices of typing (`POST /conversations/{id}/typing` and a `typing` event, passed on and not stored). The web client
+  shows messages in the manner of a chat: grouped by author and day, the newest just above the composer, with small
+  buttons on hover. A new message from somebody else sounds; **Settings**, **Messages** chooses the sound or switches
+  it off (`message.sound` for all clients).
 
 ## [0.4.7] - 2026-12-21
 

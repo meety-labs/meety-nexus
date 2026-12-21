@@ -104,7 +104,7 @@ test('finds out whether the device is signed in, also if the server is away at f
     conversations: noConversations,
     contacts: null,
     devices: null,
-    ringing: { sound: true, tone: 'classic' },
+    ringing: { sound: true, tone: 'classic', messageSound: true, messageTone: 'pop' },
     silenced: null,
     notifications: 'default',
     wakes: 'impossible',
@@ -855,7 +855,12 @@ describe('ringing', () => {
     await server.answer(signedIn, 201);
     await server.event('sync');
     await server.answer({ revision: 1, current: null });
-    expect(client.getState().ringing).toEqual({ sound: true, tone: 'classic' });
+    expect(client.getState().ringing).toEqual({
+      sound: true,
+      tone: 'classic',
+      messageSound: true,
+      messageTone: 'pop',
+    });
   });
 
   test('the page that does not become a meeting falls silent', async () => {

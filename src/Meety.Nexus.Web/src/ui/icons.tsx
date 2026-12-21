@@ -4,8 +4,10 @@ import {
   History,
   Info,
   MessageSquare,
+  MessageSquareReply,
   MonitorSmartphone,
   Moon,
+  Pencil,
   Phone,
   PhoneIncoming,
   PhoneMissed,
@@ -16,6 +18,7 @@ import {
   SquareArrowOutUpRight,
   Star,
   Sun,
+  Trash2,
   Users,
   Video,
   X,
@@ -44,6 +47,9 @@ const icons = {
   external: SquareArrowOutUpRight,
   plus: Plus,
   close: X,
+  reply: MessageSquareReply,
+  edit: Pencil,
+  delete: Trash2,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

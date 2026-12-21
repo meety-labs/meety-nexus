@@ -187,9 +187,15 @@ Under **Messages** you write to other people. Only the members of a conversation
 - **New** starts one with the people you choose. With more than one person, or with a name, it is a group.
 - **Enter** sends; **Shift+Enter** starts a new line. A message that could not be sent yet is marked, and goes out
   when Nexus can be reached again. It is never sent twice.
-- You can **Edit** or **Delete** your own messages, for everybody. A deleted message stays as "Deleted".
+- Point at a message for its buttons: **Reply in thread**, and on your own messages **Edit** and **Delete**, for
+  everybody. A deleted message stays as "Deleted". On a touch screen the buttons are always there.
+- **Reply in thread** opens the message beside the conversation, with its replies. Replies stay out of the
+  conversation; under the message it says how many there are. A reply has no thread of its own.
+- Below the messages you see who is typing there now.
 - What you have seen counts as read on all your devices. The number of unread messages is on **Messages** and in the
-  title of the page.
+  title of the page. Replies in threads do not count as unread.
+- A new message from somebody else sounds, except in the conversation you are looking at. Under **Settings**,
+  **Messages**, you choose the sound, or switch it off on all your devices.
 
 In a group, **Members** shows who is in it. Its owners add and remove people, name it, and decide whether new
 members see earlier messages; by default they see only what is written after they join. Everybody can **Leave**. When

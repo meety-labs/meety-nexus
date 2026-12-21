@@ -193,7 +193,8 @@ planned or not, with the addresses they are mailed to.
 **Messages** are stored as they are written, without end-to-end encryption: whoever can read the database or its
 backups can read them. Nexus shows them only to the members of the conversation, also not in Nexus Admin, and writes
 neither text nor names of conversations to its log. Switch them off with `NEXUS_MESSAGES=false` if that is not
-acceptable for your users.
+acceptable for your users. That somebody is typing is passed on to the other members at once, with IDs only, and not
+stored.
 
 **Who is connected** is known only in memory. People see it of each other if both have saved the other one, and each user can hide it.
 

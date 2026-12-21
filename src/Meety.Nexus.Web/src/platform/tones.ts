@@ -1,6 +1,6 @@
 /** The sounds are calculated, so there are no files to load and no licenses to respect. */
 
-import type { RingTone } from '../app';
+import type { ToneName } from '../app';
 
 interface Note {
   /** Seconds from the beginning. */
@@ -20,7 +20,7 @@ interface Tone {
   notes: Note[];
 }
 
-export const tones: Record<RingTone | 'waiting', Tone> = {
+export const tones: Record<ToneName, Tone> = {
   classic: {
     period: 3,
     volume: 0.5,
@@ -44,6 +44,28 @@ export const tones: Record<RingTone | 'waiting', Tone> = {
     notes: [
       { at: 0, lasts: 1.2, pitches: [392], fades: true },
       { at: 0.5, lasts: 1.6, pitches: [523.3], fades: true },
+    ],
+  },
+  // For new messages: short, played once.
+  pop: {
+    period: 0.45,
+    volume: 0.35,
+    notes: [
+      { at: 0, lasts: 0.12, pitches: [880], fades: true },
+      { at: 0.09, lasts: 0.22, pitches: [1318.5], fades: true },
+    ],
+  },
+  ding: {
+    period: 1,
+    volume: 0.3,
+    notes: [{ at: 0, lasts: 0.75, pitches: [1568, 3136], fades: true }],
+  },
+  knock: {
+    period: 0.4,
+    volume: 0.45,
+    notes: [
+      { at: 0, lasts: 0.07, pitches: [220, 330], fades: true },
+      { at: 0.16, lasts: 0.07, pitches: [220, 330], fades: true },
     ],
   },
   // What a caller hears while it rings at the other end: the European ringing tone.

@@ -22,6 +22,9 @@ const message = (sequence: number, rest: Partial<ChatMessage> = {}): ChatMessage
   editedAt: null,
   deletedAt: null,
   changedIn: sequence,
+  threadId: null,
+  replies: 0,
+  lastReplyAt: null,
   ...rest,
 });
 
@@ -168,7 +171,7 @@ test('an open conversation catches up with what has changed, also with old messa
   });
   conversations.follow(2);
   await settle();
-  expect(calls.pages.at(-1)).toEqual({ since: 6 });
+  expect(calls.pages.at(-1)).toEqual({ since: 6, thread: null });
   const shown = state()?.open?.messages;
   expect(shown?.map(({ text }) => text)).toEqual(['better', null, 'text 9']);
   expect(state()?.open?.older).toBe(true);
@@ -178,7 +181,7 @@ test('an open conversation catches up with what has changed, also with old messa
   answers.pages.push({ messages: [message(300)], version: 400, complete: false });
   conversations.follow(3);
   await settle();
-  expect(calls.pages.slice(-2)).toEqual([{ since: 9 }, {}]);
+  expect(calls.pages.slice(-2)).toEqual([{ since: 9, thread: null }, { thread: null }]);
   expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([300]);
   expect(state()?.open?.older).toBe(true);
 });

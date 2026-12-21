@@ -1,12 +1,21 @@
 export { Client, type ClientState } from './client';
-export type { ChatState, ConversationsState, Outgoing } from './conversations';
+export type {
+  ChatState,
+  ConversationsState,
+  Outgoing,
+  ThreadState,
+  TimelineState,
+} from './conversations';
 export type { HistoryState } from './history';
 export {
+  messageTones,
   ringTones,
   type Notifications,
   type Platform,
   type Push,
+  type MessageTone,
   type RingTone,
+  type ToneName,
   type ShownCall,
   type Sound,
 } from './platform';

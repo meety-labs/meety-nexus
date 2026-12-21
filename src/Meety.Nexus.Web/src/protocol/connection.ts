@@ -1,5 +1,5 @@
 import { ApiError } from './api';
-import { isCounter, isObject } from './contract';
+import { isCounter, isObject, isTyping, type Typing } from './contract';
 import { EventText } from './eventText';
 import { waitAfter } from './waits';
 
@@ -12,6 +12,8 @@ export interface ConnectionEvents {
   presence(): void;
   /** A conversation of the user has changed. The event says nothing more. */
   conversations(): void;
+  /** Another member is typing; a notice that is not understood is left out. */
+  typing(typing: Typing): void;
   /** The stream is gone. News do not arrive until the next `sync`. */
   lost(): void;
   /** The server does not know this device any more. No further attempts are made. */
@@ -165,6 +167,9 @@ export class Connection {
             this.#events.presence();
           } else if (event.name === 'conversations') {
             this.#events.conversations();
+          } else if (event.name === 'typing') {
+            const typing: unknown = JSON.parse(event.data);
+            if (isTyping(typing)) this.#events.typing(typing);
           } else if (event.name === 'heartbeat') {
             outcome.proven = true;
           }

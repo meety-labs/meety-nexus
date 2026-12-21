@@ -38,6 +38,7 @@ import type {
   EditRequest,
   ReadRequest,
   SendRequest,
+  TypingRequest,
   RenameDeviceRequest,
   SettingsRequest,
   SignInByEmailRequest,
@@ -375,11 +376,14 @@ export class Api {
   /** The newest page, or `before` a sequence, or the changes `since` a version. */
   async messages(
     id: string,
-    { before, since }: { before?: number; since?: number } = {},
+    { before, since, thread }: { before?: number; since?: number; thread?: string | null } = {},
     signal?: AbortSignal,
   ): Promise<MessagePage> {
-    const query =
-      before !== undefined ? `?before=${before}` : since !== undefined ? `?since=${since}` : '';
+    const parts = [
+      thread ? `thread=${encodeURIComponent(thread)}` : '',
+      before !== undefined ? `before=${before}` : since !== undefined ? `since=${since}` : '',
+    ].filter(Boolean);
+    const query = parts.length > 0 ? `?${parts.join('&')}` : '';
     return valid(
       (await this.#json('GET', `${conversationPath(id)}/messages${query}`, { signal })).body,
       isMessagePage,
@@ -391,9 +395,10 @@ export class Api {
     id: string,
     requestId: string,
     text: string,
+    threadId: string | null = null,
     signal?: AbortSignal,
   ): Promise<ChatMessage> {
-    const content: SendRequest = { requestId, text };
+    const content: SendRequest = threadId ? { requestId, text, threadId } : { requestId, text };
     return valid(
       (await this.#json('POST', `${conversationPath(id)}/messages`, { content, signal })).body,
       isChatMessage,
@@ -412,6 +417,12 @@ export class Api {
       `${conversationPath(id)}/messages/${encodeURIComponent(messageId)}`,
       {},
     );
+  }
+
+  /** The other members see for a few seconds that the user is typing. Nothing is saved. */
+  async typing(id: string, threadId: string | null = null): Promise<void> {
+    const content: TypingRequest = threadId ? { threadId } : {};
+    await this.#json('POST', `${conversationPath(id)}/typing`, { content });
   }
 
   /** On all devices of the user; it only moves forward. */

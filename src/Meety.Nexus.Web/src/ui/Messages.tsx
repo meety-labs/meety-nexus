@@ -1,7 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Avatar,
+  AvatarStack,
   Button,
+  ChatLayout,
+  ConversationItem,
   EmptyState,
   ErrorMessage,
   IconButton,
@@ -10,7 +13,6 @@ import {
   PersonList,
   PersonRow,
   SearchField,
-  SplitView,
   Switch,
   Tag,
   TextField,
@@ -24,19 +26,21 @@ import type {
   ConversationSummary,
   Person,
 } from '../app';
-import { ConversationView } from './Conversation';
+import { PaneHeader, TimelineView, type TimelineActions } from './Conversation';
 import { Icon } from './icons';
 import { PersonAvatar } from './PersonAvatar';
+import { pictureAddress } from './contactView';
 import { conversationTitle, whenText } from './texts';
 import { useAction } from './useAction';
 import { useContactSearch } from './useContactSearch';
 
-/** What the details show. */
+/** What the middle shows. */
 export type ShownChat = { mode: 'chat' | 'members'; id: string } | { mode: 'new' } | null;
 
 /**
- * The conversations of the user: the list, and one of them, its members, or a new one. Holds what
- * the page needs from the client and gives the views only data and callbacks.
+ * The conversations of the user: the list at the start, one of them in the middle (or its members,
+ * or a new one), and a thread at the end. Holds what the page needs from the client and gives the
+ * views only data and callbacks.
  */
 export function MessagesPage({
   client,
@@ -60,42 +64,125 @@ export function MessagesPage({
   const openId = shown && shown.mode !== 'new' ? shown.id : null;
   useEffect(() => (openId ? client.openConversation(openId) : undefined), [client, openId]);
   useEffect(() => client.watchContacts(), [client]);
+  /** The thread beside a conversation: it belongs to that conversation only. */
+  const [threadOf, setThreadOf] = useState<{ chat: string; root: string } | null>(null);
+  const root =
+    threadOf && threadOf.chat === openId && shown?.mode === 'chat' ? threadOf.root : null;
+  useEffect(() => (root ? client.openThread(root) : undefined), [client, root, openId]);
   const listing = useAction();
   const chat = state.open?.id === openId ? state.open : null;
+  const details = chat?.details ?? null;
+  const names = useMemo(
+    () => new Map(details?.members.map(({ user }) => [user.id, user.displayName]) ?? []),
+    [details],
+  );
+  const others =
+    details?.members.filter(({ user }) => user.id !== me).map(({ user }) => user) ?? [];
+  const title = details
+    ? conversationTitle(details.name ?? null, others, details.members.length)
+    : '';
+  const thread = root && chat?.thread?.root === root ? chat.thread : null;
+  const closeThread = () => setThreadOf(null);
+
+  const actions = (inThread: boolean): TimelineActions => ({
+    onOlder: () => client.olderMessages(inThread),
+    onSend: (text) => client.sendMessage(text, inThread),
+    onResend: (requestId) => client.resendMessage(requestId, inThread),
+    onDiscard: (requestId) => client.discardMessage(requestId, inThread),
+    onTyped: () => client.typed(inThread),
+    onEdit: client.editMessage,
+    onDelete: client.deleteMessage,
+  });
+
+  const main =
+    shown === null ? (
+      <EmptyState>Choose a conversation, or start a new one.</EmptyState>
+    ) : shown.mode === 'new' ? (
+      <div className="chatform">
+        <NewConversation
+          client={client}
+          contacts={contacts}
+          connected={connected}
+          onBack={() => onShow(null)}
+          onStarted={(id) => onShow({ mode: 'chat', id })}
+        />
+      </div>
+    ) : shown.mode === 'members' && chat && details ? (
+      <div className="chatform">
+        <Members
+          client={client}
+          chat={chat}
+          details={details}
+          me={me}
+          contacts={contacts}
+          connected={connected}
+          onBack={() => onShow({ mode: 'chat', id: chat.id })}
+          onLeft={() => onShow(null)}
+        />
+      </div>
+    ) : chat ? (
+      <TimelineView
+        label={title || 'Conversation'}
+        header={
+          <PaneHeader title={title} onBack={() => onShow(null)} backLabel="Back to conversations">
+            {details?.kind === 'group' && (
+              <Button onClick={() => onShow({ mode: 'members', id: chat.id })}>
+                <span className="members">
+                  <AvatarStack more={Math.max(0, details.members.length - 3)}>
+                    {details.members.slice(0, 3).map(({ user }) => (
+                      <PersonAvatarSmall key={user.id} person={user} />
+                    ))}
+                  </AvatarStack>
+                  {`Members (${details.members.length})`}
+                </span>
+              </Button>
+            )}
+          </PaneHeader>
+        }
+        timeline={chat}
+        me={me}
+        names={names}
+        connected={connected}
+        placeholder={title ? `Message ${title}` : 'Message'}
+        onOpenThread={(message) => setThreadOf({ chat: chat.id, root: message })}
+        actions={actions(false)}
+      />
+    ) : (
+      <EmptyState>Loading…</EmptyState>
+    );
 
   return (
-    <SplitView
+    <ChatLayout
       top={notices}
-      showDetail={shown !== null}
-      listLabelledBy="conversations"
-      list={
-        <div className="list">
+      shown={shown === null ? 'sidebar' : thread ? 'side' : 'main'}
+      sidebarLabel="Conversations"
+      sidebar={
+        <>
           <div className="listhead">
             <ListHeader count={state.unread > 0 ? `${state.unread} unread` : undefined}>
-              <span id="conversations">Messages</span>
+              Messages
             </ListHeader>
-            <Button
-              variant="primary"
+            <IconButton
+              label="New conversation"
               icon={<Icon name="plus" />}
               onClick={() => onShow({ mode: 'new' })}
-            >
-              New
-            </Button>
+            />
           </div>
           {!state.list && <EmptyState>Loading…</EmptyState>}
           {state.list?.length === 0 && <EmptyState>No conversations yet.</EmptyState>}
           {state.list && state.list.length > 0 && (
-            <PersonList label="Conversations">
+            <ul className="conversations">
               {state.list.map((item) => (
-                <ConversationRow
-                  key={item.id}
-                  item={item}
-                  me={me}
-                  selected={item.id === openId}
-                  onSelect={() => onShow({ mode: 'chat', id: item.id })}
-                />
+                <li key={item.id}>
+                  <ConversationLine
+                    item={item}
+                    me={me}
+                    selected={item.id === openId}
+                    onSelect={() => onShow({ mode: 'chat', id: item.id })}
+                  />
+                </li>
               ))}
-            </PersonList>
+            </ul>
           )}
           {state.more && (
             <Button
@@ -106,55 +193,52 @@ export function MessagesPage({
             </Button>
           )}
           <ErrorMessage>{listing.problem}</ErrorMessage>
-        </div>
+        </>
       }
-      detailLabel="Conversation"
-      detail={
-        <div className="detail">
-          {shown === null && <EmptyState>Choose a conversation.</EmptyState>}
-          {shown?.mode === 'new' && (
-            <NewConversation
-              client={client}
-              contacts={contacts}
-              connected={connected}
-              onBack={() => onShow(null)}
-              onStarted={(id) => onShow({ mode: 'chat', id })}
-            />
-          )}
-          {shown?.mode === 'chat' && chat && (
-            <ConversationView
-              chat={chat}
-              me={me}
-              connected={connected}
-              onBack={() => onShow(null)}
-              onMembers={() => onShow({ mode: 'members', id: chat.id })}
-              onOlder={client.olderMessages}
-              onSend={client.sendMessage}
-              onResend={client.resendMessage}
-              onDiscard={client.discardMessage}
-              onEdit={client.editMessage}
-              onDelete={client.deleteMessage}
-            />
-          )}
-          {shown?.mode === 'members' && chat?.details && (
-            <Members
-              client={client}
-              chat={chat}
-              details={chat.details}
-              me={me}
-              contacts={contacts}
-              connected={connected}
-              onBack={() => onShow({ mode: 'chat', id: chat.id })}
-              onLeft={() => onShow(null)}
-            />
-          )}
-        </div>
+      main={main}
+      sideLabel="Thread"
+      side={
+        thread &&
+        chat && (
+          <TimelineView
+            label="Thread"
+            thread
+            header={
+              <PaneHeader title="Thread" subtitle={title}>
+                <IconButton
+                  label="Close thread"
+                  icon={<Icon name="close" />}
+                  onClick={closeThread}
+                />
+              </PaneHeader>
+            }
+            timeline={thread}
+            me={me}
+            names={names}
+            connected={connected}
+            placeholder="Reply…"
+            actions={actions(true)}
+          />
+        )
       }
     />
   );
 }
 
-function ConversationRow({
+function PersonAvatarSmall({ person }: { person: Person }) {
+  return (
+    <Avatar
+      name={person.displayName}
+      toneKey={person.id}
+      shape="round"
+      size="small"
+      picture={pictureOf(person)}
+    />
+  );
+}
+
+/** The people of a conversation, its name, the newest message and what is unread. */
+function ConversationLine({
   item,
   me,
   selected,
@@ -167,40 +251,40 @@ function ConversationRow({
 }) {
   const { name, others, members, last, unread, kind } = item;
   const title = conversationTitle(name ?? null, others, members);
+  const who = !last
+    ? ''
+    : last.author?.id === me
+      ? 'You: '
+      : kind === 'group' && last.author
+        ? `${last.author.displayName}: `
+        : '';
   const preview = !last
     ? 'No messages yet.'
     : last.deletedAt
-      ? 'Deleted'
-      : `${last.author?.id === me ? 'You: ' : kind === 'group' && last.author ? `${last.author.displayName}: ` : ''}${last.kind === 'text' ? (last.text ?? '') : 'Not supported here.'}`;
+      ? `${who}This message was deleted.`
+      : `${who}${last.kind === 'text' ? (last.text ?? '') : 'Not supported here.'}`;
   const [other] = others;
+  const avatars =
+    kind === 'direct' && other ? (
+      <PersonAvatar person={other} size="compact" />
+    ) : others.length > 0 ? (
+      <AvatarStack more={Math.max(0, members - 1 - others.length)}>
+        {others.map((person) => (
+          <PersonAvatarSmall key={person.id} person={person} />
+        ))}
+      </AvatarStack>
+    ) : (
+      <Avatar name={title} toneKey={item.id} size="compact" />
+    );
   return (
-    <PersonRow
+    <ConversationItem
       title={title}
-      subtitle={preview}
+      preview={preview}
+      avatars={avatars}
+      time={last ? whenText(last.createdAt) : undefined}
+      unread={unread}
       selected={selected}
       onSelect={onSelect}
-      selectLabel={unread > 0 ? `${title}, ${unread} unread` : title}
-      avatar={
-        kind === 'direct' && other ? (
-          <PersonAvatar person={other} size="compact" />
-        ) : (
-          <Avatar name={title} toneKey={item.id} size="compact" />
-        )
-      }
-      actions={
-        <span className="rowend">
-          {last && (
-            <time className="time" dateTime={last.createdAt}>
-              {whenText(last.createdAt)}
-            </time>
-          )}
-          {unread > 0 && (
-            <span className="unread" aria-hidden="true">
-              {unread >= 99 ? '99+' : unread}
-            </span>
-          )}
-        </span>
-      }
     />
   );
 }
@@ -381,7 +465,7 @@ function Members({
   const title = conversationTitle(details.name ?? null, others, details.members.length);
 
   return (
-    <div className="members">
+    <div className="members-page">
       <div className="header">
         <IconButton label="Back to the conversation" icon={<Icon name="back" />} onClick={onBack} />
         <h2 className="chattitle">{title}</h2>
@@ -493,3 +577,5 @@ function Members({
     </div>
   );
 }
+
+const pictureOf = (person: Person) => pictureAddress(person.id, person.picture);

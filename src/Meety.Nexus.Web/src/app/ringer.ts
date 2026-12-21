@@ -1,6 +1,6 @@
 import type { Call } from '../protocol';
 import type { Noticed } from './noticed';
-import type { Platform, RingTone } from './platform';
+import type { Platform, RingTone, ToneName } from './platform';
 import type { Ringing } from './settings';
 import { until } from './work';
 
@@ -40,7 +40,7 @@ export class Ringer {
   }
 
   /** Once, to choose a tone. */
-  async preview(tone: RingTone) {
+  async preview(tone: ToneName) {
     this.#preview.abort();
     const { signal } = (this.#preview = new AbortController());
     await this.#platform.sound.play(tone, signal, true);

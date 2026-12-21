@@ -39,6 +39,7 @@ const events = (): ConnectionEvents & { count: Record<string, number> } => {
     call: 0,
     presence: 0,
     conversations: 0,
+    typing: 0,
     lost: 0,
     signedOut: 0,
   };
@@ -49,6 +50,7 @@ const events = (): ConnectionEvents & { count: Record<string, number> } => {
     call: add('call'),
     presence: add('presence'),
     conversations: add('conversations'),
+    typing: add('typing'),
     lost: add('lost'),
     signedOut: add('signedOut'),
   };

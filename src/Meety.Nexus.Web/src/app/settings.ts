@@ -1,11 +1,13 @@
 import type { Api, SettingsAnswer } from '../protocol';
-import { ringTones, type RingTone } from './platform';
+import { messageTones, ringTones, type MessageTone, type RingTone } from './platform';
 import { repeat } from './work';
 
-/** How incoming calls ring. */
+/** How incoming calls ring, and how new messages sound. */
 export interface Ringing {
   sound: boolean;
   tone: RingTone;
+  messageSound: boolean;
+  messageTone: MessageTone;
 }
 
 type Values = Readonly<Record<string, string>>;
@@ -14,10 +16,15 @@ type Values = Readonly<Record<string, string>>;
 const soundKey = 'ring.sound';
 /** Only for this client, because others have other tones. */
 const toneKey = 'web.ringtone';
+/** For every client: `off` means no sound for new messages. */
+const messageSoundKey = 'message.sound';
+const messageToneKey = 'web.messagetone';
 
 const ringingOf = (values: Values): Ringing => ({
   sound: values[soundKey] !== 'off',
   tone: ringTones.find((tone) => tone === values[toneKey]) ?? 'classic',
+  messageSound: values[messageSoundKey] !== 'off',
+  messageTone: messageTones.find((tone) => tone === values[messageToneKey]) ?? 'pop',
 });
 
 /** The settings of the user on all devices. Those of other clients stay as they are. */
@@ -69,6 +76,12 @@ export class Settings {
     }
     if (ringing.tone) {
       values[toneKey] = ringing.tone;
+    }
+    if (ringing.messageSound !== undefined) {
+      values[messageSoundKey] = ringing.messageSound ? 'on' : 'off';
+    }
+    if (ringing.messageTone) {
+      values[messageToneKey] = ringing.messageTone;
     }
     const { signal } = this.#life;
     this.#loading.abort(); // Its answer could be from before this change.

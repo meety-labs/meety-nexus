@@ -10,18 +10,21 @@ import {
   version as uiVersion,
 } from '@meety-labs/ui';
 import {
+  messageTones,
   ringTones,
   type Client,
+  type MessageTone,
   type Notifications,
   type OwnAccount,
   type Person,
   type Ringing,
   type RingTone,
+  type ToneName,
   type WakeState,
 } from '../app';
 import { Account } from './Account';
 import { themes, type Theme } from './theme';
-import { toneNames } from './texts';
+import { messageToneNames, toneNames } from './texts';
 import { useLatest } from './useAction';
 
 const themeNames: Record<Theme, string> = { system: 'As the system', light: 'Light', dark: 'Dark' };
@@ -52,6 +55,7 @@ export function SettingsView({
   onAllowNotifications,
   wakes = 'impossible',
   onWakes = () => undefined,
+  messages = false,
   problem,
   userName,
   version,
@@ -66,13 +70,15 @@ export function SettingsView({
   canChange: boolean;
   onRinging: (change: Partial<Ringing>) => void;
   /** Called inside the event, so that the browser lets it play. */
-  onPreview: (tone: RingTone) => void;
+  onPreview: (tone: ToneName) => void;
   notifications: Notifications['permission'];
   onAllowNotifications: () => void;
   /** Whether the server wakes this device for calls while Nexus is closed. */
   wakes?: WakeState;
   /** Called inside the click, so that the browser may ask for permission. */
   onWakes?: (on: boolean) => void;
+  /** The server offers messages: their sound can be chosen. */
+  messages?: boolean;
   problem: string;
   userName: string | null;
   /** The version of the Nexus server; empty until it is known. */
@@ -171,6 +177,56 @@ export function SettingsView({
               }
             />
           )}
+          <ErrorMessage>{messages ? '' : problem}</ErrorMessage>
+        </section>
+      )}
+
+      {ringing && messages && (
+        <section aria-labelledby="messagesound">
+          <SectionHeading id="messagesound">Messages</SectionHeading>
+          <ItemRow
+            title="Sound for new messages"
+            labelFor="messagesound-on"
+            meta="Not for the conversation you are looking at."
+            trailing={
+              <Switch
+                id="messagesound-on"
+                checked={ringing.messageSound}
+                disabled={!canChange}
+                onChange={({ target }) => onRinging({ messageSound: target.checked })}
+              />
+            }
+          />
+          <ItemRow
+            title="Sound"
+            labelFor="messagetone"
+            trailing={
+              <>
+                <Select
+                  id="messagetone"
+                  value={ringing.messageTone}
+                  disabled={!canChange || !ringing.messageSound}
+                  onChange={({ target }) => {
+                    const tone = target.value as MessageTone;
+                    onPreview(tone);
+                    onRinging({ messageTone: tone });
+                  }}
+                >
+                  {messageTones.map((tone) => (
+                    <option key={tone} value={tone}>
+                      {messageToneNames[tone]}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  disabled={!ringing.messageSound}
+                  onClick={() => onPreview(ringing.messageTone)}
+                >
+                  Play
+                </Button>
+              </>
+            }
+          />
           <ErrorMessage>{problem}</ErrorMessage>
         </section>
       )}
@@ -244,6 +300,7 @@ export function SettingsPage({
       notifications={notifications}
       onAllowNotifications={() => void client.allowNotifications()}
       wakes={wakes}
+      messages={!!own?.features.messages}
       onWakes={(on) => void run(() => (on ? client.turnOnWakes() : client.turnOffWakes()))}
       problem={problem}
       userName={user?.displayName ?? null}

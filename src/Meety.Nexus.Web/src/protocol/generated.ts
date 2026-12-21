@@ -341,6 +341,12 @@ export interface MessageItem {
   deletedAt: null | string;
   /** The version of the conversation in which it last changed. */
   changedIn: number;
+  /** For a reply: the message whose thread it is in. Threads have one level. */
+  threadId: null | string;
+  /** For a message of the conversation: how many replies its thread has, deleted ones not counted. */
+  replies: number;
+  /** When the newest reply that is not deleted was written. */
+  lastReplyAt: null | string;
 }
 
 export type MessageKind = 'text';
@@ -504,6 +510,8 @@ export interface SendRequest {
   requestId: string;
   /** Plain text, 1 to 4000 characters after trimming. */
   text: string;
+  /** To reply in the thread of this message of the conversation. Omit it for the conversation itself. */
+  threadId?: null | string;
 }
 
 export interface SettingsAnswer {
@@ -555,6 +563,11 @@ export interface StartRequest {
   type: CallType;
   /** A forgotten call that shall end first, after asking the user. */
   endCall?: null | string;
+}
+
+export interface TypingRequest {
+  /** Typing in the thread of this message; omit it for the conversation itself. */
+  threadId?: null | string;
 }
 
 export interface UsersAnswer {

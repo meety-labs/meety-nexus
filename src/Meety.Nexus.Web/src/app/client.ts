@@ -20,7 +20,7 @@ import { Conversations, noConversations, type ConversationsState } from './conve
 import { History, noHistory, type HistoryState } from './history';
 import { Noticed } from './noticed';
 import { Notifier } from './notifier';
-import type { Notifications, Platform, RingTone } from './platform';
+import type { Notifications, Platform, ToneName } from './platform';
 import { Ringer } from './ringer';
 import { Settings, type Ringing } from './settings';
 import { Freshness } from './freshness';
@@ -143,8 +143,12 @@ export class Client {
     this.#history = new History(api, platform, random, (history) =>
       this.#update({ history }, this.#life.signal),
     );
-    this.#conversations = new Conversations(api, platform, random, (conversations) =>
-      this.#update({ conversations }, this.#life.signal),
+    this.#conversations = new Conversations(
+      api,
+      platform,
+      random,
+      (conversations) => this.#update({ conversations }, this.#life.signal),
+      { me: () => this.#state.user?.id ?? null, incoming: () => this.#messageSound() },
     );
     this.#contacts = new Watched(
       (signal) => api.directory(signal),
@@ -389,14 +393,22 @@ export class Client {
    * read then; unsent ones are given up. */
   openConversation = (id: string) => this.#conversations.open(id);
 
-  olderMessages = () => this.#conversations.older();
+  /** Beside the open conversation, until the returned function is called. */
+  openThread = (root: string) => this.#conversations.openThread(root);
 
-  /** To the open conversation. */
-  sendMessage = (text: string) => this.#conversations.send(text);
+  /** `inThread`: of the open thread rather than the conversation; the same below. */
+  olderMessages = (inThread = false) => this.#conversations.older(inThread);
 
-  resendMessage = (requestId: string) => this.#conversations.resend(requestId);
+  sendMessage = (text: string, inThread = false) => this.#conversations.send(text, inThread);
 
-  discardMessage = (requestId: string) => this.#conversations.discard(requestId);
+  resendMessage = (requestId: string, inThread = false) =>
+    this.#conversations.resend(requestId, inThread);
+
+  discardMessage = (requestId: string, inThread = false) =>
+    this.#conversations.discard(requestId, inThread);
+
+  /** The user types: the others see it for a few seconds. */
+  typed = (inThread = false) => this.#conversations.typed(inThread);
 
   editMessage = (messageId: string, text: string) => this.#conversations.edit(messageId, text);
 
@@ -483,7 +495,8 @@ export class Client {
   changeRinging = (change: Partial<Ringing>) => this.#settings.change(change);
 
   /** Call this directly in a click. */
-  previewTone = (tone: RingTone) => this.#ringer.preview(tone);
+  /** Once, to choose a tone: for calls or for messages. */
+  previewTone = (tone: ToneName) => this.#ringer.preview(tone);
 
   /** Call this directly in a click. */
   allowSound = () => this.#platform.sound.unlock();
@@ -581,6 +594,9 @@ export class Client {
     this.#session = session;
     this.#update({ account: 'signedIn', user }, signal);
     session.subscribe(() => this.#follow(session, signal));
+    session.onTyping((typing) => {
+      if (session === this.#session && !signal.aborted) this.#conversations.typing(typing);
+    });
     session.start();
     void repeat(session.signal, this.#random, () => this.#wakes.follow(session.signal)).catch(
       () => undefined, // Without it the browser is not woken; everything else works.
@@ -706,6 +722,16 @@ export class Client {
     this.#settings.forget();
     this.#ringer.stop();
     this.#notifier.stop();
+  }
+
+  /** A new message: a short sound, unless the user wants none, or a call rings. */
+  #messageSound() {
+    const { ringing, call, doubtful } = this.#state;
+    const ringingNow =
+      !!call && !doubtful && ['connecting', 'notified', 'ringing'].includes(call.state);
+    if (ringing?.messageSound && !ringingNow && !this.becomesMeeting) {
+      void this.#platform.sound.play(ringing.messageTone, this.#life.signal, true);
+    }
   }
 
   #ring() {

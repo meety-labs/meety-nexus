@@ -120,7 +120,7 @@ test('settings: theme, ringing and version', () => {
     <SettingsView
       theme="system"
       onTheme={noop}
-      ringing={{ sound: true, tone: 'classic' }}
+      ringing={{ sound: true, tone: 'classic', messageSound: true, messageTone: 'pop' }}
       canChange
       onRinging={onRinging}
       onPreview={onPreview}
@@ -153,7 +153,7 @@ test('settings: waking this device for calls, only where it is possible', () => 
     <SettingsView
       theme="system"
       onTheme={noop}
-      ringing={{ sound: true, tone: 'classic' }}
+      ringing={{ sound: true, tone: 'classic', messageSound: true, messageTone: 'pop' }}
       canChange
       onRinging={noop}
       onPreview={noop}

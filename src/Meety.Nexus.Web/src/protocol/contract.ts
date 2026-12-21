@@ -230,7 +230,10 @@ export function isChatMessage(value: unknown): value is ChatMessage {
     isTime(value.createdAt) &&
     isTimeOrNull(value.editedAt) &&
     isTimeOrNull(value.deletedAt) &&
-    isCounter(value.changedIn)
+    isCounter(value.changedIn) &&
+    (value.threadId === null || value.threadId === undefined || isId(value.threadId)) &&
+    (value.replies === undefined || isCounter(value.replies)) &&
+    isTimeOrNull(value.lastReplyAt)
   );
 }
 
@@ -281,3 +284,16 @@ export const isMessagePage = (value: unknown): value is MessagePage =>
   isListOf('messages', isChatMessage)(value) &&
   isCounter((value as Record<string, unknown>).version) &&
   typeof (value as Record<string, unknown>).complete === 'boolean';
+
+/** Who is typing where: from the event stream. */
+export interface Typing {
+  conversation: string;
+  user: string;
+  thread: string | null;
+}
+
+export const isTyping = (value: unknown): value is Typing =>
+  isObject(value) &&
+  isId(value.conversation) &&
+  isId(value.user) &&
+  (value.thread === null || isId(value.thread));

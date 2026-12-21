@@ -494,45 +494,104 @@ form.callpanel {
   font-size: 22px;
 }
 
-/* Messages */
+/* Messages: the layout, rows and composer come from the library. */
 
 .listhead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
-.rowend {
+.conversations {
   display: grid;
-  justify-items: end;
-  gap: 4px;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.unread {
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--mn-on-accent);
-  font-size: 12px;
-  font-weight: 700;
-  text-align: center;
+.panetitle {
+  display: grid;
+  flex: 1;
+  min-width: 0;
 }
 
-/* The messages scroll; the field to write stays below them. */
-.chat {
+.panetitle h2 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mn-chat-header .back {
+  display: none;
+}
+
+.members {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.older {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  height: 100%;
-  min-height: 0;
+  justify-content: center;
+  padding: 8px;
 }
 
-.chat .header,
-.members .header,
-.newchat .header {
+.chatempty {
+  padding: 0 16px;
+}
+
+/* Deleted, or a kind this version does not know. */
+.gone {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.formeruser {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--line);
+}
+
+.edit {
+  display: grid;
+  gap: 6px;
+}
+
+.edit textarea {
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  resize: vertical;
+}
+
+/* New conversation and members: a form that scrolls in the middle. */
+.chatform {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.newchat,
+.members-page,
+.picker {
+  display: grid;
+  gap: 12px;
+}
+
+.newchat .header,
+.members-page .header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -546,104 +605,6 @@ form.callpanel {
   font-size: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.messages {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.messages ol {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.message {
-  max-width: 85%;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-}
-
-.message.own {
-  justify-self: end;
-  background: var(--mn-selected);
-}
-
-.message.pending {
-  opacity: 0.7;
-}
-
-.message .meta {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.message .name {
-  font-weight: 650;
-}
-
-.message .text {
-  margin: 2px 0 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.message .text.gone {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.message .change {
-  display: flex;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.composer,
-.message .edit,
-.rename {
-  display: flex;
-  align-items: end;
-  gap: 8px;
-}
-
-.message .edit {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.composer {
-  position: sticky;
-  bottom: 0;
-  padding-top: 6px;
-  background: var(--mn-surface);
-}
-
-.composer textarea,
-.message .edit textarea {
-  flex: 1;
-  min-height: 44px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
-  resize: vertical;
-}
-
-.newchat,
-.members,
-.picker {
-  display: grid;
-  gap: 12px;
 }
 
 .chosen {
@@ -660,8 +621,20 @@ form.callpanel {
   align-items: center;
 }
 
+.rename {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+
 .rename > :first-child {
   flex: 1;
+}
+
+@media (max-width: 640px) {
+  .mn-chat-header .back {
+    display: inline-grid;
+  }
 }
 
 /* Phones: pages at the bottom, and the details in place of the list. */

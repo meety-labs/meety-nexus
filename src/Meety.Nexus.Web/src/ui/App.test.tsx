@@ -760,6 +760,9 @@ const withChats = async (unread = 0) => {
     editedAt: null,
     deletedAt: null,
     changedIn: 1,
+    threadId: null,
+    replies: 0,
+    lastReplyAt: null,
   };
   const chats: FakeChats = {
     list: [
@@ -797,6 +800,7 @@ const withChats = async (unread = 0) => {
     ],
     messages: { k: [message] },
     changes: [],
+    version: 1,
   };
   server.chats = chats;
   await answer(signedIn);
@@ -839,4 +843,91 @@ test('messages: from a contact to the conversation with them', async () => {
 test('messages are not offered where the server has none', async () => {
   await connect();
   expect(screen.queryByRole('button', { name: /^Messages/ })).toBeNull();
+});
+
+test('messages: a thread opens beside the conversation and takes replies', async () => {
+  const chats = await withChats();
+  await goTo('Messages');
+  await press('Carol');
+  await press('Reply in thread');
+  const thread = screen.getByRole('region', { name: 'Thread' });
+  expect(within(thread).getByText('Lunch?')).toBeInTheDocument();
+
+  const field = within(thread).getByLabelText('Reply');
+  fireEvent.change(field, { target: { value: 'Where?' } });
+  await act(async () => {
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(within(thread).getByText('Where?')).toBeInTheDocument();
+  const sent = chats.messages.k?.at(-1);
+  expect(sent?.threadId).toBe('m1');
+
+  // The conversation shows the reply only as a count under its message.
+  await act(() => server.event('conversations'));
+  await wait(0);
+  const chat = screen.getByRole('region', { name: 'Carol' });
+  expect(within(chat).queryByText('Where?')).toBeNull();
+  expect(within(chat).getByText('1 reply')).toBeInTheDocument();
+
+  await press('Close thread');
+  expect(screen.queryByRole('region', { name: 'Thread' })).toBeNull();
+});
+
+test('messages: who is typing is shown for a while', async () => {
+  const chats = await withChats();
+  await goTo('Messages');
+  await press('Carol');
+  await act(() => server.event('typing', { conversation: 'k', user: carol.id, thread: null }));
+  expect(screen.getByText('Carol is typing…')).toBeInTheDocument();
+  await wait(7000);
+  expect(screen.queryByText('Carol is typing…')).toBeNull();
+
+  // Whoever writes has stopped typing, also when the notice comes just after the message.
+  const typing = { conversation: 'k', user: carol.id, thread: null };
+  await act(() => server.event('typing', typing));
+  const [first] = chats.messages.k ?? [];
+  if (!first) throw new Error('A message is needed.');
+  chats.version++;
+  chats.messages.k?.push({
+    ...first,
+    id: 'm2',
+    sequence: 2,
+    text: 'At 12?',
+    changedIn: chats.version,
+  });
+  await act(() => server.event('conversations'));
+  await wait(0);
+  expect(screen.getByText('At 12?')).toBeInTheDocument();
+  expect(screen.queryByText('Carol is typing…')).toBeNull();
+  await act(() => server.event('typing', typing));
+  expect(screen.queryByText('Carol is typing…')).toBeNull();
+});
+
+test('messages: a new one from somebody else sounds, unless turned off', async () => {
+  const chats = await withChats();
+  const [summary] = chats.list;
+  const next = (sequence: number) => {
+    if (!summary?.last) throw new Error('A message is needed.');
+    summary.last = { ...summary.last, id: `m${sequence}`, sequence, changedIn: sequence };
+    summary.version = sequence;
+  };
+  next(2);
+  await act(() => server.event('conversations'));
+  await wait(0);
+  expect(sound.once).toEqual(['pop']);
+
+  await goTo('Settings');
+  await answer({ product: 'Meety Nexus', version: '0.4.1', commit: 'abc' });
+  await answer({ product: 'Meety Nexus', version: '0.4.1', commit: 'abc' });
+  fireEvent.click(screen.getByRole('switch', { name: 'Sound for new messages' }));
+  await wait(0);
+  expect(server.requests.at(-1)?.content).toEqual({ settings: { 'message.sound': 'off' } });
+  server.settings = { version: 1, settings: { 'message.sound': 'off' } };
+  await answer(server.settings);
+  expect(screen.getByRole('switch', { name: 'Sound for new messages' })).not.toBeChecked();
+  next(3);
+  await act(() => server.event('conversations'));
+  await wait(0);
+  expect(sound.once).toEqual(['pop']);
 });

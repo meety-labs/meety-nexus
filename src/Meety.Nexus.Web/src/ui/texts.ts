@@ -1,4 +1,4 @@
-import { ApiError, type Call, type PastCall, type RingTone } from '../app';
+import { ApiError, type Call, type MessageTone, type PastCall, type RingTone } from '../app';
 
 const problems: Record<string, string> = {
   'urn:meety-nexus:history-changed': 'There is a newer call. Look at it first.',
@@ -122,6 +122,12 @@ export function whenText(time: string, now = new Date()) {
   return `${day}, ${clock}`;
 }
 
+export const messageToneNames: Record<MessageTone, string> = {
+  pop: 'Pop',
+  ding: 'Ding',
+  knock: 'Knock',
+};
+
 export const toneNames: Record<RingTone, string> = {
   classic: 'Classic',
   chime: 'Chime',
@@ -144,3 +150,35 @@ export function conversationTitle(
   const rest = members - 1 - others.length;
   return others.map(({ displayName }) => displayName).join(', ') + (rest > 0 ? ` +${rest}` : '');
 }
+
+/** The time of day only, as in a list of messages. */
+export const clockText = (time: string) =>
+  new Date(time).toLocaleTimeString(undefined, { timeStyle: 'short' });
+
+/** For the divider between days: Today, Yesterday, or the date. */
+export function dayText(time: string, now = new Date()) {
+  const date = new Date(time);
+  const days = Math.round((dayOf(now) - dayOf(date)) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return date.toLocaleDateString(undefined, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  });
+}
+
+/** The same day, for the dividers. */
+export const sameDay = (a: string, b: string) => dayOf(new Date(a)) === dayOf(new Date(b));
+
+/** "Bob is typing…", "Bob and Carol are typing…", "Several people are typing…". */
+export function typingText(names: readonly string[]) {
+  const [first, second] = names;
+  if (!first) return '';
+  if (names.length === 1) return `${first} is typing…`;
+  if (names.length === 2 && second) return `${first} and ${second} are typing…`;
+  return 'Several people are typing…';
+}
+
+export const repliesText = (count: number) => (count === 1 ? '1 reply' : `${count} replies`);

@@ -750,6 +750,8 @@ curl -X PATCH "$NEXUS_URL/api/v1/settings" -H "Authorization: Bearer $TOKEN" \
 |---|---|---|
 | `ring.sound` | `on`, `off` | Whether incoming calls make a sound. Missing means `on`. All clients respect it |
 | `web.ringtone` | `classic`, `chime`, `soft` | Tone of the web client |
+| `message.sound` | `on`, `off` | Whether a new message from somebody else makes a sound. Missing means `on`. All clients respect it |
+| `web.messagetone` | `pop`, `ding`, `knock` | Sound of the web client for new messages |
 
 1. Ignore keys that you do not know. Never remove or rewrite them: they belong to another client.
 2. Treat a value that you do not know as if the setting were missing. It may come from a newer version.

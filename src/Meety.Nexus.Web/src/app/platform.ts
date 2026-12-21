@@ -3,6 +3,11 @@ import type { CallType } from '../protocol';
 /** The tones that people can choose. The names are stored in their settings. */
 export const ringTones = ['classic', 'chime', 'soft'] as const;
 export type RingTone = (typeof ringTones)[number];
+/** Short sounds for new messages, played once. */
+export const messageTones = ['pop', 'ding', 'knock'] as const;
+export type MessageTone = (typeof messageTones)[number];
+/** Everything that can be heard. */
+export type ToneName = RingTone | MessageTone | 'waiting';
 
 export interface Sound {
   /** Whether there can be sound at all. */
@@ -14,7 +19,7 @@ export interface Sound {
   unlock(): Promise<void>;
   /** Plays until `signal` ends it, or once. `waiting` is what a caller hears.
    * @returns whether it has begun. */
-  play(tone: RingTone | 'waiting', signal: AbortSignal, once?: boolean): Promise<boolean>;
+  play(tone: ToneName, signal: AbortSignal, once?: boolean): Promise<boolean>;
 }
 
 /** What the system shows beside all programs. */
