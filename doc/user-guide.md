@@ -229,14 +229,22 @@ Switch it off if your contacts should not see it. You still see them, and they c
 
 ## Install Nexus
 
-Chrome and Edge can install Nexus as an application: press the install symbol
-at the right of the address, or **Install Meety Nexus** in the browser's menu.
+**Settings → Apps** shows how on this device. Chrome and Edge can install Nexus
+as an application: press **Install** there, the install symbol at the right of
+the address, or **Install Meety Nexus** in the browser's menu. On iPhone and
+iPad: **Share**, then **Add to Home Screen**.
 Nexus then has its own window and an icon like other programs. It rings only
 while its window is open; with [notifications for calls](#when-nexus-is-closed) it shows calls while it is
 closed, and the number of missed calls on its icon.
 
 Browsers may also allow sound in an installed application without a click
 first. If **Turn on sound** stays, click once in the window.
+
+**Meety Nexus Desktop**, for Windows and Linux, is a program of its own: it
+rings while it runs, also from the tray with its window closed. **Settings →
+Apps** has its **Download** link on a computer.
+
+Under **How calls reach you** the same page explains which way rings when.
 
 ## New versions
 

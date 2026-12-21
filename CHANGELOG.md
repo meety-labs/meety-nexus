@@ -13,6 +13,9 @@ All notable changes are recorded here. The format follows
   mail with both. Valid for 3 days by default (`Nexus:Accounts:InvitationHours`), or until a chosen time up to 30
   days; it can be withdrawn. The account gets the address the invitation was sent to. Also on the command line
   (`invitation create`, `list`, `withdraw`) and in both APIs. Signing out everybody withdraws open invitations too.
+- **Settings → Apps** in the browser: install Nexus as an application (an **Install** button where the browser
+  offers it, otherwise the way for this browser, such as Add to Home Screen on iPhone), the download of Meety Nexus
+  Desktop on computers, and a short explanation of how calls reach you. Not shown in the desktop program.
 
 ## [0.4.6] - 2026-12-19
 

@@ -429,6 +429,24 @@ form.callpanel {
   letter-spacing: 0.05em;
 }
 
+/* Apps: how calls reach you, folded until asked for. */
+.how-calls-reach-you {
+  margin: 12px 0 4px;
+  color: var(--muted);
+}
+
+.how-calls-reach-you summary {
+  cursor: pointer;
+  color: inherit;
+  font-weight: 600;
+}
+
+.how-calls-reach-you ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+
 .about {
   margin: 26px 0;
   padding: 4px 16px 8px;
