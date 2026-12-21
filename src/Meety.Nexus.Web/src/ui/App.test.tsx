@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { Client, type CallType } from '../app';
-import { call, FakeServer, ownAccount, page, past } from '../test/fakeServer';
+import { call, FakeServer, ownAccount, page, past, type FakeChats } from '../test/fakeServer';
 import { Api } from '../test/api';
 import { fakePlatform, FakeSound } from '../test/platform';
 import { App } from './App';
@@ -564,7 +564,14 @@ test('a planned meeting: mailed to the user and others, with its times', async (
   open();
   server.account = ownAccount({
     email: 'alice@example.com',
-    features: { email: true, gravatar: true, presence: true, meetings: true, invitations: true },
+    features: {
+      email: true,
+      gravatar: true,
+      presence: true,
+      meetings: true,
+      invitations: true,
+      messages: false,
+    },
   });
   await answer(signedIn);
   await act(() => server.event('sync'));
@@ -723,4 +730,113 @@ test('a code to sign in by e-mail, where the server offers it', async () => {
   });
   await answer(null, 202);
   expect(screen.getByText(/^If alice@example.com belongs to an account/)).toBeInTheDocument();
+});
+
+const carol = { id: 'c', loginName: 'carol', displayName: 'Carol', picture: null };
+
+/** Signed in where the server offers messages, with one conversation with Carol. */
+const withChats = async (unread = 0) => {
+  open();
+  const me = signedIn.user;
+  server.account = ownAccount({
+    user: me,
+    features: {
+      email: true,
+      gravatar: true,
+      presence: true,
+      meetings: true,
+      invitations: false,
+      messages: true,
+    },
+  });
+  server.contacts = [{ ...carol, canCall: true }];
+  const message = {
+    id: 'm1',
+    sequence: 1,
+    author: carol,
+    kind: 'text',
+    text: 'Lunch?',
+    createdAt: '2026-12-21T10:00:00Z',
+    editedAt: null,
+    deletedAt: null,
+    changedIn: 1,
+  };
+  const chats: FakeChats = {
+    list: [
+      {
+        id: 'k',
+        kind: 'direct',
+        name: null,
+        others: [carol],
+        members: 2,
+        role: 'member',
+        last: message,
+        unread,
+        readUpTo: 0,
+        version: 1,
+        activeAt: '2026-12-21T10:00:00Z',
+      },
+    ],
+    details: [
+      {
+        id: 'k',
+        kind: 'direct',
+        name: null,
+        history: 'all',
+        role: 'member',
+        members: [
+          { user: me, role: 'member', joinedAt: '2026-12-21T09:00:00Z' },
+          { user: carol, role: 'member', joinedAt: '2026-12-21T09:00:00Z' },
+        ],
+        visibleAfter: 0,
+        readUpTo: 0,
+        lastSequence: 1,
+        version: 1,
+        createdAt: '2026-12-21T09:00:00Z',
+      },
+    ],
+    messages: { k: [message] },
+    changes: [],
+  };
+  server.chats = chats;
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: null });
+  return chats;
+};
+
+test('messages: unread ones are counted, read when shown, and answered', async () => {
+  const chats = await withChats(1);
+  expect(screen.getByRole('button', { name: 'Messages, 1 unread' })).toBeInTheDocument();
+  expect(document.title).toBe('(1) Meety Nexus');
+  await goTo('Messages');
+  await press('Carol, 1 unread');
+  const chat = screen.getByRole('region', { name: 'Carol' });
+  expect(within(chat).getByText('Lunch?')).toBeInTheDocument();
+  expect(chats.changes).toContain('PUT /conversations/k/read');
+  expect(screen.queryByRole('button', { name: /unread/ })).toBeNull();
+
+  const field = screen.getByLabelText('New message');
+  fireEvent.change(field, { target: { value: 'Yes, at 12.' } });
+  await act(async () => {
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(field).toHaveValue('');
+  expect(within(chat).getByText('Yes, at 12.')).toBeInTheDocument();
+  expect(chats.changes).toContain('POST /conversations/k/messages');
+  expect(screen.queryByText('Sending…')).toBeNull();
+});
+
+test('messages: from a contact to the conversation with them', async () => {
+  await withChats();
+  await press('Carol');
+  await press('Message');
+  const chat = screen.getByRole('region', { name: 'Carol' });
+  expect(within(chat).getByText('Lunch?')).toBeInTheDocument();
+});
+
+test('messages are not offered where the server has none', async () => {
+  await connect();
+  expect(screen.queryByRole('button', { name: /^Messages/ })).toBeNull();
 });

@@ -24,6 +24,11 @@ export interface ActionAnswer {
   call: null | CallAnswer;
 }
 
+export interface AddMembersRequest {
+  /** To add. Who is a member already stays as they are. */
+  users: string[];
+}
+
 export interface CallAnswer {
   /** Of the call, not of the meeting. */
   id: string;
@@ -75,6 +80,18 @@ export interface ChangeAccountRequest {
   showsPresence?: null | boolean;
 }
 
+export interface ChangeConversationRequest {
+  /** New name, or `""` to remove it. Left out: unchanged. */
+  name?: null | string;
+  /** For later members. Left out: unchanged. */
+  history?: null | HistoryRule;
+}
+
+export interface ChangeMemberRequest {
+  /** `owner` or `member`. */
+  role: MemberRole;
+}
+
 export interface ConfirmEmailRequest {
   /** From the mail. */
   code: string;
@@ -93,6 +110,65 @@ export interface ContactAnswer {
   canCall: boolean;
 }
 
+export interface ConversationAnswer {
+  /** Stays the same. */
+  id: string;
+  /** `direct` or `group`. */
+  kind: ConversationKind;
+  /** Of a group; `null` if it has none. */
+  name: null | string;
+  /** What new members of a group can read: `joined` (what is written after they join) or `all`. */
+  history: HistoryRule;
+  /** Of the own user. */
+  role: MemberRole;
+  /** The earliest first, with the own user. */
+  members: MemberItem[];
+  /** The own user sees the messages after this sequence. */
+  visibleAfter: number;
+  /** The sequence up to which the own user has read. */
+  readUpTo: number;
+  /** Of the newest message; 0 before the first. */
+  lastSequence: number;
+  /** Grows with every change. */
+  version: number;
+  /** When it was created. */
+  createdAt: string;
+}
+
+export interface ConversationItem {
+  /** Stays the same. */
+  id: string;
+  /** `direct` (two users, always the same) or `group`. Clients show other kinds that they do not know as not supported. */
+  kind: ConversationKind;
+  /** Of a group; `null` if it has none. Then the others name it. */
+  name: null | string;
+  /** Up to three other members, the earliest first. */
+  others: Person[];
+  /** How many, with the own user. */
+  members: number;
+  /** Of the own user. */
+  role: MemberRole;
+  /** The newest message that the own user can see; `null` if there is none. */
+  last: null | MessageItem;
+  /** Messages of others after `readUpTo`, not deleted; at most 99. */
+  unread: number;
+  /** The sequence up to which the own user has read, on any device. */
+  readUpTo: number;
+  /** Grows with every change in the conversation. */
+  version: number;
+  /** Of the newest message, or of the creation. */
+  activeAt: string;
+}
+
+export type ConversationKind = 'direct' | 'group';
+
+export interface ConversationsAnswer {
+  /** The most recently active first. */
+  conversations: ConversationItem[];
+  /** Pass it as `after` for the next page; `null` on the last one. */
+  next: null | string;
+}
+
 export interface CreateAccountRequest {
   /** Of the invitation. It works once. */
   code: string;
@@ -104,6 +180,19 @@ export interface CreateAccountRequest {
   deviceName: string;
   /** As when signing in: only for programs. */
   token?: null | string;
+}
+
+export interface CreateConversationRequest {
+  /** `direct` or `group`. */
+  kind: ConversationKind;
+  /** For `direct`: the other user. Their conversation is opened if it exists. */
+  with?: null | string;
+  /** For `group`: optional, 1 to 64 characters. */
+  name?: null | string;
+  /** For `group`: the other users; the own user becomes owner. At most 100 with it, unless the operator chose another limit. */
+  members?: null | string[];
+  /** For `group`: `joined` (the default) or `all`. */
+  history?: null | HistoryRule;
 }
 
 export interface DeviceAnswer {
@@ -119,6 +208,11 @@ export interface DevicesAnswer {
 export interface DirectoryAnswer {
   /** By name. */
   users: ContactAnswer[];
+}
+
+export interface EditRequest {
+  /** Plain text, 1 to 4000 characters after trimming. */
+  text: string;
 }
 
 export interface EmailRequest {
@@ -147,6 +241,8 @@ export interface FeaturesAnswer {
   meetings: boolean;
   /** Users can mail the link of a meeting to others, not only to themselves. */
   invitations: boolean;
+  /** Users have conversations with messages. Missing from servers before they existed. */
+  messages: boolean;
 }
 
 export interface HistoryAnswer {
@@ -159,6 +255,9 @@ export interface HistoryAnswer {
   /** How many missed calls are new, also if they are not among these. */
   newMissed: number;
 }
+
+/** What new members of a group can read. */
+export type HistoryRule = 'joined' | 'all';
 
 export interface InvitationAnswer {
   /** Until then the account can be made. */
@@ -210,6 +309,49 @@ export interface MeetingRequest {
   mailMe?: boolean;
   /** Mail the link to these addresses: if the server allows it (`features.invitations`), at most 10 with the own one. */
   invite?: null | string[];
+}
+
+export interface MemberItem {
+  /** Who. */
+  user: Person;
+  /** `owner` or `member`. */
+  role: MemberRole;
+  /** Of this membership. */
+  joinedAt: string;
+}
+
+export type MemberRole = 'member' | 'owner';
+
+export interface MessageItem {
+  /** Stays the same. */
+  id: string;
+  /** Its place in the conversation: 1, 2, 3 and so on. A page is in this order. */
+  sequence: number;
+  /** `null` once the author's account was deleted. */
+  author: null | Person;
+  /** `text`. Clients show other kinds that they do not know as not supported, so later kinds do not break them. */
+  kind: MessageKind;
+  /** Plain text, never markup; `null` once deleted. */
+  text: null | string;
+  /** When it was written. */
+  createdAt: string;
+  /** Of the last edit. */
+  editedAt: null | string;
+  /** The message keeps its place without its text. */
+  deletedAt: null | string;
+  /** The version of the conversation in which it last changed. */
+  changedIn: number;
+}
+
+export type MessageKind = 'text';
+
+export interface MessagesAnswer {
+  /** Oldest first. */
+  messages: MessageItem[];
+  /** Ask for the changes since it with `since`. */
+  version: number;
+  /** A page of history: `false` if there are older messages. Changes: `false` if there were too many; then load the newest page again. */
+  complete: boolean;
 }
 
 export interface NotificationProviderAnswer {
@@ -320,6 +462,11 @@ export interface ProblemDetails {
   instance?: null | string;
 }
 
+export interface ReadRequest {
+  /** The sequence of the newest message that the user has seen. */
+  upTo: number;
+}
+
 /** Something else was first. The problem says what is true now, like a success. */
 export interface RefusedAnswer {
   /** What was refused. It keeps its meaning; the texts may change. */
@@ -350,6 +497,13 @@ export interface RenameDeviceRequest {
 export interface SeenRequest {
   /** Of the history that the user has before their eyes. */
   revision: number;
+}
+
+export interface SendRequest {
+  /** Chosen by the client; the same when it repeats the request. */
+  requestId: string;
+  /** Plain text, 1 to 4000 characters after trimming. */
+  text: string;
 }
 
 export interface SettingsAnswer {

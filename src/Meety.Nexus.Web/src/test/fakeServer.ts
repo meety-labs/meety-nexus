@@ -1,4 +1,23 @@
-import type { CallData, CallState, Contact, HistoryPage, OwnAccount, PastCall } from '../protocol';
+import type {
+  CallData,
+  CallState,
+  ChatMessage,
+  Contact,
+  ConversationDetails,
+  ConversationSummary,
+  HistoryPage,
+  OwnAccount,
+  PastCall,
+} from '../protocol';
+
+/** Conversations, answered at once. */
+export interface FakeChats {
+  list: ConversationSummary[];
+  details: ConversationDetails[];
+  messages: Record<string, ChatMessage[]>;
+  /** The paths of what was changed, with the method first. */
+  changes: string[];
+}
 
 /** A server in memory: each opened stream and each request waits until the test answers it. */
 export class FakeServer {
@@ -26,6 +45,8 @@ export class FakeServer {
   /** Answered at once: the open invitation behind any code, or none. */
   invitation: { expiresAt: string; email: string | null } | null = null;
   settings = { version: 0, settings: {} as Record<string, string> };
+  /** If set, `/conversations` answers at once from it; otherwise like any other request. */
+  chats: FakeChats | null = null;
   /** If set, `/version` answers at once with it; otherwise like any other request. */
   build: { version: string; commit: string } | null = null;
 
@@ -84,6 +105,9 @@ export class FakeServer {
     if (path === '/version' && this.build) {
       return Promise.resolve(new Response(JSON.stringify(this.build)));
     }
+    if (this.chats && path.startsWith('/conversations')) {
+      return Promise.resolve(chatAnswer(this.chats, init?.method ?? 'GET', path, init?.body));
+    }
     if (init?.method === 'GET' && path === '/settings') {
       return Promise.resolve(new Response(JSON.stringify(this.settings)));
     }
@@ -134,7 +158,14 @@ export const ownAccount = (rest: Partial<OwnAccount> = {}): OwnAccount => ({
   email: null,
   emailToConfirm: null,
   showsPresence: true,
-  features: { email: true, gravatar: true, presence: true, meetings: true, invitations: false },
+  features: {
+    email: true,
+    gravatar: true,
+    presence: true,
+    meetings: true,
+    invitations: false,
+    messages: false,
+  },
   ...rest,
 });
 
@@ -180,3 +211,51 @@ export const call = (
   failure: null,
   endReason: null,
 });
+
+function chatAnswer(chats: FakeChats, method: string, path: string, body: unknown): Response {
+  const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+  const content = typeof body === 'string' ? (JSON.parse(body) as Record<string, unknown>) : {};
+  const [, id, part] = /^\/conversations\/?([^/?]*)\/?([^/?]*)/.exec(path) ?? [];
+  const found = chats.details.find((item) => item.id === id);
+  if (method !== 'GET') {
+    chats.changes.push(`${method} ${path}`);
+  }
+  if (!id && method === 'GET') {
+    return json({ conversations: chats.list, next: null });
+  }
+  if (!id && method === 'POST') {
+    const direct = chats.details.find(
+      ({ kind, members }) =>
+        kind === 'direct' && members.some(({ user }) => user.id === content.with),
+    );
+    return direct ? json(direct) : json({ type: 'urn:meety-nexus:user-not-found' }, 404);
+  }
+  if (!found) {
+    return json({ type: 'urn:meety-nexus:conversation-not-found' }, 404);
+  }
+  const messages = (chats.messages[found.id] ??= []);
+  if (!part && method === 'GET') {
+    return json(found);
+  }
+  if (part === 'messages' && method === 'GET') {
+    return json({ messages, version: messages.length, complete: true });
+  }
+  if (part === 'messages' && method === 'POST') {
+    const sequence = messages.length + 1;
+    const [own] = found.members;
+    const sent: ChatMessage = {
+      id: String(content.requestId),
+      sequence,
+      author: own?.user ?? null,
+      kind: 'text',
+      text: String(content.text),
+      createdAt: '2026-12-21T10:00:00Z',
+      editedAt: null,
+      deletedAt: null,
+      changedIn: sequence,
+    };
+    messages.push(sent);
+    return json(sent, 201);
+  }
+  return new Response(null, { status: 204 });
+}

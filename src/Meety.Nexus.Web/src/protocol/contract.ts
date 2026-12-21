@@ -15,6 +15,14 @@ import type {
   SignInAnswer,
   SituationAnswer,
 } from './generated';
+import type {
+  ChatMessage,
+  ConversationDetails,
+  ConversationPage,
+  ConversationSummary,
+  Member,
+  MessagePage,
+} from './types';
 
 /** Checks at run time that answers which change the state of the client have the shape of the
  * published description. Generated types alone check nothing. Fields that this version does not
@@ -92,8 +100,10 @@ export function isAccount(value: unknown): value is AccountAnswer {
     ['email', 'gravatar', 'presence', 'meetings'].every(
       (name) => typeof features[name] === 'boolean',
     ) &&
-    // Servers before 0.4.5 do not know it.
-    (features.invitations === undefined || typeof features.invitations === 'boolean')
+    // Servers before 0.4.5 do not know it, nor `messages` before 0.4.8.
+    ['invitations', 'messages'].every(
+      (name) => features[name] === undefined || typeof features[name] === 'boolean',
+    )
   );
 }
 
@@ -200,3 +210,74 @@ export function isSettings(value: unknown): value is SettingsAnswer {
     Object.values(value.settings).every((item) => typeof item === 'string')
   );
 }
+
+const isWord = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= 32;
+
+const isTime = (value: unknown) => typeof value === 'string' && value.length <= 64;
+
+const isTimeOrNull = (value: unknown) => value === null || value === undefined || isTime(value);
+
+/** A message of a kind that this version does not know passes: it is shown as not supported. */
+export function isChatMessage(value: unknown): value is ChatMessage {
+  return (
+    isObject(value) &&
+    isId(value.id) &&
+    isCounter(value.sequence) &&
+    (value.author === null || isPerson(value.author)) &&
+    isWord(value.kind) &&
+    isTextOrNull(value.text) &&
+    isTime(value.createdAt) &&
+    isTimeOrNull(value.editedAt) &&
+    isTimeOrNull(value.deletedAt) &&
+    isCounter(value.changedIn)
+  );
+}
+
+export function isConversationSummary(value: unknown): value is ConversationSummary {
+  return (
+    isObject(value) &&
+    isId(value.id) &&
+    isWord(value.kind) &&
+    isTextOrNull(value.name) &&
+    Array.isArray(value.others) &&
+    value.others.every(isPerson) &&
+    isCounter(value.members) &&
+    isWord(value.role) &&
+    (value.last === null || isChatMessage(value.last)) &&
+    isCounter(value.unread) &&
+    isCounter(value.readUpTo) &&
+    isCounter(value.version) &&
+    isTime(value.activeAt)
+  );
+}
+
+export const isConversationPage = (value: unknown): value is ConversationPage =>
+  isListOf('conversations', isConversationSummary)(value) &&
+  isTextOrNull((value as Record<string, unknown>).next);
+
+const isMember = (value: unknown): value is Member =>
+  isObject(value) && isPerson(value.user) && isWord(value.role) && isTime(value.joinedAt);
+
+export function isConversationDetails(value: unknown): value is ConversationDetails {
+  return (
+    isObject(value) &&
+    isId(value.id) &&
+    isWord(value.kind) &&
+    isTextOrNull(value.name) &&
+    isWord(value.history) &&
+    isWord(value.role) &&
+    Array.isArray(value.members) &&
+    value.members.every(isMember) &&
+    isCounter(value.visibleAfter) &&
+    isCounter(value.readUpTo) &&
+    isCounter(value.lastSequence) &&
+    isCounter(value.version) &&
+    isTime(value.createdAt)
+  );
+}
+
+export const isMessagePage = (value: unknown): value is MessagePage =>
+  isListOf('messages', isChatMessage)(value) &&
+  isCounter((value as Record<string, unknown>).version) &&
+  typeof (value as Record<string, unknown>).complete === 'boolean';

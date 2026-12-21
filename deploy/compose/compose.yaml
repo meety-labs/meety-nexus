@@ -28,6 +28,7 @@ services:
       Nexus__Audit__KeepDays: ${NEXUS_AUDIT_DAYS:-365}
       Nexus__Accounts__Presence: ${NEXUS_PRESENCE:-true}
       Nexus__Meetings__OnRequest: ${NEXUS_MEETINGS:-true}
+      Nexus__Messages__Enabled: ${NEXUS_MESSAGES:-true}
       # Planned meetings mailed to others than the user: off until switched on, needs mail.
       Nexus__Meetings__InviteOthers: ${NEXUS_INVITATIONS:-false}
       Nexus__Meetings__InvitationsPerDay: ${NEXUS_INVITATIONS_PER_DAY:-50}

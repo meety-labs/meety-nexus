@@ -15,6 +15,8 @@ export interface Snapshot {
   settingsVersion: number | null;
   /** Another number: ask again who is connected. `null` if nothing can be known. */
   presence: number | null;
+  /** Another number: ask again for the conversations. `null` without a connection. */
+  conversations: number | null;
 }
 
 /** The connection of one signed-in device: it listens, fetches what has changed, and passes on what
@@ -32,6 +34,7 @@ export class Session {
     revision: null,
     settingsVersion: null,
     presence: null,
+    conversations: null,
   };
   #news = 0;
   #round: Round | null = null;
@@ -53,7 +56,12 @@ export class Session {
             this.#signedOut,
             this.#random,
           );
-          this.#update({ connection: 'connected', upToDate: false, presence: ++this.#news });
+          this.#update({
+            connection: 'connected',
+            upToDate: false,
+            presence: ++this.#news,
+            conversations: this.#news,
+          });
           this.#round.fetch();
         },
         call: (revision) => {
@@ -63,7 +71,14 @@ export class Session {
           }
         },
         presence: () => this.#update({ presence: ++this.#news }),
-        lost: () => this.#update({ connection: 'connecting', upToDate: false, presence: null }),
+        conversations: () => this.#update({ conversations: ++this.#news }),
+        lost: () =>
+          this.#update({
+            connection: 'connecting',
+            upToDate: false,
+            presence: null,
+            conversations: null,
+          }),
         signedOut: () => this.#signedOut(),
       },
       random,
@@ -161,10 +176,12 @@ export class Session {
 
   #signedOut = () => {
     this.stop();
-    this.#update({ connection: 'signedOut', upToDate: false, presence: null });
+    this.#update({ connection: 'signedOut', upToDate: false, presence: null, conversations: null });
   };
 
-  #update(change: Partial<Pick<Snapshot, 'connection' | 'upToDate' | 'presence'>>) {
+  #update(
+    change: Partial<Pick<Snapshot, 'connection' | 'upToDate' | 'presence' | 'conversations'>>,
+  ) {
     const { call, revision, settingsVersion } = this.#screen;
     const last = this.#snapshot;
     const next = { ...last, ...change, call, revision, settingsVersion };
@@ -172,6 +189,7 @@ export class Session {
       next.connection !== last.connection ||
       next.upToDate !== last.upToDate ||
       next.presence !== last.presence ||
+      next.conversations !== last.conversations ||
       next.call !== last.call ||
       next.revision !== last.revision
     ) {

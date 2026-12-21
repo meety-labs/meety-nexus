@@ -25,6 +25,7 @@ export function ContactsPage({
   onBack,
   call,
   notices,
+  onMessage,
 }: {
   client: Client;
   contacts: readonly Contact[] | null;
@@ -42,6 +43,8 @@ export function ContactsPage({
   /** The present call with the person in the details, if it is shown there. */
   call: ReactNode;
   notices: ReactNode;
+  /** Opens the conversation with a person; only where the server offers messages. */
+  onMessage?: (personId: string) => Promise<void>;
 }) {
   useEffect(() => client.watchContacts(), [client]);
   useEffect(() => client.watchOnline(), [client]);
@@ -50,6 +53,7 @@ export function ContactsPage({
   const calling = useAction();
   const [callFrom, setCallFrom] = useState<{ from: 'list' | 'detail'; id: string } | null>(null);
   const saving = useAction();
+  const messaging = useAction();
   const [savingFor, setSavingFor] = useState<string | null>(null);
 
   const place = (id: string, type: CallType, from: 'list' | 'detail') => {
@@ -106,9 +110,16 @@ export function ContactsPage({
           recent={person ? recentWith(history, person.id) : recentWith(history, '')}
           problem={
             (callFrom?.from === 'detail' && callFrom.id === person?.id ? calling.problem : '') ||
-            (savingFor === person?.id ? saving.problem : '')
+            (savingFor === person?.id ? saving.problem : '') ||
+            messaging.problem
           }
           onBack={onBack}
+          onMessage={
+            onMessage && person && person.canCall !== false
+              ? () => void messaging.run(() => onMessage(person.id))
+              : undefined
+          }
+          canMessage={connected && !messaging.busy}
         />
       }
     />

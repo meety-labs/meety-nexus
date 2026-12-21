@@ -1,4 +1,12 @@
-import type { CallAnswer, CallState } from './generated';
+import type {
+  CallAnswer,
+  CallState,
+  ConversationAnswer,
+  ConversationItem,
+  ConversationKind,
+  MessageItem,
+  MessageKind,
+} from './generated';
 
 export type {
   AccountAnswer as OwnAccount,
@@ -7,6 +15,10 @@ export type {
   CallState,
   CallType,
   ContactAnswer as Contact,
+  ConversationKind,
+  HistoryRule,
+  MemberItem as Member,
+  MemberRole,
   DeviceAnswer,
   HistoryAnswer as HistoryPage,
   MeetingAnswer as Meeting,
@@ -58,3 +70,37 @@ const final: readonly CallState[] = [
 
 /** A state that a newer server has added counts as still going: the client has nothing to do then. */
 export const isOver = (call: { state: CallState }) => final.includes(call.state);
+
+/** A kind that this version does not know is welcome: a newer server may add one, and the client shows it as not
+ * supported instead of refusing the whole answer. */
+type Open<T extends string> = T | (string & Record<never, never>);
+
+/** A message in a conversation. */
+export interface ChatMessage extends Omit<MessageItem, 'kind'> {
+  kind: Open<MessageKind>;
+}
+
+/** A line in the list of conversations. */
+export interface ConversationSummary extends Omit<ConversationItem, 'kind' | 'last'> {
+  kind: Open<ConversationKind>;
+  last: ChatMessage | null;
+}
+
+/** A conversation with all its members. */
+export interface ConversationDetails extends Omit<ConversationAnswer, 'kind'> {
+  kind: Open<ConversationKind>;
+}
+
+export interface ConversationPage {
+  conversations: ConversationSummary[];
+  /** For the next page; `null` on the last one. */
+  next: string | null;
+}
+
+/** Oldest first. `version`: ask for the changes since it. `complete`: no older messages, or for changes: not too
+ * many. */
+export interface MessagePage {
+  messages: ChatMessage[];
+  version: number;
+  complete: boolean;
+}

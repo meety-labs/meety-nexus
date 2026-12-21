@@ -6,6 +6,15 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Messages: private conversations between users, with one per pair of people and groups with owners. Members of a
+  group see what is written after they join, unless its owners choose that they see everything. Messages can be
+  edited and deleted by their authors, are sent exactly once also after a lost answer, and count as read on all
+  devices of the user. The web client has a **Messages** page and a **Message** button on contacts. Switched on by
+  default; `NEXUS_MESSAGES=false` switches it off, and `Nexus:Messages:*` sets the limits. Messages are stored readable on the server, without
+  end-to-end encryption. The Client API has the requests under `/conversations` and a `conversations` event.
+
 ## [0.4.7] - 2026-12-21
 
 Invitations with which people create their own account, and help in the browser to install Nexus and to get the

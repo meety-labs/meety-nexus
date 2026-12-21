@@ -2,6 +2,7 @@ import { Api, WakeApi, type PastCall } from '../protocol';
 import { call, FakeServer, ownAccount, page, past, settle } from '../test/fakeServer';
 import { FakeBrowser, FakeNotifications, fakePlatform, FakeSound } from '../test/platform';
 import { Client } from './client';
+import { noConversations } from './conversations';
 import { noHistory } from './history';
 
 const alice = { id: 'a', loginName: 'alice', displayName: 'Alice', picture: null };
@@ -100,6 +101,7 @@ test('finds out whether the device is signed in, also if the server is away at f
     doubtful: false,
     link: null,
     history: { ...noHistory, calls: [] },
+    conversations: noConversations,
     contacts: null,
     devices: null,
     ringing: { sound: true, tone: 'classic' },
@@ -194,6 +196,7 @@ test('a device that was removed forgets everything', async () => {
     doubtful: false,
     link: null,
     history: noHistory,
+    conversations: noConversations,
     contacts: null,
     devices: null,
     ringing: null,

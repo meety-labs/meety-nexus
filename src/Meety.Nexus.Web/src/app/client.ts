@@ -8,12 +8,15 @@ import {
   type CallAction,
   type CallType,
   type Contact,
+  type HistoryRule,
+  type MemberRole,
   type MeetingOrder,
   type OwnAccount,
   type OwnDevice,
   type Person,
   WakeApi,
 } from '../protocol';
+import { Conversations, noConversations, type ConversationsState } from './conversations';
 import { History, noHistory, type HistoryState } from './history';
 import { Noticed } from './noticed';
 import { Notifier } from './notifier';
@@ -49,6 +52,8 @@ export interface ClientState {
   /** To the meeting of a call that is ready on this device. It is a secret and stays in memory. */
   link: string | null;
   history: HistoryState;
+  /** Only where the server offers them; see `watchConversations` and `openConversation`. */
+  conversations: ConversationsState;
   /** The personal directory, by name. `null` until it is known; see `watchContacts`. */
   contacts: readonly Contact[] | null;
   /** The newest first. `null` until they are known; see `watchDevices`. */
@@ -82,6 +87,7 @@ const nobody: ClientState = {
   doubtful: false,
   link: null,
   history: noHistory,
+  conversations: noConversations,
   contacts: null,
   devices: null,
   ringing: null,
@@ -107,6 +113,9 @@ export class Client {
   #slept = false;
   #deadline: ReturnType<typeof setTimeout> | undefined;
   readonly #history: History;
+  readonly #conversations: Conversations;
+  /** From the session: another number, look at the conversations again. */
+  #conversationNews: number | null = null;
   /** The user's revision for which the history was fetched. */
   #historyRevision: number | null = null;
   readonly #contacts: Watched<Contact[]>;
@@ -134,6 +143,9 @@ export class Client {
     this.#history = new History(api, platform, random, (history) =>
       this.#update({ history }, this.#life.signal),
     );
+    this.#conversations = new Conversations(api, platform, random, (conversations) =>
+      this.#update({ conversations }, this.#life.signal),
+    );
     this.#contacts = new Watched(
       (signal) => api.directory(signal),
       random,
@@ -148,7 +160,10 @@ export class Client {
       (signal) => api.account(signal),
       random,
       // It also has the name and the picture of now.
-      (own) => this.#update(own ? { own, user: own.user } : { own }, this.#life.signal),
+      (own) => {
+        this.#update(own ? { own, user: own.user } : { own }, this.#life.signal);
+        this.#followConversations();
+      },
     );
     this.#online = new Watched(
       (signal) => api.presence(signal),
@@ -365,6 +380,58 @@ export class Client {
 
   addContact = (userId: string) => this.#api.addToDirectory(userId);
 
+  /** The list of conversations is on the screen until the returned function is called. */
+  watchConversations = () => this.#conversations.watch();
+
+  moreConversations = () => this.#conversations.more();
+
+  /** One conversation is on the screen until the returned function is called. Its messages are
+   * read then; unsent ones are given up. */
+  openConversation = (id: string) => this.#conversations.open(id);
+
+  olderMessages = () => this.#conversations.older();
+
+  /** To the open conversation. */
+  sendMessage = (text: string) => this.#conversations.send(text);
+
+  resendMessage = (requestId: string) => this.#conversations.resend(requestId);
+
+  discardMessage = (requestId: string) => this.#conversations.discard(requestId);
+
+  editMessage = (messageId: string, text: string) => this.#conversations.edit(messageId, text);
+
+  deleteMessage = (messageId: string) => this.#conversations.delete(messageId);
+
+  /** @returns the ID of the one conversation with this person. */
+  openDirect = async (userId: string) =>
+    this.#changedConversations((await this.#api.openDirect(userId)).id);
+
+  /** @returns its ID. */
+  createGroup = async (name: string, members: string[], history: HistoryRule) =>
+    this.#changedConversations((await this.#api.createGroup(name, members, history)).id);
+
+  /** By its owners. `name: ''` removes the name. */
+  changeConversation = async (id: string, change: { name?: string; history?: HistoryRule }) => {
+    await this.#api.changeConversation(id, change);
+    this.#conversations.refresh();
+  };
+
+  addMembers = async (id: string, users: string[]) => {
+    await this.#api.addMembers(id, users);
+    this.#conversations.refresh();
+  };
+
+  setMemberRole = async (id: string, userId: string, role: MemberRole) => {
+    await this.#api.setRole(id, userId, role);
+    this.#conversations.refresh();
+  };
+
+  /** Also to leave, with the own ID. */
+  removeMember = async (id: string, userId: string) => {
+    await this.#api.removeMember(id, userId);
+    this.#conversations.refresh();
+  };
+
   removeContact = (userId: string) => this.#api.removeFromDirectory(userId);
 
   /** Of the own user. Keeps the list up to date until the returned function is called. */
@@ -536,7 +603,7 @@ export class Client {
     if (session !== this.#session || signal.aborted) {
       return;
     }
-    const { connection, upToDate, call, revision, settingsVersion, presence } =
+    const { connection, upToDate, call, revision, settingsVersion, presence, conversations } =
       session.getSnapshot();
     if (connection === 'signedOut') {
       this.#signedOut(signal);
@@ -562,6 +629,8 @@ export class Client {
       this.#update({ online: noOne }, signal); // Without a connection nobody knows.
     }
     this.#online.follow(presence);
+    this.#conversationNews = conversations;
+    this.#followConversations();
     this.#doubt();
     this.#followHistory(connection === 'connected' && (!call || isOver(call)) ? revision : null);
     if (joinable !== this.#joining) {
@@ -583,6 +652,12 @@ export class Client {
       this.#notifier.stop();
       last();
     }
+  }
+
+  /** Servers that do not offer them refuse every request: it waits for the account. */
+  #followConversations() {
+    const on = this.#state.own?.features.messages && !this.becomesMeeting;
+    this.#conversations.follow(on ? this.#conversationNews : null);
   }
 
   /** @param revision `null` while the history is not on the screen or cannot be fetched. */
@@ -621,7 +696,9 @@ export class Client {
     clearTimeout(this.#deadline);
     this.#slept = false;
     this.#historyRevision = null;
+    this.#conversationNews = null;
     this.#history.forget();
+    this.#conversations.forget();
     this.#contacts.forget();
     this.#devices.forget();
     this.#own.forget();
@@ -659,6 +736,12 @@ export class Client {
         }
       }
     });
+  }
+
+  /** What the user has changed is fetched at once; the event stream would say it, too. */
+  #changedConversations(answer: string) {
+    this.#conversations.refresh();
+    return answer;
   }
 
   #update(change: Partial<ClientState>, signal: AbortSignal) {

@@ -3,12 +3,14 @@ import {
   ChevronLeft,
   History,
   Info,
+  MessageSquare,
   MonitorSmartphone,
   Moon,
   Phone,
   PhoneIncoming,
   PhoneMissed,
   PhoneOutgoing,
+  Plus,
   Search,
   Settings,
   SquareArrowOutUpRight,
@@ -16,12 +18,14 @@ import {
   Sun,
   Users,
   Video,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 
 /** The icons of the client, from Lucide. The style sheet sets their size and line. */
 const icons = {
   users: Users,
+  messages: MessageSquare,
   history: History,
   devices: MonitorSmartphone,
   settings: Settings,
@@ -38,6 +42,8 @@ const icons = {
   info: Info,
   back: ChevronLeft,
   external: SquareArrowOutUpRight,
+  plus: Plus,
+  close: X,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

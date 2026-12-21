@@ -167,6 +167,8 @@ export function ContactDetail({
   recent,
   problem,
   onBack,
+  onMessage,
+  canMessage = false,
 }: {
   person: Shown | null;
   /** Known to be connected. */
@@ -185,6 +187,9 @@ export function ContactDetail({
   problem: string;
   /** Back to the list, where both do not fit beside each other. */
   onBack: () => void;
+  /** Opens the conversation with the person; without it there is no button. */
+  onMessage?: () => void;
+  canMessage?: boolean;
 }) {
   if (!person) {
     return <EmptyState>Choose a person to call.</EmptyState>;
@@ -235,6 +240,13 @@ export function ContactDetail({
             <Hint icon={<Icon name="external" />}>The meeting opens in its own tab.</Hint>
           </>
         ))}
+      {onMessage && (
+        <div className="actions">
+          <Button grow icon={<Icon name="messages" />} disabled={!canMessage} onClick={onMessage}>
+            Message
+          </Button>
+        </div>
+      )}
       <div className="activity">
         <h3>{recent.missedOnly ? 'Recent missed calls' : 'Recent calls'}</h3>
         {!recent.loading && recent.calls.length === 0 && (

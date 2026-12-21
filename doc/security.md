@@ -178,6 +178,7 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 | Devices: name, when it signed in, last contact (to the hour) | Until the device is signed out |
 | Push subscription of a device, if the user turned notifications on: its address, encrypted | Until turned off or the device is signed out |
 | Personal list and settings | Until the user changes or is deleted |
+| Messages: the text, who wrote it and when, who is in the conversation and up to where they have read | Until the author deletes the message (then only that it was there), the conversation has no members left, or the author's account is deleted (then the messages stay without a name) |
 | Calls: who, whom, when, audio or video, how it ended | 30 days (`NEXUS_HISTORY_DAYS`). If both have cleared the call from their history, the names are removed earlier |
 | Administrators: name, a hash of the password, sessions | Until the administrator is removed; sessions at most 12 hours |
 | Audit records: who did what to whom, with IDs | 365 days (`NEXUS_AUDIT_DAYS`) |
@@ -188,6 +189,11 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 **Not stored:** what people say or show, how long they talked, whether they
 opened the meeting, addresses of their computers, phone numbers, who was connected when, and meetings that users create without a call,
 planned or not, with the addresses they are mailed to.
+
+**Messages** are stored as they are written, without end-to-end encryption: whoever can read the database or its
+backups can read them. Nexus shows them only to the members of the conversation, also not in Nexus Admin, and writes
+neither text nor names of conversations to its log. Switch them off with `NEXUS_MESSAGES=false` if that is not
+acceptable for your users.
 
 **Who is connected** is known only in memory. People see it of each other if both have saved the other one, and each user can hide it.
 
@@ -207,7 +213,7 @@ of the browsers, with empty wakes. Traefik asks Let's Encrypt for certificates; 
 then appear in a public list.
 
 **Deleting a user** removes the name, devices, list and settings at once. Others keep
-their calls, without the name. Audit records and the log keep the ID, which then leads to nobody.
+their calls and the messages of the user, without the name. Audit records and the log keep the ID, which then leads to nobody.
 Old backups still have the name: delete them in time.
 
 **If you run Nexus for others,** you are the one who answers for these data. Tell

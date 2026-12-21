@@ -1,0 +1,247 @@
+import {
+  ApiError,
+  type Api,
+  type ChatMessage,
+  type ConversationDetails,
+  type ConversationSummary,
+  type MessagePage,
+} from '../protocol';
+import { fakePlatform } from '../test/platform';
+import { Conversations, type ConversationsState } from './conversations';
+
+const bob = { id: 'b', loginName: 'bob', displayName: 'Bob', picture: null };
+const alice = { id: 'a', loginName: 'alice', displayName: 'Alice', picture: null };
+
+const message = (sequence: number, rest: Partial<ChatMessage> = {}): ChatMessage => ({
+  id: `m${sequence}`,
+  sequence,
+  author: bob,
+  kind: 'text',
+  text: `text ${sequence}`,
+  createdAt: '2026-12-21T10:00:00Z',
+  editedAt: null,
+  deletedAt: null,
+  changedIn: sequence,
+  ...rest,
+});
+
+const summary = (id: string, unread: number): ConversationSummary => ({
+  id,
+  kind: 'direct',
+  name: null,
+  others: [bob],
+  members: 2,
+  role: 'member',
+  last: message(1),
+  unread,
+  readUpTo: 0,
+  version: 1,
+  activeAt: '2026-12-21T10:00:00Z',
+});
+
+const details = (readUpTo = 0): ConversationDetails => ({
+  id: 'c',
+  kind: 'direct',
+  name: null,
+  history: 'all',
+  role: 'member',
+  members: [
+    { user: alice, role: 'member', joinedAt: '2026-12-21T09:00:00Z' },
+    { user: bob, role: 'member', joinedAt: '2026-12-21T09:00:00Z' },
+  ],
+  visibleAfter: 0,
+  readUpTo,
+  lastSequence: 0,
+  version: 0,
+  createdAt: '2026-12-21T09:00:00Z',
+});
+
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+/** The requests of the client, answered as the test wants. */
+function fakeApi() {
+  const calls = {
+    lists: 0,
+    pages: [] as { before?: number; since?: number }[],
+    sent: [] as { requestId: string; text: string }[],
+    read: [] as number[],
+  };
+  const answers = {
+    list: [summary('c', 2), summary('d', 3)],
+    pages: [] as (MessagePage | ApiError)[],
+    sends: [] as (ApiError | null)[],
+    details: details() as ConversationDetails | ApiError,
+  };
+  const api = {
+    conversations: () => {
+      calls.lists++;
+      return Promise.resolve({ conversations: answers.list, next: null });
+    },
+    conversation: () =>
+      answers.details instanceof ApiError
+        ? Promise.reject(answers.details)
+        : Promise.resolve(answers.details),
+    messages: (_id: string, query: { before?: number; since?: number } = {}) => {
+      calls.pages.push(query);
+      const next = answers.pages.shift() ?? { messages: [], version: 0, complete: true };
+      return next instanceof ApiError ? Promise.reject(next) : Promise.resolve(next);
+    },
+    sendMessage: (_id: string, requestId: string, text: string) => {
+      calls.sent.push({ requestId, text });
+      const failure = answers.sends.shift();
+      return failure
+        ? Promise.reject(failure)
+        : Promise.resolve(message(10 + calls.sent.length, { id: requestId, author: alice, text }));
+    },
+    markRead: (_id: string, upTo: number) => {
+      calls.read.push(upTo);
+      return Promise.resolve();
+    },
+  } as unknown as Api;
+  return { api, calls, answers };
+}
+
+function start(visible = { now: true, listeners: new Set<() => void>() }) {
+  const { api, calls, answers } = fakeApi();
+  let state: ConversationsState | null = null;
+  const platform = fakePlatform({
+    isVisible: () => visible.now,
+    onVisible: (listener) => {
+      visible.listeners.add(listener);
+      return () => visible.listeners.delete(listener);
+    },
+  });
+  const conversations = new Conversations(
+    api,
+    platform,
+    () => 0.5,
+    (next) => (state = next),
+  );
+  return { conversations, calls, answers, state: () => state, visible };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test('the list comes with the connection and again with every news, with all unread messages', async () => {
+  const { conversations, calls, answers, state } = start();
+  const stop = conversations.watch();
+  await settle();
+  expect(calls.lists).toBe(0); // Without a connection nothing can be known.
+  conversations.follow(1);
+  await settle();
+  expect(state()?.list?.map(({ id }) => id)).toEqual(['c', 'd']);
+  expect(state()?.unread).toBe(5);
+  answers.list = [summary('d', 0)];
+  conversations.follow(2);
+  await settle();
+  expect(state()?.unread).toBe(0);
+  stop();
+  conversations.follow(3);
+  await settle();
+  expect(calls.lists).toBe(2); // Nobody looks.
+});
+
+test('an open conversation catches up with what has changed, also with old messages', async () => {
+  const { conversations, calls, answers, state } = start();
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(5), message(6)], version: 6, complete: false });
+  conversations.open('c');
+  await settle();
+  expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([5, 6]);
+  expect(state()?.open?.older).toBe(true);
+
+  // An old message edited, one deleted, and a new one.
+  answers.pages.push({
+    messages: [
+      message(5, { text: 'better', editedAt: '2026-12-21T10:05:00Z', changedIn: 7 }),
+      message(6, { text: null, deletedAt: '2026-12-21T10:06:00Z', changedIn: 8 }),
+      message(9, { changedIn: 9 }),
+    ],
+    version: 9,
+    complete: true,
+  });
+  conversations.follow(2);
+  await settle();
+  expect(calls.pages.at(-1)).toEqual({ since: 6 });
+  const shown = state()?.open?.messages;
+  expect(shown?.map(({ text }) => text)).toEqual(['better', null, 'text 9']);
+  expect(state()?.open?.older).toBe(true);
+
+  // Too many changes: the newest page again.
+  answers.pages.push({ messages: [], version: 400, complete: false });
+  answers.pages.push({ messages: [message(300)], version: 400, complete: false });
+  conversations.follow(3);
+  await settle();
+  expect(calls.pages.slice(-2)).toEqual([{ since: 9 }, {}]);
+  expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([300]);
+  expect(state()?.open?.older).toBe(true);
+});
+
+test('messages go out in order, again with the same ID after a failure, and wait after a refusal', async () => {
+  const { conversations, calls, answers, state } = start();
+  conversations.follow(1);
+  conversations.open('c');
+  await settle();
+  answers.sends.push(new ApiError(0, 'unreachable'));
+  conversations.send('one');
+  conversations.send('two');
+  await settle();
+  expect(state()?.open?.outbox.map(({ text }) => text)).toEqual(['one', 'two']);
+  await vi.advanceTimersByTimeAsync(10_000);
+  const [first, again, second] = calls.sent;
+  expect(again?.requestId).toBe(first?.requestId);
+  expect(second?.text).toBe('two');
+  expect(state()?.open?.outbox).toEqual([]);
+  expect(state()?.open?.messages.map(({ text }) => text)).toEqual(['one', 'two']);
+
+  answers.sends.push(new ApiError(400, 'urn:meety-nexus:invalid-message'));
+  conversations.send('three');
+  conversations.send('four');
+  await settle();
+  expect(state()?.open?.outbox.map(({ refused }) => refused)).toEqual([
+    'urn:meety-nexus:invalid-message',
+    null,
+  ]);
+  expect(calls.sent).toHaveLength(4); // "four" waits behind it.
+  const [refused] = state()?.open?.outbox ?? [];
+  conversations.discard(refused?.requestId ?? '');
+  await settle();
+  expect(calls.sent.at(-1)?.text).toBe('four');
+  expect(state()?.open?.outbox).toEqual([]);
+});
+
+test('what was on a visible screen counts as read, once', async () => {
+  const visible = { now: false, listeners: new Set<() => void>() };
+  const { conversations, calls, answers, state } = start(visible);
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(1), message(2)], version: 2, complete: true });
+  conversations.open('c');
+  await settle();
+  expect(calls.read).toEqual([]);
+  visible.now = true;
+  visible.listeners.forEach((listener) => listener());
+  await settle();
+  expect(calls.read).toEqual([2]);
+  expect(state()?.open?.details?.readUpTo).toBe(2);
+  answers.details = details(2);
+  conversations.follow(2);
+  await settle();
+  expect(calls.read).toEqual([2]);
+});
+
+test('a conversation without the user is gone, and closing forgets it', async () => {
+  const { conversations, answers, state } = start();
+  conversations.follow(1);
+  answers.details = new ApiError(404, 'urn:meety-nexus:conversation-not-found');
+  const close = conversations.open('c');
+  await settle();
+  expect(state()?.open).toMatchObject({ id: 'c', gone: true, loaded: true });
+  close();
+  expect(state()?.open).toBeNull();
+});

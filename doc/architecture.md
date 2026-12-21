@@ -32,6 +32,7 @@ that it uses only what it may.
 | `Calls` | States and rules of calls, deadlines |
 | `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
 | `Mail` | Giving mails to the mail server |
+| `Messaging` | Conversations, their members and messages, what each member may read and has read |
 | `Notifications` | Waking devices that do not listen, through providers such as Web Push |
 | `Events` | Open event streams of the devices |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
@@ -251,6 +252,26 @@ how long people talked, because it does not see the meeting.
 A change to the history raises the revision of that user, so the event stream
 tells the other devices.
 
+## Messages
+
+Users write to each other in conversations. A conversation of two exists once per pair; a group has owners, who add
+and remove members, name it and decide what new members may read. Only members learn that a conversation exists:
+for everybody else it is not found, just like one that does not exist.
+
+- **One order.** Each change locks the conversation. A message gets the next sequence number, and every change, also
+  an edit or a deletion, raises the version of the conversation. A client asks for the changes since the version it
+  has; with more than 200 of them it loads the newest page again.
+- **Sent once.** A client names each message with an ID of its own and sends it again with the same ID after a lost
+  answer.
+- **What new members see.** A member reads the messages after the sequence at which they joined, unless the group
+  shows everything (`history: all`). Coming back counts as joining again.
+- **Read** is a sequence number per member that only grows, shared by all devices of the user.
+- **The event** `conversations` goes to all members after the commit and says nothing more; the client fetches.
+- **Kinds.** Messages have a `kind`; today only `text`. Clients show kinds they do not know as not supported, so a
+  later kind does not break them.
+
+The text is stored as written: no end-to-end encryption ([privacy](security.md#privacy)).
+
 ## Meetings
 
 A call says whether the other person has accepted. The meeting is everything
@@ -374,7 +395,8 @@ A client learns about changes from an event stream (Server-Sent Events),
 contains no names and no state.
 
 The first event of every stream is `sync`: fetch the current state. `call` has
-the new revision. `presence` says that somebody has come or gone. `heartbeat` comes after 5 seconds without another event.
+the new revision. `presence` says that somebody has come or gone. `conversations` says that a conversation of the
+user has changed. `heartbeat` comes after 5 seconds without another event.
 
 ```mermaid
 sequenceDiagram
@@ -396,7 +418,7 @@ What a client has to do: [rules for clients](client-api.md#events).
 
 **What the server promises:** every saved change is either passed to each open
 stream of the users involved, or the stream is closed. A stream keeps only the
-newest number and whether somebody has come or gone, so nothing can overflow. Streams are closed when a client takes
+newest number and whether somebody has come or gone or a conversation has changed, so nothing can overflow. Streams are closed when a client takes
 nothing for 10 seconds, and when the server stops, loses the database or does
 not know the result of a commit. A device can have 10 open streams; one more is
 refused and does not close the others.

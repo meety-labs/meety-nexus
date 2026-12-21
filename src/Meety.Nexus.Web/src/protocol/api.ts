@@ -2,7 +2,10 @@ import {
   isAccount,
   isAction,
   isCall,
+  isChatMessage,
   isContact,
+  isConversationDetails,
+  isConversationPage,
   isHistory,
   isIdentity,
   isIdText,
@@ -10,6 +13,7 @@ import {
   isLink,
   isListOf,
   isMeeting,
+  isMessagePage,
   isNewCode,
   isObject,
   isOwnDevice,
@@ -27,6 +31,13 @@ import type {
   InvitationAnswer,
   InvitationRequest,
   CreateAccountRequest,
+  AddMembersRequest,
+  ChangeConversationRequest,
+  ChangeMemberRequest,
+  CreateConversationRequest,
+  EditRequest,
+  ReadRequest,
+  SendRequest,
   RenameDeviceRequest,
   SettingsRequest,
   SignInByEmailRequest,
@@ -36,7 +47,13 @@ import type {
   Call,
   CallAction,
   CallData,
+  ChatMessage,
   Contact,
+  ConversationDetails,
+  ConversationPage,
+  HistoryRule,
+  MemberRole,
+  MessagePage,
   HistoryPage,
   Meeting,
   MeetingOrder,
@@ -226,7 +243,11 @@ export class Api {
     const account = valid((await this.#json('GET', '/account', { signal })).body, isAccount);
     return {
       ...account,
-      features: { ...account.features, invitations: account.features.invitations === true },
+      features: {
+        ...account.features,
+        invitations: account.features.invitations === true,
+        messages: account.features.messages === true,
+      },
     };
   }
 
@@ -289,6 +310,116 @@ export class Api {
   }
 
   /** Keys and values that clients keep for the user. Ignore those you do not know. */
+  /** The conversations of the user, the most recently active first. `after`: `next` of the page before. */
+  async conversations(after?: string | null, signal?: AbortSignal): Promise<ConversationPage> {
+    const path = after ? `/conversations?after=${encodeURIComponent(after)}` : '/conversations';
+    return valid((await this.#json('GET', path, { signal })).body, isConversationPage);
+  }
+
+  async conversation(id: string, signal?: AbortSignal): Promise<ConversationDetails> {
+    return valid(
+      (await this.#json('GET', conversationPath(id), { signal })).body,
+      isConversationDetails,
+    );
+  }
+
+  /** The one conversation with this user; it is made if there is none. */
+  async openDirect(userId: string): Promise<ConversationDetails> {
+    const content: CreateConversationRequest = { kind: 'direct', with: userId };
+    return valid(
+      (await this.#json('POST', '/conversations', { content })).body,
+      isConversationDetails,
+    );
+  }
+
+  /** The own user becomes owner. */
+  async createGroup(
+    name: string,
+    members: string[],
+    history: HistoryRule,
+  ): Promise<ConversationDetails> {
+    const content: CreateConversationRequest = {
+      kind: 'group',
+      name: name.trim() || null,
+      members,
+      history,
+    };
+    return valid(
+      (await this.#json('POST', '/conversations', { content })).body,
+      isConversationDetails,
+    );
+  }
+
+  /** `name: ''` removes the name. */
+  async changeConversation(id: string, change: ChangeConversationRequest): Promise<void> {
+    await this.#json('PATCH', conversationPath(id), { content: change });
+  }
+
+  async addMembers(id: string, users: string[]): Promise<void> {
+    const content: AddMembersRequest = { users };
+    await this.#json('POST', `${conversationPath(id)}/members`, { content });
+  }
+
+  async setRole(id: string, userId: string, role: MemberRole): Promise<void> {
+    const content: ChangeMemberRequest = { role };
+    await this.#json('PATCH', `${conversationPath(id)}/members/${encodeURIComponent(userId)}`, {
+      content,
+    });
+  }
+
+  /** Also to leave: with the own ID. */
+  async removeMember(id: string, userId: string): Promise<void> {
+    await this.#json('DELETE', `${conversationPath(id)}/members/${encodeURIComponent(userId)}`, {});
+  }
+
+  /** The newest page, or `before` a sequence, or the changes `since` a version. */
+  async messages(
+    id: string,
+    { before, since }: { before?: number; since?: number } = {},
+    signal?: AbortSignal,
+  ): Promise<MessagePage> {
+    const query =
+      before !== undefined ? `?before=${before}` : since !== undefined ? `?since=${since}` : '';
+    return valid(
+      (await this.#json('GET', `${conversationPath(id)}/messages${query}`, { signal })).body,
+      isMessagePage,
+    );
+  }
+
+  /** Repeat it with the same `requestId` after a lost answer: nothing is sent twice. */
+  async sendMessage(
+    id: string,
+    requestId: string,
+    text: string,
+    signal?: AbortSignal,
+  ): Promise<ChatMessage> {
+    const content: SendRequest = { requestId, text };
+    return valid(
+      (await this.#json('POST', `${conversationPath(id)}/messages`, { content, signal })).body,
+      isChatMessage,
+    );
+  }
+
+  async editMessage(id: string, messageId: string, text: string): Promise<ChatMessage> {
+    const content: EditRequest = { text };
+    const path = `${conversationPath(id)}/messages/${encodeURIComponent(messageId)}`;
+    return valid((await this.#json('PATCH', path, { content })).body, isChatMessage);
+  }
+
+  async deleteMessage(id: string, messageId: string): Promise<void> {
+    await this.#json(
+      'DELETE',
+      `${conversationPath(id)}/messages/${encodeURIComponent(messageId)}`,
+      {},
+    );
+  }
+
+  /** On all devices of the user; it only moves forward. */
+  async markRead(id: string, upTo: number): Promise<void> {
+    const content: ReadRequest = { upTo };
+    await this.#json('PUT', `${conversationPath(id)}/read`, { content });
+  }
+
   async settings(signal?: AbortSignal): Promise<SettingsAnswer> {
     return valid((await this.#json('GET', '/settings', { signal })).body, isSettings);
   }
@@ -500,3 +631,5 @@ function withDeadline(call: CallData | null, sentAt: number): Call | null {
   const { secondsLeft, ...rest } = call;
   return { ...rest, endsAt: secondsLeft === null ? null : sentAt + secondsLeft * 1000 };
 }
+
+const conversationPath = (id: string) => `/conversations/${encodeURIComponent(id)}`;

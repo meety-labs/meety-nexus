@@ -53,6 +53,7 @@ flowchart LR
 |---|---|---|
 | `NEXUS_PRESENCE` | `true` | People who saved each other see whether the other one is connected. Each user can hide it |
 | `NEXUS_MEETINGS` | `true` | Users can create meetings without a call, and plan them if Meety can |
+| `NEXUS_MESSAGES` | `true` | Users can write to each other in private conversations. [What is stored](security.md#privacy) |
 | `NEXUS_INVITATIONS` | `false` | Users can mail planned meetings to others too. Needs mail. [What that means](security.md#invitations) |
 | `NEXUS_INVITATIONS_PER_DAY` | `50` | Mails to others per user in 24 hours. Only mails that were queued count |
 | `NEXUS_GRAVATAR` | `false` | Users can take over their picture from gravatar.com. Needs mail. [What Gravatar learns](security.md#privacy) |
@@ -195,6 +196,10 @@ services:
 | `Nexus:Pictures:Gravatar` | `false` | Users can take over their picture from gravatar.com |
 | `Nexus:Meetings:OnRequest` | `true` | Users can create meetings without a call |
 | `Nexus:Meetings:PerHour` | `20` | Meetings that a user can create |
+| `Nexus:Messages:Enabled` | `true` | Users can write to each other in private conversations |
+| `Nexus:Messages:MaxMembers` | `100` | Members of a group, the creator included. 2 to 1000 |
+| `Nexus:Messages:MessagesPerMinute` | `60` | Messages that a user can send |
+| `Nexus:Messages:ConversationsPerHour` | `30` | Conversations that a user can start |
 | `Nexus:Devices:RemoveAfterUnusedDays` | Empty: never | Signs out devices that had no contact for so many days |
 | `Nexus:Audit:KeepDays` | `365` | How long audit records stay |
 | `Nexus:Calls:ConnectingSeconds` | `20` | Time for a device to report that it rings |

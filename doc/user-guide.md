@@ -179,6 +179,24 @@ day; a meeting is at most 12 hours long and at most 90 days ahead.
 
 If planning is not possible, Nexus says so when you press **Plan**.
 
+## Messages
+
+Under **Messages** you write to other people. Only the members of a conversation see it.
+
+- **Message** on a contact opens your conversation with that person; there is one per pair.
+- **New** starts one with the people you choose. With more than one person, or with a name, it is a group.
+- **Enter** sends; **Shift+Enter** starts a new line. A message that could not be sent yet is marked, and goes out
+  when Nexus can be reached again. It is never sent twice.
+- You can **Edit** or **Delete** your own messages, for everybody. A deleted message stays as "Deleted".
+- What you have seen counts as read on all your devices. The number of unread messages is on **Messages** and in the
+  title of the page.
+
+In a group, **Members** shows who is in it. Its owners add and remove people, name it, and decide whether new
+members see earlier messages; by default they see only what is written after they join. Everybody can **Leave**. When
+the last owner leaves, the member who has been there longest becomes owner.
+
+If **Messages** is not there, the person who runs the server has switched it off.
+
 ## Your devices
 
 **Devices** shows where you are signed in.
@@ -287,6 +305,8 @@ This counts only for this browser.
   or pictures.
 - With [notifications for calls](#when-nexus-is-closed), the push service of your browser's maker (Google,
   Apple, Mozilla, Microsoft) learns when your device is woken, not by whom: the wake is empty.
+- **Messages are stored on the server as they are written**, without end-to-end encryption. The people who run the
+  server could read them; Nexus shows them to nobody but the members.
 - What you say and show goes through Meety, not through Nexus. Nexus only asks
   Meety whether the meeting is still running, not who is in it.
 

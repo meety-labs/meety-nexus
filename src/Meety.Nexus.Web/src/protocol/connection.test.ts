@@ -34,13 +34,21 @@ function streams() {
 }
 
 const events = (): ConnectionEvents & { count: Record<string, number> } => {
-  const count: Record<string, number> = { sync: 0, call: 0, presence: 0, lost: 0, signedOut: 0 };
+  const count: Record<string, number> = {
+    sync: 0,
+    call: 0,
+    presence: 0,
+    conversations: 0,
+    lost: 0,
+    signedOut: 0,
+  };
   const add = (name: string) => () => void (count[name] = (count[name] ?? 0) + 1);
   return {
     count,
     sync: add('sync'),
     call: add('call'),
     presence: add('presence'),
+    conversations: add('conversations'),
     lost: add('lost'),
     signedOut: add('signedOut'),
   };

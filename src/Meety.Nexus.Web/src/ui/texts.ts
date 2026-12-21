@@ -16,10 +16,21 @@ const problems: Record<string, string> = {
   'urn:meety-nexus:email-required': 'Confirm your e-mail address first.',
   'urn:meety-nexus:switched-off': 'This server does not offer that.',
   'urn:meety-nexus:user-not-found': 'This person is no longer here.',
+  'urn:meety-nexus:conversation-not-found': 'This conversation is gone.',
+  'urn:meety-nexus:invalid-conversation': 'Check the name and the people.',
+  'urn:meety-nexus:invalid-message': 'Write 1 to 4000 characters.',
+  'urn:meety-nexus:message-not-found': 'This message is gone.',
+  'urn:meety-nexus:owners-only': 'Only owners can do that.',
+  'urn:meety-nexus:direct-conversation': 'Not in a conversation of two.',
+  'urn:meety-nexus:too-many-members': 'Too many people.',
+  'urn:meety-nexus:not-the-author': 'Only its author can change it.',
 };
 
 export const problemText = (error: unknown) =>
   (error instanceof ApiError && problems[error.type]) || 'Nexus cannot be reached. Try again.';
+
+/** For a refusal that is kept by its problem type. */
+export const refusalText = (type: string) => problems[type] ?? 'Nexus refused it.';
 
 export const typeText = (call: Call) => (call.type === 'video' ? 'Video call' : 'Audio call');
 
@@ -116,3 +127,20 @@ export const toneNames: Record<RingTone, string> = {
   chime: 'Chime',
   soft: 'Soft',
 };
+
+/** The name, or the other people: "Bob, Carol +2". */
+export function conversationTitle(
+  name: string | null,
+  others: readonly { displayName: string }[],
+  /** All members, also the own user. */
+  members: number,
+) {
+  if (name) {
+    return name;
+  }
+  if (others.length === 0) {
+    return 'Only you';
+  }
+  const rest = members - 1 - others.length;
+  return others.map(({ displayName }) => displayName).join(', ') + (rest > 0 ? ` +${rest}` : '');
+}

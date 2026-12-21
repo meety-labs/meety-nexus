@@ -19,22 +19,25 @@ import { ContactsPage } from './ContactsPage';
 import { DevicesPage } from './Devices';
 import { HistoryPage } from './History';
 import { Icon, type IconName } from './icons';
+import { MessagesPage, type ShownChat } from './Messages';
 import { NewMeeting } from './NewMeeting';
 import { SettingsPage } from './Settings';
 import { SignIn } from './SignIn';
 import { useTheme, type Theme } from './theme';
 import { useCallControls, type CallControls } from './useCallControls';
 
-const pages = ['contacts', 'history', 'devices', 'settings'] as const;
+const pages = ['contacts', 'messages', 'history', 'devices', 'settings'] as const;
 type Page = (typeof pages)[number];
 const pageNames: Record<Page, string> = {
   contacts: 'Contacts',
+  messages: 'Messages',
   history: 'History',
   devices: 'Devices',
   settings: 'Settings',
 };
 const pageIcons: Record<Page, IconName> = {
   contacts: 'users',
+  messages: 'messages',
   history: 'history',
   devices: 'devices',
   settings: 'settings',
@@ -51,7 +54,8 @@ export function App({ client, extraSettings }: { client: Client; extraSettings?:
     call?.role === 'recipient' && ['connecting', 'notified', 'ringing'].includes(call.state);
   const { becomesMeeting } = client;
   const calling = unanswered && !doubtful && !becomesMeeting;
-  const missed = history.unseen > 0 ? `(${history.unseen}) ` : '';
+  const news = history.unseen + state.conversations.unread;
+  const missed = news > 0 ? `(${news}) ` : '';
   const title = calling ? `${call.otherUser.displayName} is calling` : `${missed}Meety Nexus`;
 
   const topBar = (
@@ -150,9 +154,16 @@ function Workspace({
   extraSettings?: ReactNode;
 }) {
   const { offeredCode, user, own, connected, newVersion, call, doubtful, link, history } = state;
+  const { conversations } = state;
   useEffect(() => client.watchOwn(), [client]);
+  const messagesOn = !!own?.features.messages;
+  // The unread messages count also on the other pages.
+  useEffect(() => (messagesOn ? client.watchConversations() : undefined), [client, messagesOn]);
+  const [chat, setChat] = useState<ShownChat>(null);
   const { ringing, silenced, soundBlocked } = state;
-  const [page, setPage] = useState<Page>('contacts');
+  const [chosenPage, setPage] = useState<Page>('contacts');
+  // Where the server stops offering messages, they go.
+  const page = chosenPage === 'messages' && !messagesOn ? 'contacts' : chosenPage;
   /** Whom the user has chosen, and during which call: a new call takes the details. */
   const [chosen, setChosen] = useState<{ person: Shown | null; during: string | null }>({
     person: null,
@@ -190,6 +201,19 @@ function Workspace({
   const go = (next: Page) => {
     setPage(next);
     setDetails(false);
+  };
+  const badgeOf = (name: Page) =>
+    name === 'history' ? history.unseen : name === 'messages' ? conversations.unread : 0;
+  const labelOf = (name: Page) => {
+    const count = badgeOf(name);
+    if (count === 0) return undefined;
+    return name === 'history' ? `History, ${count} missed` : `Messages, ${count} unread`;
+  };
+  /** From a contact: the one conversation with them. */
+  const message = async (personId: string) => {
+    const id = await client.openDirect(personId);
+    setChat({ mode: 'chat', id });
+    go('messages');
   };
 
   const notices = (
@@ -242,22 +266,20 @@ function Workspace({
             )
           }
         >
-          {pages.map((name) => (
-            <NavItem
-              key={name}
-              icon={<Icon name={pageIcons[name]} />}
-              label={pageNames[name]}
-              current={name === page}
-              end={name === 'settings'}
-              badge={name === 'history' && history.unseen > 0 ? history.unseen : undefined}
-              aria-label={
-                name === 'history' && history.unseen > 0
-                  ? `History, ${history.unseen} missed`
-                  : undefined
-              }
-              onClick={() => go(name)}
-            />
-          ))}
+          {pages
+            .filter((name) => name !== 'messages' || messagesOn)
+            .map((name) => (
+              <NavItem
+                key={name}
+                icon={<Icon name={pageIcons[name]} />}
+                label={pageNames[name]}
+                current={name === page}
+                end={name === 'settings'}
+                badge={badgeOf(name) || undefined}
+                aria-label={labelOf(name)}
+                onClick={() => go(name)}
+              />
+            ))}
         </NavRail>
       }
     >
@@ -284,6 +306,18 @@ function Workspace({
             setChosen({ person: null, during: call?.id ?? null });
           }}
           call={callInDetails ? callCard(false) : null}
+          notices={notices}
+          onMessage={messagesOn ? message : undefined}
+        />
+      ) : page === 'messages' && user ? (
+        <MessagesPage
+          client={client}
+          me={user.id}
+          state={conversations}
+          contacts={state.contacts}
+          connected={connected}
+          shown={chat}
+          onShow={setChat}
           notices={notices}
         />
       ) : (

@@ -10,6 +10,8 @@ export interface ConnectionEvents {
   call(revision: number): void;
   /** Somebody whom the user may see has come or gone. */
   presence(): void;
+  /** A conversation of the user has changed. The event says nothing more. */
+  conversations(): void;
   /** The stream is gone. News do not arrive until the next `sync`. */
   lost(): void;
   /** The server does not know this device any more. No further attempts are made. */
@@ -161,6 +163,8 @@ export class Connection {
             this.#events.call(revisionIn(event.data));
           } else if (event.name === 'presence') {
             this.#events.presence();
+          } else if (event.name === 'conversations') {
+            this.#events.conversations();
           } else if (event.name === 'heartbeat') {
             outcome.proven = true;
           }
