@@ -91,6 +91,8 @@ With an invitation the person creates the account themselves and chooses their l
 3. Copy the link, show the QR code to be scanned, or download it as a picture. The mail has the link, the
    code and the QR code.
 
+   <img src="images/admin-invitation.png" width="640" alt="A new invitation: its link and QR code">
+
 The link and the QR code are shown only once. An invitation makes one account. Whoever opens it first gets
 that account, so pass it on as you would a code. The account gets the address that the invitation went to.
 

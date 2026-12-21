@@ -198,7 +198,7 @@ runs the server.
 
 ## Your account
 
-<img src="images/settings.png" width="640" alt="Settings: picture, e-mail address, showing when you are connected, theme, ringing, notifications and notifications while Nexus is closed">
+<img src="images/settings.png" width="640" alt="Settings: picture, e-mail address, showing when you are connected, theme, ringing, notifications, notifications while Nexus is closed, and apps">
 
 Under **Settings**, **Account**. Some of it is there only if the person who runs the server has
 switched it on.

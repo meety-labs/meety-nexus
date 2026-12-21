@@ -141,7 +141,9 @@ test('Pictures', async ({ browser }) => {
   });
   await expect(computer.getByRole('button', { name: 'Remove picture' })).toBeVisible();
   await expect(computer.getByLabel('Notify me about calls on this device')).toBeVisible();
-  await computer.setViewportSize({ width: 900, height: 1080 }); // All of it, also the notifications.
+  await computer.getByText('How calls reach you').click();
+  await expect(computer.getByText(/only from the Home Screen/)).toBeVisible();
+  await computer.setViewportSize({ width: 900, height: 1480 }); // All of it, also the apps.
   await take(computer, 'settings');
   await computer.setViewportSize({ width: 900, height: 640 });
   await computer.getByRole('navigation').getByRole('button', { name: 'Contacts' }).click();
@@ -202,6 +204,11 @@ test('Pictures', async ({ browser }) => {
   await pages.getByRole('link', { name: 'Recovery' }).click();
   await expect(admin.getByText(/Nothing is left|From before/)).toBeVisible();
   await take(admin, 'admin-recovery');
+  await pages.getByRole('link', { name: 'Invitations' }).click();
+  await admin.getByLabel('Note (optional)').fill('Frank, new in the team');
+  await press(admin, 'Create');
+  await expect(admin.getByRole('img', { name: 'QR code of the link' })).toBeVisible();
+  await take(admin, 'admin-invitation');
 
   await press(computer, 'Hang up');
   await press(computer, 'Close');

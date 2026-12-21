@@ -442,6 +442,7 @@ form.callpanel {
 }
 
 .how-calls-reach-you ul {
+  list-style: disc;
   margin: 8px 0 0;
   padding-left: 20px;
   line-height: 1.5;
