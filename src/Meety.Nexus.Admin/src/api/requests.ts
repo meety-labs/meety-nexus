@@ -1,7 +1,9 @@
 import type {
   AuditAnswer,
   CodeAnswer,
+  InvitationsAnswer,
   Leftovers,
+  NewInvitationAnswer,
   RevokedSignIns,
   RemovedAnswer,
   SessionAnswer,
@@ -106,6 +108,16 @@ export class Requests {
   removeDevice = (id: string, device: string) =>
     this.#send<undefined>('DELETE', `users/${id}/devices/${device}`);
   removeAllDevices = (id: string) => this.#send<RemovedAnswer>('DELETE', `users/${id}/devices`);
+
+  invitations = (signal?: AbortSignal) =>
+    this.#send<InvitationsAnswer>('GET', 'invitations', undefined, signal);
+  createInvitation = (wanted: { expiresAt?: string; email?: string; note?: string }) =>
+    this.#send<NewInvitationAnswer>('POST', 'invitations', {
+      expiresAt: wanted.expiresAt || null,
+      email: wanted.email || null,
+      note: wanted.note || null,
+    });
+  withdrawInvitation = (id: string) => this.#send<undefined>('DELETE', `invitations/${id}`);
 
   revokeAll = () => this.#send<RevokedSignIns>('POST', 'recovery/revoke-all');
   leftovers = (signal?: AbortSignal) =>

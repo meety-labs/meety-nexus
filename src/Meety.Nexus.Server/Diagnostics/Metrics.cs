@@ -29,7 +29,7 @@ public static class Metrics
     /// <summary>Label: <c>reason</c>.</summary>
     public static Counter<long> StreamsClosed { get; } = Nexus.CreateCounter<long>("nexus.streams.closed", "{stream}", "Event streams that were closed, by reason");
 
-    /// <summary>Labels: <c>who</c> (device, administrator), <c>outcome</c>.</summary>
+    /// <summary>Labels: <c>who</c> (device, administrator, invited), <c>outcome</c>.</summary>
     public static Counter<long> SignIns { get; } = Nexus.CreateCounter<long>("nexus.sign_ins", "{attempt}", "Attempts to sign in, by outcome");
 
     /// <summary>Label: <c>outcome</c>.</summary>

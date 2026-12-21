@@ -13,7 +13,13 @@ namespace Meety.Nexus.Server.Mail;
 /// <param name="Text">It can contain a code, so it is in no log.</param>
 /// <param name="ExpiresAt">Afterwards it is of no use, so it is not sent any more.</param>
 /// <param name="Calendar">A calendar file (<c>text/calendar</c>) as an attachment.</param>
-public sealed record MailMessage(string To, string Subject, string Text, DateTimeOffset ExpiresAt, string? Calendar = null);
+/// <param name="Picture">A PNG picture as an attachment.</param>
+public sealed record MailMessage(string To, string Subject, string Text, DateTimeOffset ExpiresAt, string? Calendar = null, MailPicture? Picture = null);
+
+/// <summary>A picture that a mail carries.</summary>
+/// <param name="FileName">As the recipient sees it.</param>
+/// <param name="Png">The content.</param>
+public sealed record MailPicture(string FileName, ReadOnlyMemory<byte> Png);
 
 /// <summary>Why a mail was not delivered, in words that contain nothing of it.</summary>
 public enum MailFailure
@@ -50,17 +56,26 @@ public sealed class SmtpDelivery(IOptions<MailOptions> options)
         message.Subject = mail.Subject;
         message.Headers.Add("Auto-Submitted", "auto-generated"); // No answers from absent people.
         TextPart text = new("plain") { Text = mail.Text };
+        Multipart parts = new("mixed") { text };
         if (mail.Calendar is { } calendar)
         {
             TextPart file = new("calendar") { Text = calendar, FileName = "meeting.ics" };
             file.ContentType.Parameters.Add("method", "PUBLISH");
             file.ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = "meeting.ics" };
-            message.Body = new Multipart("mixed") { text, file };
+            parts.Add(file);
         }
-        else
+
+        if (mail.Picture is { } picture)
         {
-            message.Body = text;
+            parts.Add(new MimePart("image", "png")
+            {
+                Content = new MimeContent(new MemoryStream(picture.Png.ToArray())),
+                ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = picture.FileName },
+                ContentTransferEncoding = ContentEncoding.Base64,
+            });
         }
+
+        message.Body = parts.Count > 1 ? parts : text;
 
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         limit.CancelAfter(Patience);

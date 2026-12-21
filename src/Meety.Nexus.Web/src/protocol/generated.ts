@@ -93,6 +93,19 @@ export interface ContactAnswer {
   canCall: boolean;
 }
 
+export interface CreateAccountRequest {
+  /** Of the invitation. It works once. */
+  code: string;
+  /** Unique, in any case. */
+  loginName: string;
+  /** What others see. Missing: the login name. */
+  displayName: string;
+  /** For the list of devices. */
+  deviceName: string;
+  /** As when signing in: only for programs. */
+  token?: null | string;
+}
+
 export interface DeviceAnswer {
   id: string;
   name: string;
@@ -145,6 +158,18 @@ export interface HistoryAnswer {
   more: boolean;
   /** How many missed calls are new, also if they are not among these. */
   newMissed: number;
+}
+
+export interface InvitationAnswer {
+  /** Until then the account can be made. */
+  expiresAt: string;
+  /** The account gets this address, where the invitation was sent; `null` if there is none. */
+  email: null | string;
+}
+
+export interface InvitationRequest {
+  /** From the invitation link, or as it was typed. */
+  code: string;
 }
 
 export interface JoinAnswer {

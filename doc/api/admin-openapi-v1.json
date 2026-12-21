@@ -444,6 +444,188 @@
         ]
       }
     },
+    "/admin/v1/invitations": {
+      "get": {
+        "tags": [
+          "InvitationEndpoints"
+        ],
+        "summary": "Invitations to make an account, the newest first",
+        "operationId": "Invitations",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationsAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "InvitationEndpoints"
+        ],
+        "summary": "Create an invitation, and perhaps send it",
+        "description": "With an address, the mail goes out after the answer; the status shows delivery problems. Needs a confirmation.",
+        "operationId": "CreateInvitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewInvitationAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/invitations/{id}": {
+      "delete": {
+        "tags": [
+          "InvitationEndpoints"
+        ],
+        "summary": "Withdraw an invitation",
+        "description": "Its link stops working. Repeating it changes nothing.",
+        "operationId": "WithdrawInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
     "/admin/v1/status": {
       "get": {
         "tags": [
@@ -1467,7 +1649,10 @@
           "cleanup",
           "renewKeys",
           "changeEmail",
-          "removePicture"
+          "removePicture",
+          "createInvitation",
+          "withdrawInvitation",
+          "register"
         ],
         "type": "string",
         "description": "What was done. Stored and shown as words, so existing names stay as they are."
@@ -1705,6 +1890,33 @@
           }
         }
       },
+      "CreateInvitationRequest": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Between 15 minutes and 30 days from now. Missing: the default validity.",
+            "format": "date-time"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Sends the invitation there, with the link and a QR code. The new account gets this address. An open invitation to the same address stops working."
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Whom it is for, 1 to 64 characters. Only administrators see it."
+          }
+        }
+      },
       "CreateUserRequest": {
         "required": [
           "loginName"
@@ -1846,6 +2058,129 @@
           }
         }
       },
+      "InvitationInfo": {
+        "required": [
+          "id",
+          "state",
+          "createdAt",
+          "expiresAt",
+          "email",
+          "note",
+          "usedAt",
+          "userId",
+          "loginName",
+          "withdrawnAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Never changes.",
+            "format": "uuid"
+          },
+          "state": {
+            "description": "What has become of it.",
+            "$ref": "#/components/schemas/InvitationState"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was made.",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "Afterwards it cannot be used.",
+            "format": "date-time"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Where it was sent; `null` if it was passed on otherwise. The new account gets this address."
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Whom it is for, as the administrator wrote it. The invited person does not see it."
+          },
+          "usedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the account was made.",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The account; `null` if there is none (any more).",
+            "format": "uuid"
+          },
+          "loginName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Of the account."
+          },
+          "withdrawnAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When it was withdrawn.",
+            "format": "date-time"
+          }
+        },
+        "description": "An invitation as administrators see it. The code is not in it: only its hash is kept."
+      },
+      "InvitationsAnswer": {
+        "required": [
+          "invitations",
+          "defaultHours",
+          "longestHours",
+          "mail"
+        ],
+        "type": "object",
+        "properties": {
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvitationInfo"
+            },
+            "description": "The newest first, at most 200. Used, withdrawn and expired ones stay 30 days."
+          },
+          "defaultHours": {
+            "type": "integer",
+            "description": "How long a new invitation is valid if no end is given.",
+            "format": "int32"
+          },
+          "longestHours": {
+            "type": "integer",
+            "description": "The latest end that can be given, from now.",
+            "format": "int32"
+          },
+          "mail": {
+            "type": "boolean",
+            "description": "Invitations can be sent by mail."
+          }
+        }
+      },
+      "InvitationState": {
+        "enum": [
+          "open",
+          "used",
+          "expired",
+          "withdrawn"
+        ],
+        "type": "string"
+      },
       "LastMailFailure": {
         "required": [
           "at",
@@ -1910,7 +2245,7 @@
           },
           "codes": {
             "type": "integer",
-            "description": "Unused one-time codes, also those sent by e-mail.",
+            "description": "Unused one-time codes, also those sent by e-mail, and open invitations.",
             "format": "int32"
           },
           "sessions": {
@@ -2032,6 +2367,33 @@
           }
         }
       },
+      "NewInvitationAnswer": {
+        "required": [
+          "invitation",
+          "code",
+          "url",
+          "qrCode"
+        ],
+        "type": "object",
+        "properties": {
+          "invitation": {
+            "description": "As it is listed.",
+            "$ref": "#/components/schemas/InvitationInfo"
+          },
+          "code": {
+            "type": "string",
+            "description": "Shown only in this answer."
+          },
+          "url": {
+            "type": "string",
+            "description": "Opens the communication client with a form to make an account. Browsers do not send the part after # to servers."
+          },
+          "qrCode": {
+            "type": "string",
+            "description": "The link as a QR code: a PNG picture as a `data:` URL."
+          }
+        }
+      },
       "OutcomeCount": {
         "required": [
           "outcome",
@@ -2113,7 +2475,8 @@
       "RevokedSignIns": {
         "required": [
           "users",
-          "devices"
+          "devices",
+          "invitations"
         ],
         "type": "object",
         "properties": {
@@ -2125,6 +2488,11 @@
           "devices": {
             "type": "integer",
             "description": "How many were signed out.",
+            "format": "int32"
+          },
+          "invitations": {
+            "type": "integer",
+            "description": "How many open invitations were withdrawn.",
             "format": "int32"
           }
         }
@@ -2442,6 +2810,9 @@
     },
     {
       "name": "UserEndpoints"
+    },
+    {
+      "name": "InvitationEndpoints"
     },
     {
       "name": "OperationEndpoints"

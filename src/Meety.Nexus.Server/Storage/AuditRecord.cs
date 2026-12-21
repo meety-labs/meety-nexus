@@ -24,6 +24,11 @@ public enum AuditAction
     RenewKeys,
     ChangeEmail,
     RemovePicture,
+    CreateInvitation,
+    WithdrawInvitation,
+
+    /// <summary>Somebody has made an account with an invitation. There is no administrator.</summary>
+    Register,
 }
 
 /// <summary>Who did what, when, and about whom. Contains IDs instead of names, and never a code, a token

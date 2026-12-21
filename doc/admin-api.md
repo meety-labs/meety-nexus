@@ -100,6 +100,11 @@ sequenceDiagram
 The code appears only in that answer. Nexus keeps a hash of it, so nobody can
 look it up later: create a new one instead.
 
+Or let people make their own account with an **invitation**: `POST /invitations`
+answers with a `code`, a `url` and the link as a QR code (`qrCode`, a PNG picture as a
+`data:` URL). With an `email` Nexus sends the link and the QR code there itself. The person
+opens the link, chooses a login name and is signed in. Each invitation makes one account.
+
 ## All requests
 
 The addresses begin with `/admin/v1`.
@@ -163,6 +168,26 @@ A user looks like this:
   keep their calls with this person, without a name. It cannot be undone.
 - Signing out a device also withdraws the unused code.
 
+### Invitations
+
+| Request | Body → answer | Problems |
+|---|---|---|
+| `GET /invitations` | → `invitations` (the newest 200), `defaultHours`, `longestHours`, `mail`: whether they can be sent | |
+| `POST /invitations` | Optional `expiresAt`, `email`, `note` → `201` `invitation`, `code`, `url`, `qrCode` | `invalid-expiry`, `invalid-email`, `invalid-name`, `email-taken`, `switched-off`, `too-many-requests`, `confirmation-required` |
+| `DELETE /invitations/{id}` | → `204`. The link stops working; repeating it changes nothing | `invitation-not-found`, `invitation-used` |
+
+- **Validity:** without `expiresAt` it is `Nexus:Accounts:InvitationHours` (72 hours by default).
+  An end you choose lies between 15 minutes and 30 days from now.
+- **By mail:** the mail has the link, the code and the QR code as `invitation.png`. It goes out after the
+  answer; delivery problems show in `GET /status`. A new invitation to the same address withdraws the open
+  one. An address that a user has already is refused. The account gets the address, and it counts as
+  confirmed: the link was sent there. Should somebody else have it by then, the account begins without one.
+- **`note`** (1 to 64 characters) says whom it is for. Only administrators see it.
+- **`state`** is `open`, `used` (with `userId` and `loginName` of the account), `expired` or `withdrawn`.
+  Used, withdrawn and expired invitations stay in the list for 30 days.
+- Like codes, the code appears only in the answer. Lost it? Withdraw the invitation and create a new one.
+  `POST /recovery/revoke-all` withdraws all open invitations too.
+
 ### State and audit records
 
 | Request | Answer | Problems |
@@ -206,8 +231,8 @@ administrator that it is about.
 
 | Request | Answer | Problems |
 |---|---|---|
-| `POST /recovery/revoke-all` | `users`, `devices`: how many were signed out. Also withdraws all codes and ends all calls | `confirmation-required` |
-| `GET /recovery/cleanup` | `before`, `calls`, `meetingsReady`, `codes`, `sessions`, `requests`: what cleaning up would remove | |
+| `POST /recovery/revoke-all` | `users`, `devices`: how many were signed out, `invitations`: how many were withdrawn. Also withdraws all codes and ends all calls | `confirmation-required` |
+| `GET /recovery/cleanup` | `before`, `calls`, `meetingsReady`, `codes` (with open invitations), `sessions`, `requests`: what cleaning up would remove | |
 | `POST /recovery/cleanup` | The same, for what was really removed | `confirmation-required` |
 
 When to use them: [After an incident](operations.md#after-an-incident).
@@ -234,8 +259,11 @@ The format is the one of the [Client API](client-api.md#problems). Decide by
 | `invalid-email` | 400 | Not an e-mail address like `name@example.com` |
 | `email-taken` | 409 | Another user has this address |
 | `picture-not-found` | 404 | None, or not this version any more |
-| `switched-off` | 403 | No mail server is set |
+| `switched-off` | 403 | No mail server is set, so nothing can be sent |
 | `user-disabled` | 409 | Enable the user first |
+| `invalid-expiry` | 400 | An invitation ends between 15 minutes and 30 days from now |
+| `invitation-not-found` | 404 | No such invitation, or housekeeping has deleted it |
+| `invitation-used` | 409 | An account was made with it. Disable or delete the user instead |
 | `invalid-search` | 400 | Too long, or no such action |
 | `too-many-requests` | 429 | Wait as long as `Retry-After` says |
 | `busy`, `unavailable` | 503 | Nothing was changed. Try again |

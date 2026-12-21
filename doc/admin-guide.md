@@ -79,6 +79,24 @@ If the server [sends mail](deployment.md#mail) and allows sign-in by e-mail, a u
 needs no code from you: they get it on the sign-in page. Enter only addresses that belong to the person. An address
 that you enter counts as confirmed.
 
+### Or send an invitation
+
+With an invitation the person creates the account themselves and chooses their login name.
+
+1. Open **Invitations**. Under **New invitation**, enter an e-mail address if Nexus should send it, and a
+   note that tells you whom it is for. Choose how long it is valid: by default 3 days, at most 30 days, or
+   **Until…** a date and time.
+2. Press **Create** (or **Create and send** with an address). Nexus Admin asks for your password if you have
+   not entered it in the last 10 minutes.
+3. Copy the link, show the QR code to be scanned, or download it as a picture. The mail has the link, the
+   code and the QR code.
+
+The link and the QR code are shown only once. An invitation makes one account. Whoever opens it first gets
+that account, so pass it on as you would a code. The account gets the address that the invitation went to.
+
+The list shows what became of each invitation: open, used (by which account), expired or withdrawn.
+**Withdraw** stops an open one. A new invitation to the same address withdraws the earlier one.
+
 ## Change, disable and delete users
 
 Click on the login name of a user:

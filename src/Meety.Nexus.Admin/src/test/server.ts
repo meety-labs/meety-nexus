@@ -1,4 +1,4 @@
-import type { AuditEntry, Status, UserInfo } from '../api';
+import type { AuditEntry, InvitationInfo, Status, UserInfo } from '../api';
 
 export interface Asked {
   method: string;
@@ -96,6 +96,8 @@ export class Server {
   ends = 0;
   status: Status = status;
   user: UserInfo = alice;
+  invitations: InvitationInfo[] = [];
+  mail = true;
   readonly asked: Asked[] = [];
 
   readonly fetch: typeof fetch = async (input, init) => {
@@ -163,6 +165,7 @@ export class Server {
       ((method !== 'GET' && path.startsWith('recovery')) ||
         path === 'me/password' ||
         (method === 'PATCH' && content?.email !== undefined) ||
+        request === 'POST invitations' ||
         request === `DELETE users/${alice.id}`)
     ) {
       return problem(403, 'confirmation-required', 'Enter your password again.');
@@ -188,6 +191,35 @@ export class Server {
       case `DELETE /users/${alice.id}/picture`:
         this.user = { ...this.user, picture: null };
         return [204];
+      case 'GET /invitations':
+        return [
+          200,
+          { invitations: this.invitations, defaultHours: 72, longestHours: 720, mail: this.mail },
+        ];
+      case 'POST /invitations': {
+        const invitation: InvitationInfo = {
+          id: `33333333-0000-0000-0000-00000000000${this.invitations.length}`,
+          state: 'open',
+          createdAt: new Date().toISOString(),
+          expiresAt: content?.expiresAt ?? '2026-12-14T09:00:00Z',
+          email: content?.email ?? null,
+          note: content?.note ?? null,
+          usedAt: null,
+          userId: null,
+          loginName: null,
+          withdrawnAt: null,
+        };
+        this.invitations = [invitation, ...this.invitations];
+        return [
+          201,
+          {
+            invitation,
+            code: 'WXYZ-1234-5678',
+            url: 'https://nexus.test/#invite=WXYZ-1234-5678',
+            qrCode: 'data:image/png;base64,iVBORw0KGgo=',
+          },
+        ];
+      }
       case 'POST /mail/test':
         return [200, { failure: 'signInRefused' }];
       case `DELETE /users/${alice.id}`:
@@ -231,6 +263,15 @@ export class Server {
       case 'POST /recovery/revoke-all':
         return [200, { users: 5, devices: 7 }];
       default:
+        if (method === 'DELETE' && url.pathname.startsWith('/invitations/')) {
+          const id = url.pathname.split('/')[2];
+          this.invitations = this.invitations.map((invitation) =>
+            invitation.id === id
+              ? { ...invitation, state: 'withdrawn', withdrawnAt: new Date().toISOString() }
+              : invitation,
+          );
+          return [204];
+        }
         return [500];
     }
   }

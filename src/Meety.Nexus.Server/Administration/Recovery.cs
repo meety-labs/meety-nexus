@@ -7,13 +7,14 @@ namespace Meety.Nexus.Server.Administration;
 
 /// <param name="Users">How many had something to lose.</param>
 /// <param name="Devices">How many were signed out.</param>
-public sealed record RevokedSignIns(int Users, int Devices);
+/// <param name="Invitations">How many open invitations were withdrawn.</param>
+public sealed record RevokedSignIns(int Users, int Devices, int Invitations);
 
 /// <summary>Temporary data from before the last start, for example from a backup.</summary>
 /// <param name="Before">The last start of the server. Only what nobody has used since counts.</param>
 /// <param name="Calls">That are not over.</param>
 /// <param name="MeetingsReady">Those among them with a meeting. People may still be talking there.</param>
-/// <param name="Codes">Unused one-time codes, also those sent by e-mail.</param>
+/// <param name="Codes">Unused one-time codes, also those sent by e-mail, and open invitations.</param>
 /// <param name="Sessions">Of other administrators, or other sign-ins of the same one.</param>
 /// <param name="Requests">Remembered starts of calls.</param>
 public sealed record Leftovers(DateTimeOffset Before, int Calls, int MeetingsReady, int Codes, int Sessions, int Requests);
@@ -21,9 +22,9 @@ public sealed record Leftovers(DateTimeOffset Before, int Calls, int MeetingsRea
 /// <summary>For the day after an incident or a restore. Each is many small changes, so it does not hold up
 /// calls, and can be started again if it was interrupted. Every change leaves its own audit record.</summary>
 public sealed class Recovery(
-    Changes changes, CallService calls, ProtectionKeys keys, DatabaseOwner owner, IDbContextFactory<NexusDbContext> contexts)
+    Changes changes, CallService calls, ProtectionKeys keys, DatabaseOwner owner, IDbContextFactory<NexusDbContext> contexts, TimeProvider time)
 {
-    /// <summary>Signs out all devices of all users, withdraws all codes and ends all calls.</summary>
+    /// <summary>Signs out all devices of all users, withdraws all codes and invitations, and ends all calls.</summary>
     /// <param name="actor">Who does it.</param>
     /// <param name="cancellationToken">Counts until the first change.</param>
     public async Task<RevokedSignIns> RevokeAllAsync(Actor actor, CancellationToken cancellationToken)
@@ -47,7 +48,8 @@ public sealed class Recovery(
             }, CancellationToken.None).ConfigureAwait(false);
         }
 
-        return new RevokedSignIns(users.Length, devices);
+        int invitations = await changes.RunAsync([], change => WithdrawInvitationsAsync(change, actor, null), CancellationToken.None).ConfigureAwait(false);
+        return new RevokedSignIns(users.Length, devices, invitations);
     }
 
     /// <summary>Only for information: until the cleanup begins, some of it may be used or over.</summary>
@@ -55,12 +57,14 @@ public sealed class Recovery(
     {
         ArgumentNullException.ThrowIfNull(actor);
         DateTimeOffset before = Owned().Since;
+        DateTimeOffset now = time.GetUtcNow();
         return await ReadAsync(async database => new Leftovers(
             before,
             await database.Calls.CountAsync(LeftCalls(before), cancellationToken).ConfigureAwait(false),
             await database.Calls.Where(LeftCalls(before)).CountAsync(call => call.State == CallState.Ready, cancellationToken).ConfigureAwait(false),
             await database.Codes.CountAsync(code => code.CreatedAt < before, cancellationToken).ConfigureAwait(false)
-                + await database.EmailCodes.CountAsync(code => code.CreatedAt < before, cancellationToken).ConfigureAwait(false),
+                + await database.EmailCodes.CountAsync(code => code.CreatedAt < before, cancellationToken).ConfigureAwait(false)
+                + await database.Invitations.CountAsync(row => row.CreatedAt < before && row.UsedAt == null && row.WithdrawnAt == null && row.ExpiresAt > now, cancellationToken).ConfigureAwait(false),
             await database.AdminSessions.CountAsync(LeftSessions(before, actor), cancellationToken).ConfigureAwait(false),
             await LeftRequests(database, before).CountAsync(cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
     }
@@ -109,6 +113,7 @@ public sealed class Recovery(
             }, CancellationToken.None, ownership).ConfigureAwait(false);
         }
 
+        codes += await changes.RunAsync([], change => WithdrawInvitationsAsync(change, actor, before), CancellationToken.None, ownership).ConfigureAwait(false);
         (int sessions, int requests) = await changes.RunAsync([], async change =>
         {
             int endedSessions = await change.Database.AdminSessions.Where(LeftSessions(before, actor)).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
@@ -134,6 +139,17 @@ public sealed class Recovery(
         }
 
         return ready.Length;
+    }
+
+    private static async Task<int> WithdrawInvitationsAsync(Change change, Actor actor, DateTimeOffset? createdBefore)
+    {
+        int withdrawn = await Invitations.WithdrawOpenAsync(change, createdBefore).ConfigureAwait(false);
+        if (withdrawn > 0)
+        {
+            await change.RecordAsync(actor, AuditAction.WithdrawInvitation, count: withdrawn).ConfigureAwait(false);
+        }
+
+        return withdrawn;
     }
 
     private static Expression<Func<Call, bool>> LeftCalls(DateTimeOffset before) => call => call.Deadline != null && call.ChangedAt < before;

@@ -45,6 +45,24 @@ public sealed class EmailMessages(PublicAddress address, TimeProvider time)
             """, end, MeetingCalendar.Meeting($"Meeting with {inviter}", link, start, end, new Uri(address.Origin).Host, now));
     }
 
+    /// <summary>An invitation to make an account. The QR code holds the link, for a phone.</summary>
+    /// <param name="to">One address.</param>
+    /// <param name="link">With the code.</param>
+    /// <param name="code">For typing.</param>
+    /// <param name="expiresAt">Of the invitation.</param>
+    public MailMessage Welcome(string to, string link, string code, DateTimeOffset expiresAt) => new(to, "You are invited to Meety Nexus", $"""
+        You are invited to make an account on Meety Nexus at {address.Origin}.
+
+        Open this link on the device that you want to use:
+        {link}
+
+        Or scan the attached QR code with your phone, or enter this code under "Create an account":
+        {code}
+
+        The invitation works once, until {expiresAt.ToString("dddd d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture)} UTC. Give it to nobody.
+        If you did not expect it, ignore this mail.
+        """, expiresAt, Picture: new MailPicture("invitation.png", QrCodes.Png(link)));
+
     public MailMessage Confirm(string to, string code, int minutes, DateTimeOffset expiresAt) => new(to, "Confirm your e-mail address", $"""
         Your code for Meety Nexus at {address.Origin}:
 

@@ -27,7 +27,7 @@ talk in a Meety meeting.
 </p>
 
 - Runs in the browser, with nothing to install for users.
-- No registration and no passwords: people sign in with a code from you, or by e-mail if you allow it.
+- No open registration and no passwords: people sign in with a code from you, or by e-mail if you allow it, or create their own account with an invitation from you.
 - All devices of a person ring; one accepts.
 - Personal directory with pictures, who of your contacts is connected, history with missed calls, ringing tones, notifications.
 - If you switch it on, a closed browser or phone shows calls and missed calls.

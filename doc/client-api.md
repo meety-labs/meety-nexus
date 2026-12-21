@@ -190,6 +190,14 @@ sequenceDiagram
 - A device that is signed in already cannot sign in again
   (`409 already-signed-in`). Sign out first: `DELETE /devices/current`.
 
+**Invitations.** An administrator can invite a person who has no account yet. The link is
+`<address>/#invite=3AWD-G33T-AVCQ`; the mail also has the code and the link as a QR code.
+`POST /invitations/check` with the `code` says whether it can still be used, until when (`expiresAt`),
+and which `email` the account gets. `POST /accounts` with the `code`, a `loginName`, an optional
+`displayName` and the `deviceName` makes the account and signs in the device, like `POST /devices`:
+the same `token` rules apply, a browser gets the cookie. A taken login name (`409 login-name-taken`)
+leaves the invitation open for another one. An invitation works once.
+
 **Pages in a browser** are different. Nexus' own page gets a cookie that
 scripts cannot read, and no token. The browser must name Nexus' own address as
 `Origin`, so pages at other addresses cannot use the API: there is no CORS. To
@@ -493,6 +501,8 @@ are possible in many places and not repeated here; see [Problems](#problems).
 | `GET /sign-in` | → `byEmail`: the server sends codes by e-mail. Without signing in | |
 | `POST /sign-in/email` | `address` → `202`, always. Without signing in | `invalid-email`, `switched-off` |
 | `POST /devices` | `code`, `deviceName` (1 to 64 characters), optional `token` → `201` `device`, `user`, `token` | `code-not-valid`, `invalid-name`, `invalid-token`, `already-signed-in` |
+| `POST /invitations/check` | `code` → `expiresAt`, `email` (or `null`): an invitation that can still be used. Without signing in | `code-not-valid` |
+| `POST /accounts` | `code` of an invitation, `loginName`, optional `displayName`, `deviceName`, optional `token` → `201` like `POST /devices`. Without signing in | `code-not-valid`, `invalid-name`, `login-name-taken`, `invalid-token`, `already-signed-in` |
 | `GET /me` | → `device`, `user` | |
 | `GET /devices` | → `devices`: `id`, `name`, `enrolledAt`, `lastContactAt`, `connected`, `current` | |
 | `PATCH /devices/{id}` | `name` → `204` | `invalid-name`, `device-not-found` |
@@ -712,8 +722,9 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `type` after `urn:meety-nexus:` | Status | Meaning |
 |---|---|---|
 | `sign-in-required` | 401 | No valid token. The device was signed out, or never signed in |
-| `code-not-valid` | 400 | Unknown, used, replaced or expired. The answer does not say which |
+| `code-not-valid` | 400 | Unknown, used, replaced, withdrawn or expired. The answer does not say which |
 | `already-signed-in` | 409 | This request carries a valid token. Sign out first |
+| `login-name-taken` | 409 | Another user has this login name, in any case. The invitation stays open |
 | `invalid-name` | 400 | A name has 1 to 64 visible characters |
 | `device-not-found` | 404 | The own user has no such device |
 | `invalid-search` | 400 | Search for 2 to 64 characters |
@@ -766,7 +777,7 @@ of Nexus, and malformed JSON gets a plain `400`.
 
 | What | Default | Counted for |
 |---|---|---|
-| Attempts to sign in | 10 a minute | Address of the caller |
+| Attempts to sign in, to check an invitation or to make an account | 10 a minute, together | Address of the caller |
 | New codes, mails, pictures | 10 a minute, each | User |
 | Mails with a code | 2 a minute and 6 an hour | Address that gets them |
 | Meetings without a call | 20 an hour | User |

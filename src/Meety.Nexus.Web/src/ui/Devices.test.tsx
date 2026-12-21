@@ -167,6 +167,79 @@ test('a code in the address is filled in, and used only after a click', async ()
   expect(screen.queryByRole('group', { name: 'Code' })).toBeNull();
 });
 
+test('an invitation in the address opens the form to create an account', async () => {
+  const forget = vi.fn();
+  vi.useFakeTimers();
+  server = new FakeServer();
+  server.invitation = { expiresAt: '2026-12-24T18:00:00Z', email: 'dave@example.com' };
+  render(
+    <App
+      client={
+        new Client(
+          new Api({ fetch: server.fetch }),
+          fakePlatform({
+            onCode: (listener) => {
+              listener('WXYZ-1234-5678');
+              return () => undefined;
+            },
+            forgetCode: forget,
+          }),
+          () => 0.5,
+        )
+      }
+    />,
+  );
+  await answer({}, 401);
+  expect(screen.getByRole('heading', { name: 'Create an account' })).toBeVisible();
+  expect(screen.queryByLabelText('Invitation code')).toBeNull(); // From the link.
+  expect(screen.getByText('Your account gets the address dave@example.com.')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Login name'), { target: { value: 'dave' } });
+  fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Dave Dahl' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(server.requests[0]?.path).toBe('/accounts');
+  expect(server.requests[0]?.content).toEqual({
+    code: 'WXYZ-1234-5678',
+    loginName: 'dave',
+    displayName: 'Dave Dahl',
+    deviceName: 'Chrome on Linux',
+  });
+  await answer({ type: 'urn:meety-nexus:login-name-taken' }, 409);
+  expect(screen.getByText('This login name is taken. Choose another one.')).toBeVisible();
+
+  fireEvent.change(screen.getByLabelText('Login name'), { target: { value: 'dave.dahl' } });
+  fireEvent.change(screen.getByLabelText('Display name'), { target: { value: '' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(server.requests[0]?.content).toMatchObject({ displayName: 'dave.dahl' });
+  await answer({ device: { id: 'd1', name: 'Chrome on Linux' }, user: alice }, 201);
+  expect(forget).toHaveBeenCalled();
+  expect(screen.getByTitle('Alice')).toBeInTheDocument();
+});
+
+test('a code to sign in shows the sign-in form, and an invitation can be typed instead', async () => {
+  await open({}, [{}, 401]);
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Create an account with an invitation' }));
+  fireEvent.change(screen.getByLabelText('Invitation code'), {
+    target: { value: 'wxyz 1234 5678' },
+  });
+  fireEvent.change(screen.getByLabelText('Login name'), { target: { value: 'dave' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(server.requests[0]?.content).toMatchObject({ code: 'wxyz 1234 5678', loginName: 'dave' });
+  await answer({ type: 'urn:meety-nexus:code-not-valid' }, 400);
+  expect(screen.getByText('This code is not valid. Ask for a new one.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'I have an account' }));
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
 test('a browser that is signed in already does not use the code from a link', async () => {
   let offer: (code: string) => void = () => undefined;
   await open({

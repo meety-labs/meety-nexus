@@ -5,6 +5,7 @@ import type {
   CallState,
   ContactAnswer,
   HistoryAnswer,
+  InvitationAnswer,
   MeetingAnswer as Meeting,
   OwnCodeAnswer,
   OwnDeviceAnswer,
@@ -116,6 +117,9 @@ export function isMeeting(value: unknown): value is Meeting {
 
 export const isSignInWays = (value: unknown): value is { byEmail: boolean } =>
   isObject(value) && typeof value.byEmail === 'boolean';
+
+export const isInvitation = (value: unknown): value is InvitationAnswer =>
+  isObject(value) && typeof value.expiresAt === 'string' && isTextOrNull(value.email);
 
 export function isIdentity(value: unknown): value is SignInAnswer {
   if (!isObject(value)) {

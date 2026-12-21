@@ -6,7 +6,8 @@ import { BrowserSound } from './sound';
 /** Marks the page that waits for a meeting. */
 const meetingPage = '#meeting';
 
-const codeIn = (address: string) => /^#code=([\w-]+)$/.exec(address)?.[1];
+/** A code to sign in, or that of an invitation: the form finds out which. */
+const codeIn = (address: string) => /^#(?:code|invite)=([\w-]+)$/.exec(address)?.[1];
 
 /** Between the pages of this browser. */
 const silence = new BroadcastChannel('nexus-silence');

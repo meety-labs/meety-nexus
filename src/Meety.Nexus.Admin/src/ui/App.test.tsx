@@ -249,3 +249,72 @@ it('audit records go back in time', async () => {
   fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'deleteUser' } });
   await waitFor(() => expect(server.asked.at(-1)?.path).toBe('audit?action=deleteUser'));
 });
+
+describe('invitations', () => {
+  it('creates one with a chosen validity, shows the link and QR code, and withdraws it', async () => {
+    const copied = vi.fn(() => Promise.resolve());
+    Object.assign(navigator, { clipboard: { writeText: copied } });
+    await openSignedIn('#/invitations');
+    expect(await screen.findByText('No invitations yet.')).toBeVisible();
+
+    type('E-mail (optional)', 'dave@example.com');
+    type('Note (optional)', 'Dave from sales');
+    fireEvent.change(screen.getByLabelText('Valid for'), { target: { value: '168' } });
+    click('Create and send');
+    expect(await screen.findByRole('img', { name: 'QR code of the link' })).toHaveAttribute(
+      'src',
+      'data:image/png;base64,iVBORw0KGgo=',
+    );
+    const asked = server.asked.at(-2)?.content as {
+      email: string;
+      note: string;
+      expiresAt: string;
+    };
+    expect(asked).toMatchObject({ email: 'dave@example.com', note: 'Dave from sales' });
+    expect(Date.parse(asked.expiresAt) - Date.parse('2026-12-18T09:00:00Z')).toBeLessThan(5_000);
+    expect(screen.getByText('A mail with the link goes to dave@example.com.')).toBeVisible();
+    expect(screen.getByText('https://nexus.test/#invite=WXYZ-1234-5678')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Download QR code' })).toHaveAttribute(
+      'download',
+      'nexus-invitation.png',
+    );
+    click('Copy link');
+    expect(await screen.findByText('Copied.')).toBeVisible();
+    expect(copied).toHaveBeenCalledWith('https://nexus.test/#invite=WXYZ-1234-5678');
+    expect(screen.getByLabelText('E-mail (optional)')).toHaveValue(''); // Ready for the next one.
+
+    const row = (await screen.findByText('dave@example.com, Dave from sales')).closest('tr');
+    if (!row) throw new Error('No row');
+    expect(within(row).getByText(/^Open until/)).toBeVisible();
+    fireEvent.click(within(row).getByRole('button', { name: 'Withdraw' }));
+    expect(await within(row).findByText(/^Withdrawn/)).toBeVisible();
+    expect(within(row).queryByRole('button', { name: 'Withdraw' })).toBeNull();
+
+    click('Done');
+    expect(screen.queryByRole('img', { name: 'QR code of the link' })).toBeNull();
+  });
+
+  it('can end at a chosen time, and without mail only offers the link', async () => {
+    server.mail = false;
+    await openSignedIn('#/invitations');
+    await screen.findByText('No invitations yet.');
+    expect(screen.getByLabelText('E-mail (optional)')).toBeDisabled();
+    expect(screen.getByText('Mail is off. Pass on the link or QR code.')).toBeVisible();
+    expect(
+      within(screen.getByLabelText('Valid for'))
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['1 day', '3 days', '7 days', '30 days', 'Until…']);
+    expect(screen.getByLabelText('Valid for')).toHaveValue('72');
+
+    fireEvent.change(screen.getByLabelText('Valid for'), { target: { value: 'custom' } });
+    type('Valid until', '2026-12-20T18:30');
+    click('Create');
+    await screen.findByRole('img', { name: 'QR code of the link' });
+    expect(server.asked.at(-2)?.content).toEqual({
+      expiresAt: new Date('2026-12-20T18:30').toISOString(),
+      email: null,
+      note: null,
+    });
+  });
+});

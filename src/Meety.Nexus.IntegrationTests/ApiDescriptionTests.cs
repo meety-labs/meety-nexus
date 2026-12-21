@@ -35,6 +35,18 @@ public sealed class ApiDescriptionTests(PostgresServer postgres)
         Assert.Equal((await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n"), description);
     }
 
+    /// <summary>The description names each shape by its type name alone. Two types with one name would silently become
+    /// one shape, and the types of the web applications would be wrong for one of them.</summary>
+    [Fact]
+    public void Shapes_HaveUniqueNames()
+    {
+        string[] twice = [.. typeof(AccountEndpoints).Assembly.GetTypes()
+            .Where(type => type.IsNestedPublic && type.Namespace is "Meety.Nexus.Server.ClientApi" or "Meety.Nexus.Server.AdminApi")
+            .GroupBy(type => (type.Namespace, type.Name)).Where(group => group.Count() > 1)
+            .Select(group => string.Join(", ", group.Select(type => type.FullName)))];
+        Assert.Empty(twice);
+    }
+
     /// <summary>People read the guides, not the descriptions. So a new request or problem has to be explained there.</summary>
     [Theory]
     [InlineData("client-openapi-v1.json", "client-api.md", "/api/v1")]

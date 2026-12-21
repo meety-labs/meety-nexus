@@ -6,6 +6,7 @@ import {
   isHistory,
   isIdentity,
   isIdText,
+  isInvitation,
   isLink,
   isListOf,
   isMeeting,
@@ -23,6 +24,9 @@ import type {
   ConfirmEmailRequest,
   EmailRequest,
   EnrolRequest,
+  InvitationAnswer,
+  InvitationRequest,
+  CreateAccountRequest,
   RenameDeviceRequest,
   SettingsRequest,
   SignInByEmailRequest,
@@ -106,6 +110,32 @@ export class Api {
   async signIn(code: string, deviceName: string, signal?: AbortSignal): Promise<SignInAnswer> {
     const content: EnrolRequest = { code, deviceName };
     return valid((await this.#json('POST', '/devices', { content, signal })).body, isIdentity);
+  }
+
+  /** Whether the code is an invitation that can still be used: until when, and the address the account gets. */
+  async checkInvitation(code: string, signal?: AbortSignal): Promise<InvitationAnswer> {
+    const content: InvitationRequest = { code };
+    return valid(
+      (await this.#json('POST', '/invitations/check', { content, signal })).body,
+      isInvitation,
+    );
+  }
+
+  /** Makes the account with an invitation and signs in this device, like `signIn`. */
+  async register(
+    code: string,
+    loginName: string,
+    displayName: string,
+    deviceName: string,
+    signal?: AbortSignal,
+  ): Promise<SignInAnswer> {
+    const content: CreateAccountRequest = {
+      code,
+      loginName,
+      displayName: displayName.trim() || loginName,
+      deviceName,
+    };
+    return valid((await this.#json('POST', '/accounts', { content, signal })).body, isIdentity);
   }
 
   /** Whether this server can send a code to the e-mail address of a user. */

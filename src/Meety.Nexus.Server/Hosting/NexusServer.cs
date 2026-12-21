@@ -162,6 +162,7 @@ public static partial class NexusServer
         builder.Services.AddSingleton<INotifier>(provider => provider.GetRequiredService<Subscriptions>());
         builder.Services.AddSingleton<CallService>();
         builder.Services.AddSingleton<UserAdministration>();
+        builder.Services.AddSingleton<Invitations>();
         builder.Services.AddSingleton<Administrators>();
         builder.Services.AddSingleton<AdminSessions>();
         builder.Services.AddSingleton<AuditTrail>();

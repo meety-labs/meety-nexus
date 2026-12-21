@@ -4,6 +4,7 @@ const problems: Record<string, string> = {
   'urn:meety-nexus:history-changed': 'There is a newer call. Look at it first.',
   'urn:meety-nexus:code-not-valid': 'This code is not valid. Ask for a new one.',
   'urn:meety-nexus:invalid-name': 'Choose another name for the device.',
+  'urn:meety-nexus:login-name-taken': 'This login name is taken. Choose another one.',
   'urn:meety-nexus:too-many-requests': 'Too many attempts. Wait a minute.',
   'urn:meety-nexus:device-not-found': 'This device is no longer in the list.',
   'urn:meety-nexus:invalid-email': 'This is no e-mail address.',

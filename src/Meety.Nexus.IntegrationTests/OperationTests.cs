@@ -140,7 +140,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         Assert.Equal(Problems.ConfirmationRequired, (await page.SendAsync(HttpMethod.Post, "recovery/revoke-all")).Type);
         Assert.Equal(3L, await scene.CountAsync("devices"));
         await page.SendAsync(HttpMethod.Post, "session/confirmation", new { password = AdminPage.Password });
-        Assert.Equal("""{"users":3,"devices":3}""", (await page.SendAsync(HttpMethod.Post, "recovery/revoke-all")).Body.GetRawText());
+        Assert.Equal("""{"users":3,"devices":3,"invitations":0}""", (await page.SendAsync(HttpMethod.Post, "recovery/revoke-all")).Body.GetRawText());
 
         foreach (Device device in (Device[])[scene.Alice, scene.Bob, scene.Carol])
         {
@@ -157,7 +157,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         Assert.Equal(0L, await scene.CountAsync("active_calls"));
         Assert.Equal(HttpStatusCode.OK, (await page.GetAsync("session")).Status);
         Assert.Contains("--yes", (await scene.Server.CommandAsync("revoke-all")).Error, StringComparison.Ordinal);
-        Assert.StartsWith("Signed out 0 devices of 0 users.", await DoAsync(scene.Server, "revoke-all", "--yes"), StringComparison.Ordinal);
+        Assert.StartsWith("Signed out 0 devices of 0 users and withdrew 0 invitations.", await DoAsync(scene.Server, "revoke-all", "--yes"), StringComparison.Ordinal);
     }
 
     /// <summary>It stops at one user. Whoever was before is signed out, and the next attempt does the rest.</summary>
@@ -292,8 +292,12 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         await CallAsync(scene.Alice, scene.Bob);
         string alice = $"users/{scene.Alice.User}";
         await PostgresServer.ExecuteAsync(scene.Connection, $"INSERT INTO pictures (user_id, type, content) VALUES ('{scene.Alice.User}', 'image/png', 'x')");
+        Assert.Equal(0, (await scene.Server.CommandAsync("invitation", "create")).ExitCode);
+        Guid invitation = await PostgresServer.ReadAsync<Guid>(scene.Connection, "SELECT id FROM invitations");
         (HttpMethod Method, string Path, object? Content)[] changes =
         [
+            (HttpMethod.Post, "invitations", new { note = "Dave" }),
+            (HttpMethod.Delete, $"invitations/{invitation}", null),
             (HttpMethod.Post, "users", new { loginName = "dave" }),
             (HttpMethod.Patch, alice, new { displayName = "A" }),
             (HttpMethod.Patch, alice, new { disabled = true }),

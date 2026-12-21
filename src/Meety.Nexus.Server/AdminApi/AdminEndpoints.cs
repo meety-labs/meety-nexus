@@ -23,6 +23,7 @@ public static class AdminEndpoints
         api.ProducesProblem(StatusCodes.Status401Unauthorized);
         api.MapSessionEndpoints();
         api.MapUserEndpoints();
+        api.MapInvitationEndpoints();
         api.MapOperationEndpoints();
         api.MapAdministratorEndpoints();
     }

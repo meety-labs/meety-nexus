@@ -22,11 +22,13 @@ function Everybody({ session }: { session: Session }) {
       <p>If somebody may have stolen sign-ins. Administrators stay signed in.</p>
       <Careful
         label="Sign out everybody"
-        effect="All devices of all users are signed out, all codes stop working and all calls end. Every user needs a new code."
+        effect="All devices of all users are signed out, all codes and invitations stop working and all calls end. Every user needs a new code."
         session={session}
         work={async () => {
-          const { devices, users } = await session.requests.revokeAll();
-          setDone(`Signed out ${devices} devices of ${users} users.`);
+          const { devices, users, invitations } = await session.requests.revokeAll();
+          setDone(
+            `Signed out ${devices} devices of ${users} users and withdrew ${invitations} invitations.`,
+          );
         }}
       />
       <p role="status">{done}</p>
@@ -59,7 +61,7 @@ function CleanUp({ session }: { session: Session }) {
           )}
           <Careful
             label="Clean up"
-            effect="The calls end, and the codes and sessions stop working."
+            effect="The calls end, and the codes, invitations and sessions stop working."
             disabled={nothing}
             session={session}
             work={async () => {
@@ -75,4 +77,4 @@ function CleanUp({ session }: { session: Session }) {
 }
 
 const text = ({ calls, codes, sessions, requests }: Leftovers) =>
-  `${calls} calls, ${codes} unused codes, ${sessions} sessions of administrators, ${requests} remembered starts of calls.`;
+  `${calls} calls, ${codes} unused codes and invitations, ${sessions} sessions of administrators, ${requests} remembered starts of calls.`;

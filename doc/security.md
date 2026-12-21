@@ -34,7 +34,7 @@ flowchart LR
 
 | Against | What Nexus does |
 |---|---|
-| Strangers | There is no registration. Without a code from an administrator, an own device or a mail to a confirmed address, nobody gets in |
+| Strangers | There is no open registration. Without a code from an administrator, an own device or a mail to a confirmed address, or an invitation from an administrator, nobody gets in |
 | Guessed codes | 60 random bits, valid once and for a short time, 10 attempts a minute for each address |
 | Stolen passwords of users | There are none. Each device has its own token with 256 random bits, and can be signed out alone |
 | A stolen copy of the database | It has only hashes of codes, tokens and passwords, and links to present meetings are encrypted. The key for them is in the same database, so it protects the links only when the links alone are copied |
@@ -174,6 +174,7 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 | E-mail address, if there is one. Only the user and administrators see it | Until it is removed or the user is deleted |
 | Picture, if there is one. Everybody who is signed in can see it | The same |
 | Codes sent by e-mail: a hash, and the address | Until used, at most about an hour |
+| Invitations: a hash of the code, the address it went to and a note of the administrator | 30 days after it was used, withdrawn or expired |
 | Devices: name, when it signed in, last contact (to the hour) | Until the device is signed out |
 | Push subscription of a device, if the user turned notifications on: its address, encrypted | Until turned off or the device is signed out |
 | Personal list and settings | Until the user changes or is deleted |

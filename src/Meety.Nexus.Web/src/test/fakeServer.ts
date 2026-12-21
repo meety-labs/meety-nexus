@@ -23,6 +23,8 @@ export class FakeServer {
   account: OwnAccount | null = ownAccount();
   online: string[] = [];
   byEmail = false;
+  /** Answered at once: the open invitation behind any code, or none. */
+  invitation: { expiresAt: string; email: string | null } | null = null;
   settings = { version: 0, settings: {} as Record<string, string> };
   /** If set, `/version` answers at once with it; otherwise like any other request. */
   build: { version: string; commit: string } | null = null;
@@ -69,6 +71,15 @@ export class FakeServer {
     }
     if (init?.method === 'GET' && path === '/sign-in') {
       return Promise.resolve(answered(this.account && { byEmail: this.byEmail }));
+    }
+    if (init?.method === 'POST' && path === '/invitations/check') {
+      return Promise.resolve(
+        this.invitation
+          ? new Response(JSON.stringify(this.invitation))
+          : new Response(JSON.stringify({ type: 'urn:meety-nexus:code-not-valid' }), {
+              status: 400,
+            }),
+      );
     }
     if (path === '/version' && this.build) {
       return Promise.resolve(new Response(JSON.stringify(this.build)));

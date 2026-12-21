@@ -121,6 +121,139 @@
         ]
       }
     },
+    "/api/v1/invitations/check": {
+      "post": {
+        "tags": [
+          "AccountEndpoints"
+        ],
+        "summary": "Whether a code is an invitation that can still be used",
+        "operationId": "CheckInvitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts": {
+      "post": {
+        "tags": [
+          "AccountEndpoints"
+        ],
+        "summary": "Make an account with an invitation, and sign in this device",
+        "description": "If the login name is taken, the invitation stays open for another one.",
+        "operationId": "Register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sign-in": {
       "get": {
         "tags": [
@@ -3188,6 +3321,40 @@
           }
         }
       },
+      "CreateAccountRequest": {
+        "required": [
+          "code",
+          "loginName",
+          "displayName",
+          "deviceName"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Of the invitation. It works once."
+          },
+          "loginName": {
+            "type": "string",
+            "description": "Unique, in any case."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "What others see. Missing: the login name."
+          },
+          "deviceName": {
+            "type": "string",
+            "description": "For the list of devices."
+          },
+          "token": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "As when signing in: only for programs."
+          }
+        }
+      },
       "DeviceAnswer": {
         "required": [
           "id",
@@ -3332,6 +3499,39 @@
             "type": "integer",
             "description": "How many missed calls are new, also if they are not among these.",
             "format": "int32"
+          }
+        }
+      },
+      "InvitationAnswer": {
+        "required": [
+          "expiresAt",
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "description": "Until then the account can be made.",
+            "format": "date-time"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The account gets this address, where the invitation was sent; `null` if there is none."
+          }
+        }
+      },
+      "InvitationRequest": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "From the invitation link, or as it was typed."
           }
         }
       },

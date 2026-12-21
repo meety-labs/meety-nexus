@@ -244,6 +244,28 @@ button:disabled {
   opacity: 0.5;
 }
 
+/* A link that looks like a button, for a download. */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--main);
+  border-radius: 0.5rem;
+  color: var(--main);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Dark on light in every colour scheme, sharp at every size: cameras need that. */
+.invitation img {
+  width: 14.5rem;
+  height: auto;
+  background: #fff;
+  image-rendering: pixelated;
+}
+
 .main {
   border-color: transparent;
   background: var(--main);

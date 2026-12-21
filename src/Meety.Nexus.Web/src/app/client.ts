@@ -297,6 +297,26 @@ export class Client {
     this.#signedIn(answer.user, signal);
   };
 
+  /** Makes an account with an invitation, and this device is signed in to it. */
+  register = async (code: string, loginName: string, displayName: string, deviceName: string) => {
+    const { signal } = this.#life;
+    let answer;
+    try {
+      answer = await this.#api.register(code, loginName, displayName, deviceName, signal);
+      this.dropCode();
+    } catch (error) {
+      if (!(error instanceof ApiError && error.type === alreadySignedIn)) {
+        throw error;
+      }
+      answer = await this.#api.me(signal); // In another tab. The invitation is still open.
+    }
+    this.#signedIn(answer.user, signal);
+  };
+
+  /** The invitation behind a code, or `null` if it is none that can be used (or the server does not know invitations). */
+  checkInvitation = (code: string, signal: AbortSignal) =>
+    this.#api.checkInvitation(code, signal).catch(() => null);
+
   /** The code from the address is not wanted, or used. */
   dropCode = () => {
     this.#platform.forgetCode();

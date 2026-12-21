@@ -55,6 +55,9 @@ public sealed class PublicAddress(IOptions<NexusOptions> options)
     /// <summary>Opens the communication client with the code filled in. Browsers do not send the part after #
     /// to servers.</summary>
     public string SignInLink(string code) => $"{Origin}/#code={code}";
+
+    /// <summary>Opens the communication client with a form to make an account. Browsers do not send the part after # to servers.</summary>
+    public string InvitationLink(string code) => $"{Origin}/#invite={code}";
 }
 
 /// <summary>The address of Nexus Admin, if it is switched on.</summary>

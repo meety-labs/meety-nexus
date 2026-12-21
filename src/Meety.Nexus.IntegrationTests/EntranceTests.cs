@@ -27,6 +27,8 @@ public sealed class EntranceTests(PostgresServer postgres)
         "GET /api/v1/sign-in",
         "POST /api/v1/devices",
         "POST /api/v1/sign-in/email",
+        "POST /api/v1/invitations/check",
+        "POST /api/v1/accounts",
         "any /health/live",
         "any /health/ready",
     ];

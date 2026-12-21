@@ -20,6 +20,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<EmailCode> EmailCodes => Set<EmailCode>();
 
+    public DbSet<Invitation> Invitations => Set<Invitation>();
+
     public DbSet<Picture> Pictures => Set<Picture>();
 
     public DbSet<DirectoryEntry> Directory => Set<DirectoryEntry>();
@@ -112,6 +114,17 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             code.Property(row => row.Purpose).HasConversion(Word<EmailCodePurpose>()).HasMaxLength(MaxWordLength);
             code.Property(row => row.Email).HasMaxLength(User.MaxEmailLength);
             code.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Invitation>(invitation =>
+        {
+            invitation.ToTable("invitations");
+            invitation.Property(row => row.Id).ValueGeneratedNever();
+            invitation.HasIndex(row => row.CodeHash).IsUnique();
+            invitation.HasIndex(row => row.CreatedAt);
+            invitation.Property(row => row.Email).HasMaxLength(User.MaxEmailLength);
+            invitation.Property(row => row.Note).HasMaxLength(Invitation.MaxNoteLength);
+            invitation.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Picture>(picture =>

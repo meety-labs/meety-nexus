@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Invitations: under **Invitations** in Nexus Admin, an administrator creates a link with which one person creates
+  their own account and chooses their login name. It is shown as a link to copy and as a QR code, and can be sent by
+  mail with both. Valid for 3 days by default (`Nexus:Accounts:InvitationHours`), or until a chosen time up to 30
+  days; it can be withdrawn. The account gets the address the invitation was sent to. Also on the command line
+  (`invitation create`, `list`, `withdraw`) and in both APIs. Signing out everybody withdraws open invitations too.
+
 ## [0.4.6] - 2026-12-19
 
 Notifications for closed browsers, and the corrections of a review of 0.4.5. Tested with Meety 0.4.3 and

@@ -87,6 +87,16 @@ public sealed class LeakTests(PostgresServer postgres)
             secrets["an unused code to sign in"] = await mail.CodeAsync(Address, 3);
             Assert.Equal(HttpStatusCode.Created, (await scene.Alice.PostAsync("/api/v1/meetings")).Status);
 
+            // An invitation by mail that is checked and used, and one that is not.
+            string invitation = secrets["the code of an invitation"] =
+                (await page.SendAsync(HttpMethod.Post, "invitations", new { email = "dave@example.test" })).Body.GetProperty("code").GetString()!;
+            Assert.Equal(invitation, await mail.CodeAsync("dave@example.test"));
+            Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(HttpMethod.Post, "/api/v1/invitations/check", new { code = invitation })).Status);
+            Accounts.Answer invited = await server.SendAsync(HttpMethod.Post, "/api/v1/accounts", new { code = invitation, loginName = "dave", deviceName = "Phone" });
+            Assert.Equal(HttpStatusCode.Created, invited.Status);
+            secrets["the token of an invited person"] = invited.Body.GetProperty("token").GetString()!;
+            secrets["an unused invitation"] = (await page.SendAsync(HttpMethod.Post, "invitations", new { note = "Erin" })).Body.GetProperty("code").GetString()!;
+
             // Searching, and a login name that is taken.
             Assert.Equal(HttpStatusCode.OK, (await scene.Alice.GetAsync("/api/v1/users?search=Carol%20Da")).Status);
             Assert.Equal(HttpStatusCode.Conflict, (await page.SendAsync(HttpMethod.Post, "users", new { loginName = "carol" })).Status);

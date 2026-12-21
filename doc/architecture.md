@@ -28,14 +28,14 @@ that it uses only what it may.
 
 | Folder | Responsible for |
 |---|---|
-| `Accounts` | Users, devices, one-time codes, e-mail addresses, pictures, search, personal directory, who sees whom connected, settings of users |
+| `Accounts` | Users, devices, one-time codes, accounts made with invitations, e-mail addresses, pictures, search, personal directory, who sees whom connected, settings of users |
 | `Calls` | States and rules of calls, deadlines |
 | `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
 | `Mail` | Giving mails to the mail server |
 | `Notifications` | Waking devices that do not listen, through providers such as Web Push |
 | `Events` | Open event streams of the devices |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
-| `Administration` | Administrators and their sessions, what they do with users, codes and devices, audit records, the state of the installation, help after an incident |
+| `Administration` | Administrators and their sessions, what they do with users, codes, invitations and devices, audit records, the state of the installation, help after an incident |
 | `AdminApi` | Requests of operators, and the commands that send them |
 | `Storage` | Tables, migrations, ownership of the database, changes, and the interface that is told about them |
 | `Hosting` | Start, settings, entrances, errors, exit codes |
@@ -58,7 +58,7 @@ name. At the port for the client, the administration looks like any unknown
 address. The port for Nexus Admin does not have to be reachable from outside.
 
 A test lists the endpoints that work without signing in: health, version,
-signing in with a code, asking for a code by e-mail, and signing in as an administrator.
+signing in with a code, asking for a code by e-mail, checking and using an invitation, and signing in as an administrator.
 
 ## Signing in
 
@@ -84,6 +84,7 @@ sequenceDiagram
 - A browser names the page that a request comes from (`Origin`). Changes are accepted only from Nexus' own address, so other pages cannot use somebody's sign-in. A request without `Origin` comes from a program and may not use the cookie.
 - Attempts to sign in are limited per address, searches and new codes per user.
 
+- **Invitations** are apart from codes, because they belong to no user yet: a row with the hash, the end, the address it was sent to and an administrator's note. Using one locks that row, makes the user and the device, and marks it used, in one change; of two people with one invitation the second finds it used. A taken login name changes nothing, so the invitation stays open. The row stays 30 days after its end, with the account it made, so administrators see what became of it.
 - A program can choose its token and send it with the code. If the answer is lost, the same request finds the device by the hash of the token and gives the same answer. A browser cannot: its page must not know the token.
 
 ### E-mail

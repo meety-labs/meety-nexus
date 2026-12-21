@@ -51,6 +51,9 @@ Mail      last sent 2026-12-11 06:30 UTC
 | `user delete <login name> --yes` | Removes the user and everything that belongs to them. Without `--yes` it only says what it would do |
 | `code create <login name>` | Shows a new one-time code. Earlier codes of this user stop working |
 | `code withdraw <login name>` | The unused code stops working |
+| `invitation create [--email <address>] [--hours <hours>] [--note <whom it is for>]` | Shows an invitation to make an account, by default valid for 72 hours. With an address Nexus mails it there |
+| `invitation list` | The invitations of the last 30 days, with what became of them |
+| `invitation withdraw <invitation ID>` | The invitation stops working |
 | `device list <login name>` | Devices with their IDs and last contact |
 | `device remove <login name> <device ID>` or `--all` | Signs out one device or all, and withdraws the unused code |
 
@@ -69,7 +72,7 @@ Mail      last sent 2026-12-11 06:30 UTC
 |---|---|
 | `status` | State of the server, the database, calls, Meety and mail |
 | `mail test <address>` | Sends a test mail now, and says what is wrong if the mail server does not take it |
-| `revoke-all --yes` | Signs out all devices of all users, withdraws all codes and ends all calls |
+| `revoke-all --yes` | Signs out all devices of all users, withdraws all codes and invitations, and ends all calls |
 | `cleanup [--yes]` | After restoring a backup: shows, or removes, temporary data from before the last start |
 | `keys renew --yes` | New encryption keys. Ends the present calls |
 | `help` | This list |

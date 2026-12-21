@@ -178,6 +178,7 @@ services:
 | `Nexus:Admin:ListenUrl` | `http://127.0.0.1:8091` | Where the server listens for Nexus Admin. In the image: `http://*:8091` |
 | `Nexus:Admin:SocketPath` | `meety-nexus/admin.sock` in the user's folder for application data | Socket for the [commands](operations.md#commands). Its folder must be open to the server's user only. In the image: `/run/nexus/admin.sock` |
 | `Nexus:Accounts:CodeHours` | `24` | How long a code from an administrator is valid |
+| `Nexus:Accounts:InvitationHours` | `72` | How long an invitation is valid unless the administrator chooses otherwise. 1 to 720 |
 | `Nexus:Accounts:OwnCodeMinutes` | `10` | How long a code from an own device is valid |
 | `Nexus:Accounts:CodesPerMinute` | `10` | Codes that a user can create |
 | `Nexus:Accounts:EnrolmentsPerMinute` | `10` | Attempts to sign in a device, per address |

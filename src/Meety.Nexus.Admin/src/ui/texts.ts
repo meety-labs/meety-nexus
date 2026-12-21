@@ -61,6 +61,9 @@ export const actionTexts: Record<AuditAction, string> = {
   renewKeys: 'Renew keys',
   changeEmail: 'Change e-mail',
   removePicture: 'Remove picture',
+  createInvitation: 'Create invitation',
+  withdrawInvitation: 'Withdraw invitation',
+  register: 'Create account by invitation',
 };
 
 export const mailTexts: Record<MailFailure, string> = {
@@ -74,10 +77,12 @@ export const mailTexts: Record<MailFailure, string> = {
 const short = (id: string) => id.slice(0, 8);
 
 export const whoText = (entry: AuditEntry) =>
-  entry.local
-    ? 'Command line'
-    : (entry.administratorName ??
-      (entry.administratorId ? `Removed (${short(entry.administratorId)})` : 'Unknown'));
+  entry.action === 'register'
+    ? 'Invited person'
+    : entry.local
+      ? 'Command line'
+      : (entry.administratorName ??
+        (entry.administratorId ? `Removed (${short(entry.administratorId)})` : 'Unknown'));
 
 /** Whom or what it is about. A name that does not exist any more is not shown. */
 export const aboutText = (entry: AuditEntry) =>
@@ -88,3 +93,15 @@ export const aboutText = (entry: AuditEntry) =>
   ]
     .filter(Boolean)
     .join(', ');
+
+/** Choices of validity in hours: the usual ones and the default of the server, up to the longest. */
+export function validities(defaultHours: number, longestHours: number) {
+  return [...new Set([24, 72, 168, 720, defaultHours])]
+    .filter((hours) => hours <= longestHours)
+    .sort((a, b) => a - b);
+}
+
+export const validityText = (hours: number) =>
+  hours % 24 === 0
+    ? `${hours / 24} ${hours === 24 ? 'day' : 'days'}`
+    : `${hours} ${hours === 1 ? 'hour' : 'hours'}`;

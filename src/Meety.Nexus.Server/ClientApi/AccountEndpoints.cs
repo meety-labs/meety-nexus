@@ -22,6 +22,20 @@ public static class AccountEndpoints
     /// <param name="Address">Of the user who wants to sign in.</param>
     public sealed record SignInByEmailRequest(string? Address);
 
+    /// <param name="Code">From the invitation link, or as it was typed.</param>
+    public sealed record InvitationRequest(string? Code);
+
+    /// <param name="ExpiresAt">Until then the account can be made.</param>
+    /// <param name="Email">The account gets this address, where the invitation was sent; <c>null</c> if there is none.</param>
+    public sealed record InvitationAnswer(DateTimeOffset ExpiresAt, string? Email);
+
+    /// <param name="Code">Of the invitation. It works once.</param>
+    /// <param name="LoginName">Unique, in any case.</param>
+    /// <param name="DisplayName">What others see. Missing: the login name.</param>
+    /// <param name="DeviceName">For the list of devices.</param>
+    /// <param name="Token">As when signing in: only for programs.</param>
+    public sealed record CreateAccountRequest(string? Code, string? LoginName, string? DisplayName, string? DeviceName, string? Token = null);
+
     public sealed record DeviceAnswer(Guid Id, string Name);
 
     /// <param name="Device">This device.</param>
@@ -38,6 +52,15 @@ public static class AccountEndpoints
         api.ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         api.MapPost("/devices", EnrolAsync).AllowAnonymous().RequireRateLimiting(ClientLimits.Enrolment)
             .WithName("SignIn").WithSummary("Sign in this device with a one-time code")
+            .Produces<SignInAnswer>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        api.MapPost("/invitations/check", CheckInvitationAsync).AllowAnonymous().RequireRateLimiting(ClientLimits.Enrolment)
+            .WithName("CheckInvitation").WithSummary("Whether a code is an invitation that can still be used")
+            .Produces<InvitationAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests);
+        api.MapPost("/accounts", RegisterAsync).AllowAnonymous().RequireRateLimiting(ClientLimits.Enrolment)
+            .WithName("Register").WithSummary("Make an account with an invitation, and sign in this device")
+            .WithDescription("If the login name is taken, the invitation stays open for another one.")
             .Produces<SignInAnswer>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
@@ -99,6 +122,61 @@ public static class AccountEndpoints
 
         return TypedResults.Json(Answer(enrolment.Device) with { Token = browser ? null : enrolment.Token }, statusCode: StatusCodes.Status201Created);
     }
+
+    private static async Task<IResult> CheckInvitationAsync(InvitationRequest request, AccountService accounts, TimeProvider time, CancellationToken cancellationToken) =>
+        await accounts.CheckInvitationAsync(request.Code, time.GetUtcNow(), cancellationToken).ConfigureAwait(false) is { } open
+            ? TypedResults.Ok(new InvitationAnswer(open.ExpiresAt, open.Email))
+            : CodeNotValid();
+
+    private static async Task<IResult> RegisterAsync(CreateAccountRequest request, AccountService accounts, HttpContext context)
+    {
+        if (context.User.Identity?.IsAuthenticated == true)
+        {
+            return Problems.Create(StatusCodes.Status409Conflict, Problems.AlreadySignedIn, "Already signed in. Sign out first.");
+        }
+
+        if (Names.LoginKey(request.LoginName) is null)
+        {
+            return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidName, Names.LoginNameRule);
+        }
+
+        if (Names.Clean(request.DisplayName ?? request.LoginName) is not { } displayName)
+        {
+            return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidName, "A display name has 1 to 64 visible characters.");
+        }
+
+        if (Names.Clean(request.DeviceName) is not { } deviceName)
+        {
+            return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidName, "The device needs a name with 1 to 64 visible characters.");
+        }
+
+        bool browser = context.Request.Headers.Origin.Count > 0;
+        if (request.Token is not null && (browser || Secrets.HashToken(request.Token) is null))
+        {
+            return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidToken, "Only programs choose a token: 32 random bytes as base64url.");
+        }
+
+        (RegistrationOutcome outcome, Enrolment? enrolment) = await accounts
+            .RegisterAsync(request.Code, request.LoginName!, displayName, deviceName, request.Token, context.RequestAborted).ConfigureAwait(false);
+        if (enrolment is null)
+        {
+            Metrics.SignIns.Add(1, new("who", "invited"), new("outcome", "refused"));
+            return outcome is RegistrationOutcome.LoginNameTaken
+                ? Problems.Create(StatusCodes.Status409Conflict, Problems.LoginNameTaken, "This login name is taken. Choose another one.")
+                : CodeNotValid();
+        }
+
+        Metrics.SignIns.Add(1, new("who", "invited"), new("outcome", "done"));
+        if (browser)
+        {
+            DeviceSignIn.WriteCookie(context.Response, enrolment.Token);
+        }
+
+        return TypedResults.Json(Answer(enrolment.Device) with { Token = browser ? null : enrolment.Token }, statusCode: StatusCodes.Status201Created);
+    }
+
+    private static ProblemHttpResult CodeNotValid() =>
+        Problems.Create(StatusCodes.Status400BadRequest, Problems.CodeNotValid, "The invitation is not valid. Ask for a new one.");
 
     private static IResult SendCodeAsync(SignInByEmailRequest request, EmailService emails, EmailSignIn requests)
     {

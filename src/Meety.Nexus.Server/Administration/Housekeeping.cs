@@ -15,7 +15,7 @@ public sealed class AuditOptions
     public int KeepDays { get; set; } = 365;
 }
 
-/// <summary>Once an hour: deletes sessions that have ended, codes that are too old, and old audit records.</summary>
+/// <summary>Once an hour: deletes sessions that have ended, codes that are too old, invitations that ended long ago, and old audit records.</summary>
 public sealed partial class Housekeeping(
     Changes changes, AdminSessions sessions, DatabaseOwner owner, IOptions<AuditOptions> options, ILogger<Housekeeping> logger) : BackgroundService
 {
@@ -29,6 +29,7 @@ public sealed partial class Housekeeping(
             DateTimeOffset old = change.Now - TimeSpan.FromDays(options.Value.KeepDays);
             await change.Database.AuditRecords.Where(record => record.At < old).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             await change.Database.EmailCodes.Where(code => code.ExpiresAt <= change.Now).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await Invitations.DeleteOldAsync(change).ConfigureAwait(false);
             return await change.Database.Administrators.Where(row => row.SetupExpiresAt <= change.Now).ExecuteUpdateAsync(
                 set => set.SetProperty(row => row.SetupCodeHash, (byte[]?)null).SetProperty(row => row.SetupExpiresAt, (DateTimeOffset?)null),
                 CancellationToken.None).ConfigureAwait(false);

@@ -4,6 +4,7 @@ import { Account } from './Account';
 import { Audit } from './Audit';
 import { useAction, useRoute } from './hooks';
 import { Overview } from './Overview';
+import { Invitations } from './Invitations';
 import { Field, ProblemLine } from './parts';
 import { Recovery } from './Recovery';
 import { User } from './User';
@@ -12,6 +13,7 @@ import { Users } from './Users';
 const pages = [
   ['', 'Overview'],
   ['users', 'Users'],
+  ['invitations', 'Invitations'],
   ['audit', 'Audit records'],
   ['recovery', 'Recovery'],
   ['account', 'My account'],
@@ -111,6 +113,8 @@ function Page({ session }: { session: Session }) {
   switch (page) {
     case 'users':
       return id ? <User key={id} session={session} id={id} /> : <Users session={session} />;
+    case 'invitations':
+      return <Invitations session={session} />;
     case 'audit':
       return <Audit key={query.get('user')} session={session} user={query.get('user')} />;
     case 'recovery':

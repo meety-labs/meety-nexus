@@ -26,6 +26,9 @@ public static class CommandLine
           user delete <login name> --yes
           code create <login name>
           code withdraw <login name>
+          invitation create [--email <address>] [--hours <hours>] [--note <whom it is for>]
+          invitation list
+          invitation withdraw <invitation ID>
           device list <login name>
           device remove <login name> <device ID>
           device remove <login name> --all
@@ -79,6 +82,10 @@ public static class CommandLine
         ["user", "delete", string login, "--yes"] => DeleteUserAsync(server, login, output),
         ["code", "create", string login] => CreateCodeAsync(server, login, output),
         ["code", "withdraw", string login] => WithdrawCodeAsync(server, login, output),
+        ["invitation", "create", .. string[] more] when Read(more, "--email", "--hours", "--note") is { } values =>
+            CreateInvitationAsync(server, values, output),
+        ["invitation", "list"] => ListInvitationsAsync(server, output),
+        ["invitation", "withdraw", string id] => WithdrawInvitationAsync(server, id, output),
         ["device", "list", string login] => ListDevicesAsync(server, login, output),
         ["device", "remove", string login, "--all"] => RemoveDevicesAsync(server, login, output),
         ["device", "remove", string login, string device] => RemoveDeviceAsync(server, login, device, output),
@@ -185,6 +192,52 @@ public static class CommandLine
         await output.WriteLineAsync($"{user.LoginName} has no unused code any more.").ConfigureAwait(false);
     }
 
+    private static async Task CreateInvitationAsync(Server server, Dictionary<string, string> values, TextWriter output)
+    {
+        DateTimeOffset? expiresAt = null;
+        if (values.TryGetValue("--hours", out string? hours))
+        {
+            expiresAt = int.TryParse(hours, NumberStyles.None, CultureInfo.InvariantCulture, out int count) && count is > 0 and <= 720
+                ? DateTimeOffset.UtcNow.AddHours(count)
+                : throw new CommandException("--hours is a whole number from 1 to 720.");
+        }
+
+        InvitationEndpoints.NewInvitationAnswer created = await server.SendAsync<InvitationEndpoints.NewInvitationAnswer>(HttpMethod.Post, "invitations",
+            new InvitationEndpoints.CreateInvitationRequest(expiresAt, values.GetValueOrDefault("--email"), values.GetValueOrDefault("--note"))).ConfigureAwait(false);
+        await output.WriteLineAsync($"""
+            Invitation: {created.Code}
+            Or open:    {created.Url}
+            Works once, until {Text(created.Invitation.ExpiresAt)}.{(created.Invitation.Email is { } email ? $" A mail with the link goes to {email}." : null)}
+            """).ConfigureAwait(false);
+    }
+
+    private static async Task ListInvitationsAsync(Server server, TextWriter output)
+    {
+        foreach (InvitationInfo invitation in (await server.SendAsync<InvitationEndpoints.InvitationsAnswer>(HttpMethod.Get, "invitations").ConfigureAwait(false)).Invitations)
+        {
+            string state = invitation.State switch
+            {
+                InvitationState.Open => $"open until {Text(invitation.ExpiresAt)}",
+                InvitationState.Used => $"used by {invitation.LoginName ?? "a deleted user"}",
+                InvitationState.Expired => "expired",
+                _ => "withdrawn",
+            };
+            string about = string.Join(", ", new[] { invitation.Email, invitation.Note }.Where(text => text is not null));
+            await output.WriteLineAsync($"{invitation.Id}  {Text(invitation.CreatedAt)}  {state}{(about.Length > 0 ? $"  ({about})" : null)}").ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WithdrawInvitationAsync(Server server, string id, TextWriter output)
+    {
+        if (!Guid.TryParse(id, out Guid invitation))
+        {
+            throw new CommandException("An invitation ID looks like 0f8fad5b-d9cb-469f-a165-70867728950e: invitation list shows them.");
+        }
+
+        await server.SendAsync(HttpMethod.Delete, $"invitations/{invitation}").ConfigureAwait(false);
+        await output.WriteLineAsync("The invitation no longer works.").ConfigureAwait(false);
+    }
+
     private static async Task ListDevicesAsync(Server server, string login, TextWriter output)
     {
         UserInfo user = await server.FindAsync(login).ConfigureAwait(false);
@@ -283,7 +336,7 @@ public static class CommandLine
     private static async Task RevokeAllAsync(Server server, TextWriter output)
     {
         RevokedSignIns revoked = await server.SendAsync<RevokedSignIns>(HttpMethod.Post, "recovery/revoke-all").ConfigureAwait(false);
-        await output.WriteLineAsync($"Signed out {revoked.Devices} devices of {revoked.Users} users. For each user: code create <login name>").ConfigureAwait(false);
+        await output.WriteLineAsync($"Signed out {revoked.Devices} devices of {revoked.Users} users and withdrew {revoked.Invitations} invitations. For each user: code create <login name>").ConfigureAwait(false);
     }
 
     private static async Task ShowLeftoversAsync(Server server, TextWriter output) =>
@@ -293,7 +346,7 @@ public static class CommandLine
         await output.WriteLineAsync($"Removed. {Describe(await server.SendAsync<Leftovers>(HttpMethod.Post, "recovery/cleanup").ConfigureAwait(false))}").ConfigureAwait(false);
 
     private static string Describe(Leftovers left) =>
-        $"From before {Text(left.Before)}: {left.Calls} calls ({left.MeetingsReady} with a meeting), {left.Codes} unused codes, "
+        $"From before {Text(left.Before)}: {left.Calls} calls ({left.MeetingsReady} with a meeting), {left.Codes} unused codes and invitations, "
         + $"{left.Sessions} sessions of administrators, {left.Requests} remembered starts of calls.";
 
     private static async Task RenewKeysAsync(Server server, TextWriter output)

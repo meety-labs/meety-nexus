@@ -39,6 +39,11 @@ signed in until you sign out.
 The page does not say whether an address belongs to an account. So if no mail arrives, the
 address may not be the one of your account.
 
+**An invitation?** Open the link in it, or scan its QR code with your phone. Choose a login name (2 to 32
+letters a–z, digits, dot, hyphen or underscore) and, if you like, a display name that others see. Press
+**Create account**. This device is then signed in. The invitation works once, until the time it names. Typed
+the code instead? On the sign-in page press **Create an account with an invitation**.
+
 Do this on every device with which you want to be called. How to add more
 devices yourself: [Your devices](#your-devices).
 

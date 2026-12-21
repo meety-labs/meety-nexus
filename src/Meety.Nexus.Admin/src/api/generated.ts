@@ -38,7 +38,10 @@ export type AuditAction =
   | 'cleanup'
   | 'renewKeys'
   | 'changeEmail'
-  | 'removePicture';
+  | 'removePicture'
+  | 'createInvitation'
+  | 'withdrawInvitation'
+  | 'register';
 
 export interface AuditAnswer {
   /** The newest first. */
@@ -123,6 +126,15 @@ export interface CodeAnswer {
   expiresAt: string;
 }
 
+export interface CreateInvitationRequest {
+  /** Between 15 minutes and 30 days from now. Missing: the default validity. */
+  expiresAt?: null | string;
+  /** Sends the invitation there, with the link and a QR code. The new account gets this address. An open invitation to the same address stops working. */
+  email?: null | string;
+  /** Whom it is for, 1 to 64 characters. Only administrators see it. */
+  note?: null | string;
+}
+
 export interface CreateUserRequest {
   /** Unique, in any case. */
   loginName: string;
@@ -175,6 +187,43 @@ export interface DeviceInfo {
   connected: boolean;
 }
 
+/** An invitation as administrators see it. The code is not in it: only its hash is kept. */
+export interface InvitationInfo {
+  /** Never changes. */
+  id: string;
+  /** What has become of it. */
+  state: InvitationState;
+  /** When it was made. */
+  createdAt: string;
+  /** Afterwards it cannot be used. */
+  expiresAt: string;
+  /** Where it was sent; `null` if it was passed on otherwise. The new account gets this address. */
+  email: null | string;
+  /** Whom it is for, as the administrator wrote it. The invited person does not see it. */
+  note: null | string;
+  /** When the account was made. */
+  usedAt: null | string;
+  /** The account; `null` if there is none (any more). */
+  userId: null | string;
+  /** Of the account. */
+  loginName: null | string;
+  /** When it was withdrawn. */
+  withdrawnAt: null | string;
+}
+
+export interface InvitationsAnswer {
+  /** The newest first, at most 200. Used, withdrawn and expired ones stay 30 days. */
+  invitations: InvitationInfo[];
+  /** How long a new invitation is valid if no end is given. */
+  defaultHours: number;
+  /** The latest end that can be given, from now. */
+  longestHours: number;
+  /** Invitations can be sent by mail. */
+  mail: boolean;
+}
+
+export type InvitationState = 'open' | 'used' | 'expired' | 'withdrawn';
+
 export interface LastMailFailure {
   /** When. */
   at: string;
@@ -197,7 +246,7 @@ export interface Leftovers {
   calls: number;
   /** Those among them with a meeting. People may still be talking there. */
   meetingsReady: number;
-  /** Unused one-time codes, also those sent by e-mail. */
+  /** Unused one-time codes, also those sent by e-mail, and open invitations. */
   codes: number;
   /** Of other administrators, or other sign-ins of the same one. */
   sessions: number;
@@ -235,6 +284,17 @@ export interface MeetyStatus {
   lastRequest: null | LastMeetingRequest;
 }
 
+export interface NewInvitationAnswer {
+  /** As it is listed. */
+  invitation: InvitationInfo;
+  /** Shown only in this answer. */
+  code: string;
+  /** Opens the communication client with a form to make an account. Browsers do not send the part after # to servers. */
+  url: string;
+  /** The link as a QR code: a PNG picture as a `data:` URL. */
+  qrCode: string;
+}
+
 export interface OutcomeCount {
   /** How the calls ended. */
   outcome: CallState;
@@ -264,6 +324,8 @@ export interface RevokedSignIns {
   users: number;
   /** How many were signed out. */
   devices: number;
+  /** How many open invitations were withdrawn. */
+  invitations: number;
 }
 
 export interface ServerStatus {
