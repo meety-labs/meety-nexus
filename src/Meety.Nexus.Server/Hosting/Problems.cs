@@ -69,6 +69,7 @@ public static class Problems
     public const string DirectConversation = Prefix + "direct-conversation";
     public const string TooManyMembers = Prefix + "too-many-members";
     public const string NotTheAuthor = Prefix + "not-the-author";
+    public const string NestedThread = Prefix + "nested-thread";
 
     public static ProblemHttpResult Create(int status, string type, string title) =>
         TypedResults.Problem(statusCode: status, type: type, title: title);

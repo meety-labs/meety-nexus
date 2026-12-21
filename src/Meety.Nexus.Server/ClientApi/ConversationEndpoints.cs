@@ -39,9 +39,12 @@ public static class ConversationEndpoints
     /// <param name="DeletedAt">The message keeps its place without its text.</param>
     /// <param name="ChangedIn">The version of the conversation in which it last changed.</param>
     /// <param name="CreatedAt">When it was written.</param>
+    /// <param name="ThreadId">For a reply: the message whose thread it is in. Threads have one level.</param>
+    /// <param name="Replies">For a message of the conversation: how many replies its thread has, deleted ones not counted.</param>
+    /// <param name="LastReplyAt">When the newest reply that is not deleted was written.</param>
     public sealed record MessageItem(
         Guid Id, long Sequence, Person? Author, MessageKind Kind, string? Text, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
-        DateTimeOffset? DeletedAt, long ChangedIn);
+        DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt);
 
     /// <param name="Messages">Oldest first.</param>
     /// <param name="Version">Ask for the changes since it with `since`.</param>
@@ -89,7 +92,11 @@ public static class ConversationEndpoints
 
     /// <param name="RequestId">Chosen by the client; the same when it repeats the request.</param>
     /// <param name="Text">Plain text, 1 to 4000 characters after trimming.</param>
-    public sealed record SendRequest(Guid? RequestId, string? Text);
+    /// <param name="ThreadId">To reply in the thread of this message of the conversation. Omit it for the conversation itself.</param>
+    public sealed record SendRequest(Guid? RequestId, string? Text, Guid? ThreadId = null);
+
+    /// <param name="ThreadId">Typing in the thread of this message; omit it for the conversation itself.</param>
+    public sealed record TypingRequest(Guid? ThreadId = null);
 
     /// <param name="Text">Plain text, 1 to 4000 characters after trimming.</param>
     public sealed record EditRequest(string? Text);
@@ -134,11 +141,13 @@ public static class ConversationEndpoints
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         conversations.MapGet("/{id:guid}/messages", MessagesAsync).WithName("Messages").WithSummary("Messages of a conversation")
             .WithDescription("Without parameters the newest page; with `before` the page before a sequence; with `since` every message that "
-                + "has changed since a version, also edits and deletions.")
+                + "has changed since a version, also edits and deletions. Messages of the conversation only; with `thread` the message "
+                + "with that ID and its replies instead.")
             .Produces<MessagesAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
         conversations.MapPost("/{id:guid}/messages", SendAsync).RequireRateLimiting(ClientLimits.Messages)
             .WithName("SendMessage").WithSummary("Write a message")
-            .WithDescription("Repeating the request ID with the same text answers with the same message.")
+            .WithDescription("Repeating the request ID with the same text answers with the same message. With `threadId` it is a reply: "
+                + "it raises the count of replies of that message, and neither moves the conversation up nor counts as unread.")
             .Produces<MessageItem>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
@@ -149,6 +158,12 @@ public static class ConversationEndpoints
         conversations.MapDelete("/{id:guid}/messages/{message:guid}", DeleteAsync).WithName("DeleteMessage").WithSummary("Delete an own message")
             .WithDescription("It keeps its place without its text.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapPost("/{id:guid}/typing", TypingAsync).RequireRateLimiting(ClientLimits.Typing)
+            .WithName("Typing").WithSummary("Tell the other members that the own user is typing")
+            .WithDescription("Nothing is saved. Their event streams get a `typing` event with the IDs only. Repeat it every few seconds "
+                + "while the user types.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
         conversations.MapPut("/{id:guid}/read", ReadAsync).WithName("ReadConversation").WithSummary("Mark messages as read, on all devices")
             .WithDescription("It only moves forward.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
@@ -247,16 +262,17 @@ public static class ConversationEndpoints
     private static async Task<IResult> RemoveMemberAsync(Guid id, Guid user, Conversations conversations, HttpContext context) =>
         Done(await conversations.RemoveMemberAsync(context.Device(), id, user, context.RequestAborted).ConfigureAwait(false));
 
-    private static async Task<IResult> MessagesAsync(Guid id, long? before, long? since, int? limit, Conversations conversations, HttpContext context)
+    private static async Task<IResult> MessagesAsync(
+        Guid id, Guid? thread, long? before, long? since, int? limit, Conversations conversations, HttpContext context)
     {
         if ((before is not null && since is not null) || before <= 0 || since < 0 || limit is < 1 or > Conversations.MaxPageSize)
         {
             return Invalid($"Give `before` (a sequence) or `since` (a version), not both; `limit` from 1 to {Conversations.MaxPageSize}.");
         }
 
-        MessagePage? page = await conversations.MessagesAsync(context.Device(), id, before, since, limit ?? Conversations.PageSize, context.RequestAborted)
-            .ConfigureAwait(false);
-        return page is null ? NotFound() : TypedResults.Ok(new MessagesAnswer([.. page.Messages.Select(Item)], page.Version, page.Complete));
+        (ConversationOutcome outcome, MessagePage? page) = await conversations
+            .MessagesAsync(context.Device(), id, thread, before, since, limit ?? Conversations.PageSize, context.RequestAborted).ConfigureAwait(false);
+        return page is null ? Refused(outcome) : TypedResults.Ok(new MessagesAnswer([.. page.Messages.Select(Item)], page.Version, page.Complete));
     }
 
     private static async Task<IResult> SendAsync(Guid id, SendRequest? request, Conversations conversations, HttpContext context)
@@ -266,8 +282,8 @@ public static class ConversationEndpoints
             return InvalidText();
         }
 
-        (ConversationOutcome outcome, MessageView? message) = await conversations.SendAsync(context.Device(), id, requestId, text, context.RequestAborted)
-            .ConfigureAwait(false);
+        (ConversationOutcome outcome, MessageView? message) = await conversations
+            .SendAsync(context.Device(), id, request.ThreadId, requestId, text, context.RequestAborted).ConfigureAwait(false);
         return outcome == ConversationOutcome.Done && message is not null
             ? TypedResults.Created($"conversations/{id}/messages/{message.Id}", Item(message))
             : Refused(outcome);
@@ -288,6 +304,9 @@ public static class ConversationEndpoints
     private static async Task<IResult> DeleteAsync(Guid id, Guid message, Conversations conversations, HttpContext context) =>
         Done(await conversations.DeleteAsync(context.Device(), id, message, context.RequestAborted).ConfigureAwait(false));
 
+    private static async Task<IResult> TypingAsync(Guid id, TypingRequest? request, Conversations conversations, HttpContext context) =>
+        Done(await conversations.TypingAsync(context.Device(), id, request?.ThreadId, context.RequestAborted).ConfigureAwait(false));
+
     private static async Task<IResult> ReadAsync(Guid id, ReadRequest? request, Conversations conversations, HttpContext context) =>
         request?.UpTo is not ({ } upTo and >= 0)
             ? Invalid("Give `upTo`, a sequence.")
@@ -299,7 +318,7 @@ public static class ConversationEndpoints
 
     private static MessageItem Item(MessageView message) =>
         new(message.Id, message.Sequence, message.Author, message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt,
-            message.ChangedIn);
+            message.ChangedIn, message.ThreadId, message.Replies, message.LastReplyAt);
 
     private static ConversationAnswer Answer(ConversationDetails details) =>
         new(details.Id, details.Kind, details.Name, details.History, details.Role,
@@ -329,6 +348,7 @@ public static class ConversationEndpoints
         ConversationOutcome.MessageNotFound => Problems.Create(StatusCodes.Status404NotFound, Problems.MessageNotFound, "There is no such message."),
         ConversationOutcome.NotTheAuthor => Conflict(Problems.NotTheAuthor, "Only its author can change a message."),
         ConversationOutcome.RequestIdReused => Conflict(Problems.RequestIdReused, "This request ID was used for another message."),
+        ConversationOutcome.NestedThread => Conflict(Problems.NestedThread, "Threads have one level: reply to the message of the conversation."),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };
 

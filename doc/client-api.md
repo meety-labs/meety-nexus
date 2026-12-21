@@ -385,6 +385,7 @@ It stays open as long as the client can be called.
 | `call` | `{"revision":44}` | Fetches `GET /calls/current` if the number is higher than the one it knows |
 | `presence` | `{}` | Fetches `GET /presence`. Also after `sync`. Only servers whose `features` in `GET /account` contain `presence` send it |
 | `conversations` | `{}` | Something has changed in the [conversations](#conversations) of the user: fetches the list, and the changes of an open conversation. Also after `sync` |
+| `typing` | `{"conversation":"…","user":"…","thread":null}` | A member is [typing](#conversations) in a conversation, or in the thread of a message (`thread`). Show it for about 6 seconds; it repeats while they type |
 | `heartbeat` | `{}` | Nothing. It comes after 5 seconds without another event, so silence means that the connection is broken |
 
 Ignore events that you do not know.
@@ -638,10 +639,11 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `POST /conversations/{id}/members` | `users` → `204`. Owners of a group | `user-not-found`, `too-many-members`, `owners-only`, `direct-conversation` |
 | `PATCH /conversations/{id}/members/{user}` | `role` `owner` or `member` → `204`. Owners; the last owner stays one | `user-not-found`, `owners-only` |
 | `DELETE /conversations/{id}/members/{user}` | → `204`. Owners remove others, everybody can leave | `owners-only`, `direct-conversation` |
-| `GET /conversations/{id}/messages` | → `messages` (oldest first), `version`, `complete`. The newest page; `before={sequence}` for older ones, `since={version}` for changes; `limit` up to 100 | `invalid-conversation` |
-| `POST /conversations/{id}/messages` | `requestId`, `text` → `201` the message | `invalid-message`, `request-id-reused`, `too-many-requests` |
+| `GET /conversations/{id}/messages` | → `messages` (oldest first), `version`, `complete`. The newest page; `before={sequence}` for older ones, `since={version}` for changes; `limit` up to 100. Messages of the conversation; with `thread={message}` that message and its replies | `invalid-conversation`, `message-not-found` |
+| `POST /conversations/{id}/messages` | `requestId`, `text`, optional `threadId` (a reply) → `201` the message | `invalid-message`, `message-not-found`, `nested-thread`, `request-id-reused`, `too-many-requests` |
 | `PATCH /conversations/{id}/messages/{message}` | `text` → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author` |
 | `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text | `message-not-found`, `not-the-author` |
+| `POST /conversations/{id}/typing` | optional `threadId` → `204`. Nothing is saved; the other members get the event `typing` | `message-not-found`, `too-many-requests` |
 | `PUT /conversations/{id}/read` | `upTo` (a sequence) → `204`, on all devices of the user | `invalid-conversation` |
 
 ```json
@@ -649,7 +651,8 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   "id": "0193f1c2-7c4e-7a10-9f3e-5b2d1c0a9e88", "sequence": 42,
   "author": { "id": "4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "loginName": "alice", "displayName": "Alice Berg", "picture": null },
   "kind": "text", "text": "See you at ten.", "createdAt": "2026-12-21T09:58:02.114+00:00",
-  "editedAt": null, "deletedAt": null, "changedIn": 57
+  "editedAt": null, "deletedAt": null, "changedIn": 57,
+  "threadId": null, "replies": 2, "lastReplyAt": "2026-12-21T10:03:40.551+00:00"
 }
 ```
 
@@ -669,6 +672,12 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   becomes owner; when the last member leaves, the conversation is deleted with its messages.
 - **Read:** `PUT /read` with the `sequence` of the newest message seen. It only moves forward and counts for all devices;
   `unread` in the list counts the messages of others after it, at most 99.
+- **Threads:** a reply has `threadId`, the message of the conversation it answers; threads have one level. The
+  conversation (`messages` without `thread`) has no replies; its messages show `replies` and `lastReplyAt`, and a new
+  reply changes them, so `since` brings the message again. `messages?thread={id}` has the message and its replies, with
+  `before` and `since` as above. Replies neither move the conversation up in the list nor count as unread.
+- **Typing:** while the user types, send `POST /typing` at most every 3 seconds, with `threadId` in a thread. Show
+  "… is typing" for about 6 seconds after the last `typing` event of a member, and stop when their message arrives.
 - `author` is `null` when that account was deleted.
 
 ### History
@@ -808,6 +817,7 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `invalid-message` | 400 | The text is empty, longer than 4000 characters or has control characters, or `requestId` is missing |
 | `message-not-found` | 404 | No such message in this conversation that the own user can see, or it is deleted |
 | `not-the-author` | 409 | Only the author can change a message |
+| `nested-thread` | 409 | Threads have one level: reply to the message of the conversation, not to a reply |
 | `owners-only` | 409 | Only owners can do this, and the last owner stays one |
 | `direct-conversation` | 409 | A direct conversation has always the same two members and no name |
 | `too-many-members` | 409 | The group would have more members than the server allows (100 by default) |
@@ -842,6 +852,7 @@ of Nexus, and malformed JSON gets a plain `400`.
 | Calls started | 10 a minute | User |
 | Messages sent and edited | 60 a minute | User |
 | Conversations created | 30 an hour | User |
+| Notices of typing | 40 a minute, not adjustable | User |
 | Media credentials | 30 a minute, not adjustable | User |
 | Event streams | 10 at the same time | Device |
 

@@ -3748,13 +3748,21 @@
           "ConversationEndpoints"
         ],
         "summary": "Messages of a conversation",
-        "description": "Without parameters the newest page; with `before` the page before a sequence; with `since` every message that has changed since a version, also edits and deletions.",
+        "description": "Without parameters the newest page; with `before` the page before a sequence; with `since` every message that has changed since a version, also edits and deletions. Messages of the conversation only; with `thread` the message with that ID and its replies instead.",
         "operationId": "Messages",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "thread",
+            "in": "query",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -3858,7 +3866,7 @@
           "ConversationEndpoints"
         ],
         "summary": "Write a message",
-        "description": "Repeating the request ID with the same text answers with the same message.",
+        "description": "Repeating the request ID with the same text answers with the same message. With `threadId` it is a reply: it raises the count of replies of that message, and neither moves the conversation up nor counts as unread.",
         "operationId": "SendMessage",
         "parameters": [
           {
@@ -4180,6 +4188,103 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/typing": {
+      "post": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Tell the other members that the own user is typing",
+        "description": "Nothing is saved. Their event streams get a `typing` event with the IDs only. Repeat it every few seconds while the user types.",
+        "operationId": "Typing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypingRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5238,7 +5343,10 @@
           "createdAt",
           "editedAt",
           "deletedAt",
-          "changedIn"
+          "changedIn",
+          "threadId",
+          "replies",
+          "lastReplyAt"
         ],
         "type": "object",
         "properties": {
@@ -5299,6 +5407,27 @@
             "type": "integer",
             "description": "The version of the conversation in which it last changed.",
             "format": "int64"
+          },
+          "threadId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a reply: the message whose thread it is in. Threads have one level.",
+            "format": "uuid"
+          },
+          "replies": {
+            "type": "integer",
+            "description": "For a message of the conversation: how many replies its thread has, deleted ones not counted.",
+            "format": "int32"
+          },
+          "lastReplyAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the newest reply that is not deleted was written.",
+            "format": "date-time"
           }
         }
       },
@@ -5781,6 +5910,14 @@
           "text": {
             "type": "string",
             "description": "Plain text, 1 to 4000 characters after trimming."
+          },
+          "threadId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "To reply in the thread of this message of the conversation. Omit it for the conversation itself.",
+            "format": "uuid"
           }
         }
       },
@@ -5930,6 +6067,19 @@
               "string"
             ],
             "description": "A forgotten call that shall end first, after asking the user.",
+            "format": "uuid"
+          }
+        }
+      },
+      "TypingRequest": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Typing in the thread of this message; omit it for the conversation itself.",
             "format": "uuid"
           }
         }

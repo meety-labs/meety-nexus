@@ -112,4 +112,13 @@ public sealed class Message
 
     /// <summary>The <see cref="Conversation.Version"/> of its last change.</summary>
     public required long ChangedIn { get; set; }
+
+    /// <summary>For a reply: the message of the conversation that the thread belongs to. Threads have one level, so it
+    /// is never a reply itself.</summary>
+    public Guid? ThreadId { get; init; }
+
+    /// <summary>For a message of the conversation: its replies that are not deleted.</summary>
+    public int Replies { get; set; }
+
+    public DateTimeOffset? LastReplyAt { get; set; }
 }

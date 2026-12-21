@@ -166,6 +166,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
                 table.HasCheckConstraint("ck_messages_kind", "kind IN ('text')");
                 table.HasCheckConstraint("ck_messages_text_until_deleted", "(deleted_at IS NULL) = (text IS NOT NULL)");
                 table.HasCheckConstraint("ck_messages_sequence", "sequence > 0");
+                table.HasCheckConstraint("ck_messages_thread", "thread_id IS NULL OR (thread_id <> id AND replies = 0)");
+                table.HasCheckConstraint("ck_messages_replies", "replies >= 0");
             });
             message.Property(row => row.Id).ValueGeneratedNever();
             message.Property(row => row.Kind).HasConversion(Word<MessageKind>()).HasMaxLength(MaxWordLength);
@@ -173,6 +175,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             message.HasIndex(row => new { row.ConversationId, row.Sequence }).IsUnique();
             message.HasIndex(row => new { row.ConversationId, row.ChangedIn });
             message.HasIndex(row => new { row.AuthorId, row.RequestId }).IsUnique();
+            message.HasIndex(row => new { row.ThreadId, row.Sequence });
+            message.HasOne<Message>().WithMany().HasForeignKey(row => row.ThreadId).OnDelete(DeleteBehavior.Cascade);
             message.HasOne<Conversation>().WithMany().HasForeignKey(row => row.ConversationId).OnDelete(DeleteBehavior.Cascade);
             message.HasOne<User>().WithMany().HasForeignKey(row => row.AuthorId).OnDelete(DeleteBehavior.SetNull);
         });

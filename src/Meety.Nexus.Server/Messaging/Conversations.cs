@@ -33,13 +33,16 @@ public enum ConversationOutcome
 
     /// <summary>The request ID was used for another text.</summary>
     RequestIdReused,
+
+    /// <summary>Threads have one level: a reply cannot have replies.</summary>
+    NestedThread,
 }
 
 /// <summary>A message as a member sees it: without author once the account was deleted, without text once deleted. See the
 /// Client API for the fields.</summary>
 public sealed record MessageView(
     Guid Id, long Sequence, Person? Author, MessageKind Kind, string? Text, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
-    DateTimeOffset? DeletedAt, long ChangedIn);
+    DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt);
 
 public sealed record MemberView(Person Person, MemberRole Role, DateTimeOffset JoinedAt);
 
@@ -62,7 +65,8 @@ public sealed record MessagePage(IReadOnlyList<MessageView> Messages, long Versi
 /// on the server, and a non-member learns nothing, not even whether the conversation exists. Every change locks the row of
 /// the acting user and then the conversation, so the changes to one conversation happen one after another.</summary>
 public sealed partial class Conversations(
-    Changes changes, IDbContextFactory<NexusDbContext> contexts, IOptions<MessagingOptions> options, ILogger<Conversations> logger)
+    Changes changes, IDbContextFactory<NexusDbContext> contexts, IOptions<MessagingOptions> options, IEnumerable<INotifier> notifiers,
+    ILogger<Conversations> logger)
 {
     public const int UnreadCap = 99;
     public const int PageSize = 50;
@@ -122,14 +126,15 @@ public sealed partial class Conversations(
                         orderby other.JoinedAt, user.Id
                         select new Person(user.Id, user.LoginName, user.DisplayName, user.Picture)).Take(3).ToList(),
                     Last = database.Messages
-                        .Where(message => message.ConversationId == conversation.Id && message.Sequence > member.VisibleAfter)
+                        .Where(message => message.ConversationId == conversation.Id && message.Sequence > member.VisibleAfter
+                            && message.ThreadId == null)
                         .OrderByDescending(message => message.Sequence)
                         .Select(message => message.Id)
                         .FirstOrDefault(),
                     Unread = database.Messages
                         .Where(message => message.ConversationId == conversation.Id
                             && message.Sequence > member.VisibleAfter && message.Sequence > member.ReadUpTo
-                            && message.DeletedAt == null && (message.AuthorId == null || message.AuthorId != me))
+                            && message.ThreadId == null && message.DeletedAt == null && (message.AuthorId == null || message.AuthorId != me))
                         .Take(UnreadCap).Count(),
                 })
                 .AsSplitQuery().ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -156,10 +161,12 @@ public sealed partial class Conversations(
         }
     }
 
-    /// <summary>The newest page, or the page before a sequence, or the changes since a version.</summary>
-    /// <returns><c>null</c> if the own user is not a member.</returns>
-    public async Task<MessagePage?> MessagesAsync(
-        SignedInDevice device, Guid id, long? before, long? since, int limit, CancellationToken cancellationToken)
+    /// <summary>The newest page, or the page before a sequence, or the changes since a version: of the messages of the
+    /// conversation, or with <paramref name="thread"/> of that message and its replies.</summary>
+    /// <returns><see cref="ConversationOutcome.NotFound"/> if the own user is not a member,
+    /// <see cref="ConversationOutcome.MessageNotFound"/> if the thread is not a visible message of the conversation.</returns>
+    public async Task<(ConversationOutcome Outcome, MessagePage? Page)> MessagesAsync(
+        SignedInDevice device, Guid id, Guid? thread, long? before, long? since, int limit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
         Guid me = device.User.Id;
@@ -178,18 +185,33 @@ public sealed partial class Conversations(
                 .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
             if (found is null)
             {
-                return null;
+                return (ConversationOutcome.NotFound, null);
             }
 
             IQueryable<Message> visible = database.Messages.Where(message => message.ConversationId == id && message.Sequence > found.VisibleAfter);
+            if (thread is { } root)
+            {
+                bool rootVisible = await visible.AnyAsync(message => message.Id == root && message.ThreadId == null, cancellationToken).ConfigureAwait(false);
+                if (!rootVisible)
+                {
+                    return (ConversationOutcome.MessageNotFound, null);
+                }
+
+                visible = visible.Where(message => message.Id == root || message.ThreadId == root);
+            }
+            else
+            {
+                visible = visible.Where(message => message.ThreadId == null);
+            }
+
             if (since is { } version)
             {
                 List<MessageView> changed = await Views(database, visible.Where(message => message.ChangedIn > version)
                     .OrderBy(message => message.ChangedIn).Take(MaxChanges + 1))
                     .ToListAsync(cancellationToken).ConfigureAwait(false);
-                return changed.Count > MaxChanges
+                return (ConversationOutcome.Done, changed.Count > MaxChanges
                     ? new MessagePage([], found.Version, false)
-                    : new MessagePage([.. changed.OrderBy(message => message.Sequence)], found.Version, true);
+                    : new MessagePage([.. changed.OrderBy(message => message.Sequence)], found.Version, true));
             }
 
             if (before is { } sequence)
@@ -199,7 +221,8 @@ public sealed partial class Conversations(
 
             List<MessageView> page = await Views(database, visible.OrderByDescending(message => message.Sequence).Take(limit + 1))
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
-            return new MessagePage([.. page.Take(limit).OrderBy(message => message.Sequence)], found.Version, page.Count <= limit);
+            return (ConversationOutcome.Done,
+                new MessagePage([.. page.Take(limit).OrderBy(message => message.Sequence)], found.Version, page.Count <= limit));
         }
     }
 
@@ -473,26 +496,57 @@ public sealed partial class Conversations(
             return ConversationOutcome.Done;
         }, cancellationToken);
 
-    /// <summary>Repeating the request ID with the same text returns the same message.</summary>
+    /// <summary>Repeating the request ID with the same text returns the same message. With <paramref name="thread"/> it is a
+    /// reply to that message: it does not move the conversation up and does not count as unread, and the message shows how
+    /// many replies it has.</summary>
     public async Task<(ConversationOutcome Outcome, MessageView? Message)> SendAsync(
-        SignedInDevice device, Guid id, Guid requestId, string text, CancellationToken cancellationToken)
+        SignedInDevice device, Guid id, Guid? thread, Guid requestId, string text, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
         Guid me = device.User.Id;
         Guid? sent = null;
-        ConversationOutcome outcome = await InConversationAsync(device, id, [], async (change, conversation, _, members) =>
+        ConversationOutcome outcome = await InConversationAsync(device, id, [], async (change, conversation, member, members) =>
         {
             Message? known = await change.Database.Messages
                 .FirstOrDefaultAsync(row => row.AuthorId == me && row.RequestId == requestId, CancellationToken.None).ConfigureAwait(false);
             if (known is not null)
             {
                 sent = known.Id;
-                return known.ConversationId == id && known.Text == text ? ConversationOutcome.Done : ConversationOutcome.RequestIdReused;
+                return known.ConversationId == id && known.ThreadId == thread && known.Text == text
+                    ? ConversationOutcome.Done
+                    : ConversationOutcome.RequestIdReused;
+            }
+
+            Message? root = null;
+            if (thread is { } rootId)
+            {
+                root = await change.Database.Messages.AsTracking()
+                    .FirstOrDefaultAsync(row => row.Id == rootId && row.ConversationId == id && row.Sequence > member.VisibleAfter, CancellationToken.None)
+                    .ConfigureAwait(false);
+                if (root is null)
+                {
+                    return ConversationOutcome.MessageNotFound;
+                }
+
+                if (root.ThreadId is not null)
+                {
+                    return ConversationOutcome.NestedThread;
+                }
             }
 
             conversation.LastSequence++;
             conversation.Version++;
-            conversation.ActiveAt = change.Now;
+            if (root is null)
+            {
+                conversation.ActiveAt = change.Now;
+            }
+            else
+            {
+                root.Replies++;
+                root.LastReplyAt = change.Now;
+                root.ChangedIn = conversation.Version;
+            }
+
             Message message = new()
             {
                 Id = Guid.CreateVersion7(),
@@ -504,10 +558,16 @@ public sealed partial class Conversations(
                 Text = text,
                 CreatedAt = change.Now,
                 ChangedIn = conversation.Version,
+                ThreadId = thread,
             };
             change.Database.Messages.Add(message);
-            await change.Database.ConversationMembers.Where(row => row.ConversationId == id && row.UserId == me)
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.ReadUpTo, conversation.LastSequence), CancellationToken.None).ConfigureAwait(false);
+            if (root is null)
+            {
+                // Whoever writes in the conversation has read it. A reply says nothing about the conversation.
+                await change.Database.ConversationMembers.Where(row => row.ConversationId == id && row.UserId == me)
+                    .ExecuteUpdateAsync(set => set.SetProperty(row => row.ReadUpTo, conversation.LastSequence), CancellationToken.None).ConfigureAwait(false);
+            }
+
             sent = message.Id;
             change.TellAboutConversations(members);
             return ConversationOutcome.Done;
@@ -592,6 +652,47 @@ public sealed partial class Conversations(
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Tells the other members that the own user is typing, in the conversation or in a thread of it. Nothing is
+    /// saved; the notice says "now" and is repeated while the user types.</summary>
+    public async Task<ConversationOutcome> TypingAsync(SignedInDevice device, Guid id, Guid? thread, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Guid me = device.User.Id;
+        NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using (database.ConfigureAwait(false))
+        {
+            List<Guid> members = await database.ConversationMembers.Where(row => row.ConversationId == id).Select(row => row.UserId)
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (!members.Contains(me))
+            {
+                return ConversationOutcome.NotFound;
+            }
+
+            if (thread is { } root && !await database.Messages
+                .AnyAsync(row => row.Id == root && row.ConversationId == id && row.ThreadId == null, cancellationToken).ConfigureAwait(false))
+            {
+                return ConversationOutcome.MessageNotFound;
+            }
+
+            Guid[] others = [.. members.Where(user => user != me)];
+            foreach (INotifier notifier in notifiers)
+            {
+                try
+                {
+                    notifier.Typing(id, me, thread, others);
+                }
+#pragma warning disable CA1031 // A notice that does not arrive changes nothing.
+                catch (Exception exception)
+#pragma warning restore CA1031
+                {
+                    TypingNotTold(logger, exception);
+                }
+            }
+
+            return ConversationOutcome.Done;
+        }
+    }
+
     private Task<ConversationOutcome> ChangeMessageAsync(
         SignedInDevice device, Guid id, Guid messageId, Func<Message, Change, bool?> apply, CancellationToken cancellationToken) =>
         InConversationAsync(device, id, [], async (change, conversation, member, members) =>
@@ -619,6 +720,17 @@ public sealed partial class Conversations(
             {
                 conversation.Version++;
                 message.ChangedIn = conversation.Version;
+                if (message.DeletedAt is not null && message.ThreadId is { } rootId)
+                {
+                    Message root = await change.Database.Messages.AsTracking().FirstAsync(row => row.Id == rootId, CancellationToken.None)
+                        .ConfigureAwait(false);
+                    root.Replies = Math.Max(0, root.Replies - 1);
+                    root.LastReplyAt = await change.Database.Messages
+                        .Where(row => row.ThreadId == rootId && row.DeletedAt == null && row.Id != message.Id)
+                        .MaxAsync(row => (DateTimeOffset?)row.CreatedAt, CancellationToken.None).ConfigureAwait(false);
+                    root.ChangedIn = conversation.Version;
+                }
+
                 change.TellAboutConversations(members);
             }
 
@@ -700,7 +812,8 @@ public sealed partial class Conversations(
         select new MessageView(
             message.Id, message.Sequence,
             author == null ? null : new Person(author.Id, author.LoginName, author.DisplayName, author.Picture),
-            message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt, message.ChangedIn);
+            message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt, message.ChangedIn, message.ThreadId,
+            message.Replies, message.LastReplyAt);
 
     /// <summary>Users who can be added: they exist and are not disabled.</summary>
     private static async Task<bool> FindableAsync(NexusDbContext database, Guid[] users) =>
@@ -712,4 +825,7 @@ public sealed partial class Conversations(
 
     [LoggerMessage(EventId = 2020, Level = LogLevel.Information, Message = "A change to a conversation was refused: {Outcome}")]
     private static partial void Refused(ILogger logger, ConversationOutcome outcome);
+
+    [LoggerMessage(EventId = 2021, Level = LogLevel.Warning, Message = "A notice of typing could not be passed on")]
+    private static partial void TypingNotTold(ILogger logger, Exception exception);
 }

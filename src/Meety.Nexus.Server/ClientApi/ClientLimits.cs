@@ -19,6 +19,10 @@ internal static class ClientLimits
     public const string Meetings = "meetings";
     public const string Conversations = "conversations";
     public const string Messages = "messages";
+    public const string Typing = "typing";
+
+    /// <summary>Clients tell every few seconds while the user types; more is of no use to anybody.</summary>
+    private const int TypingPerMinute = 40;
 
     /// <summary>Each request asks Meety, so a client that repeats without a pause must not keep it busy.</summary>
     private const int MediaCredentialsPerMinute = 30;
@@ -36,6 +40,7 @@ internal static class ClientLimits
             TimeSpan.FromHours(1), context.Device().User.Id, context.RequestServices.GetRequiredService<IOptions<MeetingOptions>>().Value.PerHour));
         limiter.AddPolicy(Conversations, context => RequestLimits.Per(TimeSpan.FromHours(1), context.Device().User.Id, Messaging(context).ConversationsPerHour));
         limiter.AddPolicy(Messages, context => RequestLimits.PerMinute(context.Device().User.Id, Messaging(context).MessagesPerMinute));
+        limiter.AddPolicy(Typing, context => RequestLimits.PerMinute(context.Device().User.Id, TypingPerMinute));
     });
 
     private static MessagingOptions Messaging(HttpContext context) =>

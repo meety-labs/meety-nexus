@@ -127,6 +127,15 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
         }
     }
 
+    public void Typing(Guid conversation, Guid user, Guid? thread, IReadOnlyCollection<Guid> users)
+    {
+        ArgumentNullException.ThrowIfNull(users);
+        foreach (Subscription stream in users.SelectMany(Of))
+        {
+            stream.AnnounceTyping(conversation, user, thread);
+        }
+    }
+
     public void SignedOut(IReadOnlyCollection<Guid> devices)
     {
         ArgumentNullException.ThrowIfNull(devices);

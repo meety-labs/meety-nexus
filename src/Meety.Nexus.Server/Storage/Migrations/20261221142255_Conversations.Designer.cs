@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Meety.Nexus.Server.Storage.Migrations
 {
     [DbContext(typeof(NexusDbContext))]
-    [Migration("20261221132142_Conversations")]
+    [Migration("20261221142255_Conversations")]
     partial class Conversations
     {
         /// <inheritdoc />
@@ -635,6 +635,14 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("kind");
 
+                    b.Property<DateTimeOffset?>("LastReplyAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_reply_at");
+
+                    b.Property<int>("Replies")
+                        .HasColumnType("integer")
+                        .HasColumnName("replies");
+
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid")
                         .HasColumnName("request_id");
@@ -648,6 +656,10 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("text");
 
+                    b.Property<Guid?>("ThreadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("thread_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AuthorId", "RequestId")
@@ -658,13 +670,19 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.HasIndex("ConversationId", "Sequence")
                         .IsUnique();
 
+                    b.HasIndex("ThreadId", "Sequence");
+
                     b.ToTable("messages", null, t =>
                         {
                             t.HasCheckConstraint("ck_messages_kind", "kind IN ('text')");
 
+                            t.HasCheckConstraint("ck_messages_replies", "replies >= 0");
+
                             t.HasCheckConstraint("ck_messages_sequence", "sequence > 0");
 
                             t.HasCheckConstraint("ck_messages_text_until_deleted", "(deleted_at IS NULL) = (text IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_messages_thread", "thread_id IS NULL OR (thread_id <> id AND replies = 0)");
                         });
                 });
 
@@ -1036,6 +1054,11 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasForeignKey("ConversationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Meety.Nexus.Server.Storage.Message", null)
+                        .WithMany()
+                        .HasForeignKey("ThreadId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Meety.Nexus.Server.Storage.NotificationBinding", b =>

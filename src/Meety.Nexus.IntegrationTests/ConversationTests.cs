@@ -67,6 +67,8 @@ public sealed class ConversationTests(PostgresServer postgres)
                 await scene.Carol.GetAsync(at),
                 await scene.Carol.GetAsync($"{at}/messages"),
                 await scene.Carol.GetAsync($"{at}/messages?since=0"),
+                await scene.Carol.GetAsync($"{at}/messages?thread={message}"),
+                await scene.Carol.PostAsync($"{at}/typing", new { }),
                 await scene.Carol.PostAsync($"{at}/messages", new { requestId = Guid.NewGuid(), text = "Hi" }),
                 await scene.Carol.PatchAsync($"{at}/messages/{message}", new { text = "Changed" }),
                 await scene.Carol.DeleteAsync($"{at}/messages/{message}"),
@@ -190,8 +192,8 @@ public sealed class ConversationTests(PostgresServer postgres)
         await using Scene scene = await SceneAsync();
         Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
         await PostgresServer.ExecuteAsync(scene.Connection, $"""
-            INSERT INTO messages (id, conversation_id, sequence, author_id, request_id, kind, text, created_at, changed_in)
-            SELECT gen_random_uuid(), '{id}', n, '{scene.Alice.User}', gen_random_uuid(), 'text', 'Message ' || n, now(), n + 1
+            INSERT INTO messages (id, conversation_id, sequence, author_id, request_id, kind, text, created_at, changed_in, replies)
+            SELECT gen_random_uuid(), '{id}', n, '{scene.Alice.User}', gen_random_uuid(), 'text', 'Message ' || n, now(), n + 1, 0
             FROM generate_series(1, 260) AS n;
             UPDATE conversations SET last_sequence = 260, version = 261 WHERE id = '{id}';
             """);
@@ -258,6 +260,64 @@ public sealed class ConversationTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task Threads_HaveOneLevel_AndCountTheirReplies_WithoutMovingTheConversation()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, "Trip", scene.Bob);
+        Guid root = (await SendAsync(scene.Alice, id, "Where to?")).Body.GetProperty("id").GetGuid();
+        long before = (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("version").GetInt64();
+        Guid yes = (await ReplyAsync(scene.Bob, id, root, "The sea")).Body.GetProperty("id").GetGuid();
+        Accounts.Answer reply = await ReplyAsync(scene.Alice, id, root, "Yes!");
+        Assert.Equal(root, reply.Body.GetProperty("threadId").GetGuid());
+
+        // The conversation shows the message with its count; the replies are in its thread.
+        JsonElement shown = Assert.Single(await MessagesAsync(scene.Alice, id));
+        Assert.Equal((root, 2), (shown.GetProperty("id").GetGuid(), shown.GetProperty("replies").GetInt32()));
+        Assert.NotEqual(JsonValueKind.Null, shown.GetProperty("lastReplyAt").ValueKind);
+        Assert.Equal(["Where to?", "The sea", "Yes!"], await ThreadAsync(scene.Alice, id, root));
+        JsonElement changed = Assert.Single((await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages?since={before}")).Body
+            .GetProperty("messages").EnumerateArray()); // The count is a change of the message; replies are not.
+        Assert.Equal((root, 2), (changed.GetProperty("id").GetGuid(), changed.GetProperty("replies").GetInt32()));
+
+        // Replies are no news of the conversation: not unread, not the newest message.
+        JsonElement item = Assert.Single(await ListAsync(scene.Alice));
+        Assert.Equal((0, "Where to?"), (item.GetProperty("unread").GetInt32(), item.GetProperty("last").GetProperty("text").GetString()));
+
+        // One level, in the own conversation only.
+        Assert.Equal(Problems.NestedThread, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages",
+            new { requestId = Guid.NewGuid(), text = "Deeper", threadId = yes })).Type);
+        Assert.Equal(Problems.MessageNotFound, (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages?thread={yes}")).Type);
+        Guid other = await GroupAsync(scene.Alice, null, scene.Carol);
+        Assert.Equal(Problems.MessageNotFound, (await scene.Alice.PostAsync($"/api/v1/conversations/{other}/messages",
+            new { requestId = Guid.NewGuid(), text = "Elsewhere", threadId = root })).Type);
+
+        // A deleted reply is no longer counted.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.DeleteAsync($"/api/v1/conversations/{id}/messages/{yes}")).Status);
+        Assert.Equal(1, Assert.Single(await MessagesAsync(scene.Bob, id)).GetProperty("replies").GetInt32());
+
+        // Who joins later does not see the old thread, as they do not see its message.
+        await AddAsync(scene.Alice, id, scene.Carol);
+        Assert.Equal(Problems.MessageNotFound, (await scene.Carol.GetAsync($"/api/v1/conversations/{id}/messages?thread={root}")).Type);
+        Assert.Equal(Problems.MessageNotFound, (await scene.Carol.PostAsync($"/api/v1/conversations/{id}/messages",
+            new { requestId = Guid.NewGuid(), text = "Me too", threadId = root })).Type);
+    }
+
+    [Fact]
+    public async Task Typing_ReachesTheOtherMembers_WithIdsOnly()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, "Secret", scene.Bob);
+        Guid root = (await SendAsync(scene.Alice, id, "Hm")).Body.GetProperty("id").GetGuid();
+        await using Listener bob = await scene.Bob.ListenAsync(); // After the message: its event is not for this stream.
+
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/typing", new { })).Status);
+        Assert.Equal($"typing {{\"conversation\":\"{id}\",\"user\":\"{scene.Alice.User}\",\"thread\":null}}", await bob.NextAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/typing", new { threadId = root })).Status);
+        Assert.Equal($"typing {{\"conversation\":\"{id}\",\"user\":\"{scene.Alice.User}\",\"thread\":\"{root}\"}}", await bob.NextAsync());
+        Assert.Equal(1L, await scene.CountAsync("messages")); // Nothing saved.
+    }
+
+    [Fact]
     public async Task SwitchedOff_NothingCanBeReadOrWritten()
     {
         await using Scene scene = await Scene.CreateAsync(
@@ -301,6 +361,17 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Equal(HttpStatusCode.Created, sent.Status);
         return sent;
     }
+
+    private static async Task<Accounts.Answer> ReplyAsync(Device device, Guid id, Guid root, string text)
+    {
+        Accounts.Answer sent = await device.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text, threadId = root });
+        Assert.Equal(HttpStatusCode.Created, sent.Status);
+        return sent;
+    }
+
+    private static async Task<string?[]> ThreadAsync(Device device, Guid id, Guid root) =>
+        [.. (await device.GetAsync($"/api/v1/conversations/{id}/messages?thread={root}")).Body.GetProperty("messages").EnumerateArray()
+            .Select(message => message.GetProperty("text").GetString())];
 
     private static async Task<JsonElement[]> ListAsync(Device device) =>
         [.. (await device.GetAsync("/api/v1/conversations")).Body.GetProperty("conversations").EnumerateArray()];

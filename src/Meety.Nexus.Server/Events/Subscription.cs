@@ -6,7 +6,8 @@ using Meety.Nexus.Server.Diagnostics;
 namespace Meety.Nexus.Server.Events;
 
 /// <summary>One open event stream of a device. It keeps no queue, only the newest revision that was not written yet, and
-/// whether there is news about who is connected or about conversations. So ten changes in a row can become one event and nothing can overflow.</summary>
+/// whether there is news about who is connected or about conversations, and at most a few notices of typing. So ten changes in a row can become one
+/// event and nothing can overflow.</summary>
 public sealed class Subscription : IDisposable
 {
     private readonly EventTimes _times;
@@ -24,7 +25,13 @@ public sealed class Subscription : IDisposable
     private long? _unwritten;
     private bool _presence;
     private bool _conversations;
+
+    /// <summary>Who is typing where, not written yet. Small, because it only says "now".</summary>
+    private readonly List<(Guid Conversation, Guid User, Guid? Thread)> _typing = [];
     private string? _reason;
+
+    /// <summary>More typing at once is dropped: the next notice comes in a few seconds anyway.</summary>
+    internal const int MaxTyping = 16;
 
     internal Subscription(
         Guid device, Guid? id, EventTimes times, CancellationTokenSource ended, Action<Subscription> forget, CancellationToken clientGone)
@@ -65,7 +72,7 @@ public sealed class Subscription : IDisposable
 
                 while (_news.Reader.TryRead(out _))
                 {
-                    (long? revision, bool presence, bool conversations) = Take();
+                    (long? revision, bool presence, bool conversations, (Guid, Guid, Guid?)[] typing) = Take();
                     if (revision is not null)
                     {
                         await WriteAsync(output, "call", string.Create(CultureInfo.InvariantCulture, $"{{\"revision\":{revision}}}")).ConfigureAwait(false);
@@ -79,6 +86,13 @@ public sealed class Subscription : IDisposable
                     if (conversations)
                     {
                         await WriteAsync(output, "conversations", "{}").ConfigureAwait(false);
+                    }
+
+                    foreach ((Guid conversation, Guid user, Guid? thread) in typing)
+                    {
+                        string where = thread is { } root ? $"\"{root}\"" : "null";
+                        await WriteAsync(output, "typing", $"{{\"conversation\":\"{conversation}\",\"user\":\"{user}\",\"thread\":{where}}}")
+                            .ConfigureAwait(false);
                     }
                 }
 
@@ -145,6 +159,19 @@ public sealed class Subscription : IDisposable
         }
     }
 
+    /// <summary>Only IDs: who is typing in which conversation or thread.</summary>
+    internal void AnnounceTyping(Guid conversation, Guid user, Guid? thread)
+    {
+        lock (_lock)
+        {
+            if (_typing.Count < MaxTyping && !_typing.Contains((conversation, user, thread)))
+            {
+                _typing.Add((conversation, user, thread));
+                _news.Writer.TryWrite(true);
+            }
+        }
+    }
+
     /// <summary>It writes nothing more, also no heartbeat. So a client notices even if the connection
     /// itself stays open.</summary>
     /// <param name="reason">For the metrics: one of a few words.</param>
@@ -167,13 +194,15 @@ public sealed class Subscription : IDisposable
         }
     }
 
-    private (long? Revision, bool Presence, bool Conversations) Take()
+    private (long? Revision, bool Presence, bool Conversations, (Guid, Guid, Guid?)[] Typing) Take()
     {
         lock (_lock)
         {
             (long? revision, bool presence, bool conversations) = (_unwritten, _presence, _conversations);
             (_unwritten, _presence, _conversations) = (null, false, false);
-            return (revision, presence, conversations);
+            (Guid, Guid, Guid?)[] typing = [.. _typing];
+            _typing.Clear();
+            return (revision, presence, conversations, typing);
         }
     }
 

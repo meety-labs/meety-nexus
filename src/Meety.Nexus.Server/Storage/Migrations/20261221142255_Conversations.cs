@@ -8,10 +8,10 @@ namespace Meety.Nexus.Server.Storage.Migrations
     /// <inheritdoc />
     public partial class Conversations : Migration
     {
-        // Fields, not array arguments: the image build does not see the .editorconfig that exempts migrations.
         private static readonly string[] AuthorAndRequest = ["author_id", "request_id"];
         private static readonly string[] ConversationAndChange = ["conversation_id", "changed_in"];
         private static readonly string[] ConversationAndSequence = ["conversation_id", "sequence"];
+        private static readonly string[] ThreadAndSequence = ["thread_id", "sequence"];
 
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -81,18 +81,29 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     edited_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     deleted_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    changed_in = table.Column<long>(type: "bigint", nullable: false)
+                    changed_in = table.Column<long>(type: "bigint", nullable: false),
+                    thread_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    replies = table.Column<int>(type: "integer", nullable: false),
+                    last_reply_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_messages", x => x.id);
                     table.CheckConstraint("ck_messages_kind", "kind IN ('text')");
+                    table.CheckConstraint("ck_messages_replies", "replies >= 0");
                     table.CheckConstraint("ck_messages_sequence", "sequence > 0");
                     table.CheckConstraint("ck_messages_text_until_deleted", "(deleted_at IS NULL) = (text IS NOT NULL)");
+                    table.CheckConstraint("ck_messages_thread", "thread_id IS NULL OR (thread_id <> id AND replies = 0)");
                     table.ForeignKey(
                         name: "FK_messages_conversations_conversation_id",
                         column: x => x.conversation_id,
                         principalTable: "conversations",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_messages_messages_thread_id",
+                        column: x => x.thread_id,
+                        principalTable: "messages",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
@@ -130,6 +141,11 @@ namespace Meety.Nexus.Server.Storage.Migrations
                 table: "messages",
                 columns: ConversationAndSequence,
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_messages_thread_id_sequence",
+                table: "messages",
+                columns: ThreadAndSequence);
         }
 
         /// <inheritdoc />
