@@ -72,6 +72,7 @@ public sealed class ConversationTests(PostgresServer postgres)
                 await scene.Carol.PostAsync($"{at}/messages", new { requestId = Guid.NewGuid(), text = "Hi" }),
                 await scene.Carol.PatchAsync($"{at}/messages/{message}", new { text = "Changed" }),
                 await scene.Carol.DeleteAsync($"{at}/messages/{message}"),
+                await scene.Carol.PutAsync($"{at}/messages/{message}/reactions", new { emoji = "👍", on = true }),
                 await scene.Carol.PutAsync($"{at}/read", new { upTo = 1 }),
                 await scene.Carol.PatchAsync(at, new { name = "Mine" }),
                 await scene.Carol.PostAsync($"{at}/members", new { users = new[] { scene.Carol.User } }),
@@ -300,6 +301,65 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Equal(Problems.MessageNotFound, (await scene.Carol.GetAsync($"/api/v1/conversations/{id}/messages?thread={root}")).Type);
         Assert.Equal(Problems.MessageNotFound, (await scene.Carol.PostAsync($"/api/v1/conversations/{id}/messages",
             new { requestId = Guid.NewGuid(), text = "Me too", threadId = root })).Type);
+    }
+
+    [Fact]
+    public async Task Reactions_AreOncePerMemberAndEmoji_AndChangeTheMessage()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, "Lunch", scene.Bob, scene.Carol);
+        Guid message = (await SendAsync(scene.Alice, id, "Pizza?")).Body.GetProperty("id").GetGuid();
+        long before = (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("version").GetInt64();
+        string at = $"/api/v1/conversations/{id}/messages/{message}/reactions";
+
+        Accounts.Answer answer = await scene.Bob.PutAsync(at, new { emoji = "👍", on = true });
+        Assert.Equal(HttpStatusCode.OK, answer.Status);
+        await scene.Bob.PutAsync(at, new { emoji = "👍", on = true }); // Once is enough.
+        await scene.Carol.PutAsync(at, new { emoji = "👍🏽", on = true }); // Another skin tone is another emoji.
+        await scene.Carol.PutAsync(at, new { emoji = "👍", on = true });
+        await scene.Carol.PutAsync(at, new { emoji = "👨‍👩‍👧", on = true });
+
+        // As Bob sees them: in the order they were first put there, with who put them.
+        JsonElement shown = Assert.Single((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since={before}")).Body
+            .GetProperty("messages").EnumerateArray()); // A reaction is a change of the message.
+        JsonElement[] reactions = [.. shown.GetProperty("reactions").EnumerateArray()];
+        Assert.Equal(["👍", "👍🏽", "👨‍👩‍👧"], reactions.Select(reaction => reaction.GetProperty("emoji").GetString()));
+        Assert.Equal((2, true), (reactions[0].GetProperty("count").GetInt32(), reactions[0].GetProperty("mine").GetBoolean()));
+        Assert.Equal([scene.Bob.User, scene.Carol.User], reactions[0].GetProperty("users").EnumerateArray().Select(user => user.GetGuid()));
+        Assert.False(reactions[1].GetProperty("mine").GetBoolean());
+
+        // Taken away, also twice; reactions are not news of the conversation.
+        await scene.Bob.PutAsync(at, new { emoji = "👍", on = false });
+        Assert.Equal(HttpStatusCode.OK, (await scene.Bob.PutAsync(at, new { emoji = "👍", on = false })).Status);
+        JsonElement first = (await MessagesAsync(scene.Alice, id))[0].GetProperty("reactions")[0];
+        Assert.Equal((1, false), (first.GetProperty("count").GetInt32(), first.GetProperty("mine").GetBoolean()));
+        Assert.Equal(0, Assert.Single(await ListAsync(scene.Alice)).GetProperty("unread").GetInt32());
+
+        // One emoji, nothing else.
+        foreach (string? emoji in (string?[])[null, "", "ok", "👍👍", "<b>", "a\u20E3", "👍 ", string.Concat(Enumerable.Repeat("😀", 20))])
+        {
+            Assert.Equal(Problems.InvalidReaction, (await scene.Bob.PutAsync(at, new { emoji, on = true })).Type);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await scene.Bob.PutAsync(at, new { emoji = "1️⃣", on = true })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await scene.Bob.PutAsync(at, new { emoji = "🇸🇪", on = true })).Status);
+        Assert.Equal(Problems.InvalidReaction, (await scene.Bob.PutAsync(at, new { emoji = "👍" })).Type);
+
+        // At most so many different emoji on a message; the known ones can still be added.
+        string[] more = ["😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃", "😉", "😊", "😇", "🥰", "😍"];
+        foreach (string emoji in more)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await scene.Alice.PutAsync(at, new { emoji, on = true })).Status);
+        }
+
+        Assert.Equal(Problems.TooManyReactions, (await scene.Alice.PutAsync(at, new { emoji = "🤩", on = true })).Type);
+        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.PutAsync(at, new { emoji = "👍", on = true })).Status);
+
+        // A deleted message has none, and gets none.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{message}")).Status);
+        Assert.Empty((await MessagesAsync(scene.Bob, id))[0].GetProperty("reactions").EnumerateArray());
+        Assert.Equal(0L, await scene.CountAsync("reactions"));
+        Assert.Equal(Problems.MessageNotFound, (await scene.Bob.PutAsync(at, new { emoji = "👍", on = true })).Type);
     }
 
     [Fact]

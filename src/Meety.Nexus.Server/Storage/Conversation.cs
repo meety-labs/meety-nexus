@@ -122,3 +122,21 @@ public sealed class Message
 
     public DateTimeOffset? LastReplyAt { get; set; }
 }
+
+/// <summary>An emoji that a member put on a message. A member puts each emoji once on a message.</summary>
+public sealed class Reaction
+{
+    /// <summary>In UTF-16 code units: one emoji with its modifiers, such as a family or a flag.</summary>
+    public const int MaxEmojiLength = 32;
+
+    /// <summary>Different emoji on one message.</summary>
+    public const int MaxKinds = 20;
+
+    public required Guid MessageId { get; init; }
+
+    public required Guid UserId { get; init; }
+
+    public required string Emoji { get; init; }
+
+    public required DateTimeOffset CreatedAt { get; init; }
+}

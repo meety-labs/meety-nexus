@@ -755,6 +755,32 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.ToTable("pictures", (string)null);
                 });
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.Reaction", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Emoji")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("emoji");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("MessageId", "UserId", "Emoji");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("reactions", (string)null);
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.RingingReport", b =>
                 {
                     b.Property<Guid>("CallId")
@@ -1072,6 +1098,21 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.HasOne("Meety.Nexus.Server.Storage.User", null)
                         .WithOne()
                         .HasForeignKey("Meety.Nexus.Server.Storage.Picture", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.Reaction", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Meety.Nexus.Server.Storage.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

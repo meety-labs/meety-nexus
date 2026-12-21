@@ -4204,6 +4204,139 @@
         ]
       }
     },
+    "/api/v1/conversations/{id}/messages/{message}/reactions": {
+      "put": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Put an emoji on a message, or take it away",
+        "description": "Each member puts each emoji once on a message; repeating it changes nothing. Not on deleted messages. Answers with the message.",
+        "operationId": "React",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReactRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/conversations/{id}/typing": {
       "post": {
         "tags": [
@@ -5346,7 +5479,8 @@
           "changedIn",
           "threadId",
           "replies",
-          "lastReplyAt"
+          "lastReplyAt",
+          "reactions"
         ],
         "type": "object",
         "properties": {
@@ -5428,6 +5562,13 @@
             ],
             "description": "When the newest reply that is not deleted was written.",
             "format": "date-time"
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReactionItem"
+            },
+            "description": "Each emoji once, in the order in which it was first put on the message. Empty once deleted."
           }
         }
       },
@@ -5783,6 +5924,55 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ReactionItem": {
+        "required": [
+          "emoji",
+          "count",
+          "mine",
+          "users"
+        ],
+        "type": "object",
+        "properties": {
+          "emoji": {
+            "type": "string",
+            "description": "One emoji, with its modifiers."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many members put it there.",
+            "format": "int32"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether the own user did."
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The IDs of the first of them, at most 10, in the order in which they reacted."
+          }
+        }
+      },
+      "ReactRequest": {
+        "required": [
+          "emoji",
+          "on"
+        ],
+        "type": "object",
+        "properties": {
+          "emoji": {
+            "type": "string",
+            "description": "One emoji, with its modifiers, such as a skin tone."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "`true` to put it on the message, `false` to take it away."
           }
         }
       },

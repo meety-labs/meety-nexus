@@ -42,9 +42,16 @@ public static class ConversationEndpoints
     /// <param name="ThreadId">For a reply: the message whose thread it is in. Threads have one level.</param>
     /// <param name="Replies">For a message of the conversation: how many replies its thread has, deleted ones not counted.</param>
     /// <param name="LastReplyAt">When the newest reply that is not deleted was written.</param>
+    /// <param name="Reactions">Each emoji once, in the order in which it was first put on the message. Empty once deleted.</param>
     public sealed record MessageItem(
         Guid Id, long Sequence, Person? Author, MessageKind Kind, string? Text, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
-        DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt);
+        DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt, IReadOnlyList<ReactionItem> Reactions);
+
+    /// <param name="Emoji">One emoji, with its modifiers.</param>
+    /// <param name="Count">How many members put it there.</param>
+    /// <param name="Mine">Whether the own user did.</param>
+    /// <param name="Users">The IDs of the first of them, at most 10, in the order in which they reacted.</param>
+    public sealed record ReactionItem(string Emoji, int Count, bool Mine, IReadOnlyList<Guid> Users);
 
     /// <param name="Messages">Oldest first.</param>
     /// <param name="Version">Ask for the changes since it with `since`.</param>
@@ -100,6 +107,10 @@ public static class ConversationEndpoints
 
     /// <param name="Text">Plain text, 1 to 4000 characters after trimming.</param>
     public sealed record EditRequest(string? Text);
+
+    /// <param name="Emoji">One emoji, with its modifiers, such as a skin tone.</param>
+    /// <param name="On">`true` to put it on the message, `false` to take it away.</param>
+    public sealed record ReactRequest(string? Emoji, bool? On);
 
     /// <param name="UpTo">The sequence of the newest message that the user has seen.</param>
     public sealed record ReadRequest(long? UpTo);
@@ -158,6 +169,12 @@ public static class ConversationEndpoints
         conversations.MapDelete("/{id:guid}/messages/{message:guid}", DeleteAsync).WithName("DeleteMessage").WithSummary("Delete an own message")
             .WithDescription("It keeps its place without its text.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapPut("/{id:guid}/messages/{message:guid}/reactions", ReactAsync).RequireRateLimiting(ClientLimits.Reactions)
+            .WithName("React").WithSummary("Put an emoji on a message, or take it away")
+            .WithDescription("Each member puts each emoji once on a message; repeating it changes nothing. Not on deleted messages. "
+                + "Answers with the message.")
+            .Produces<MessageItem>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
         conversations.MapPost("/{id:guid}/typing", TypingAsync).RequireRateLimiting(ClientLimits.Typing)
             .WithName("Typing").WithSummary("Tell the other members that the own user is typing")
             .WithDescription("Nothing is saved. Their event streams get a `typing` event with the IDs only. Repeat it every few seconds "
@@ -301,6 +318,18 @@ public static class ConversationEndpoints
         return outcome == ConversationOutcome.Done && edited is not null ? TypedResults.Ok(Item(edited)) : Refused(outcome);
     }
 
+    private static async Task<IResult> ReactAsync(Guid id, Guid message, ReactRequest? request, Conversations conversations, HttpContext context)
+    {
+        if (request?.On is not { } on || Conversations.CleanEmoji(request.Emoji) is not { } emoji)
+        {
+            return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidReaction, "Give one `emoji` and `on`, true or false.");
+        }
+
+        (ConversationOutcome outcome, MessageView? changed) = await conversations.ReactAsync(context.Device(), id, message, emoji, on, context.RequestAborted)
+            .ConfigureAwait(false);
+        return outcome == ConversationOutcome.Done && changed is not null ? TypedResults.Ok(Item(changed)) : Refused(outcome);
+    }
+
     private static async Task<IResult> DeleteAsync(Guid id, Guid message, Conversations conversations, HttpContext context) =>
         Done(await conversations.DeleteAsync(context.Device(), id, message, context.RequestAborted).ConfigureAwait(false));
 
@@ -318,7 +347,8 @@ public static class ConversationEndpoints
 
     private static MessageItem Item(MessageView message) =>
         new(message.Id, message.Sequence, message.Author, message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt,
-            message.ChangedIn, message.ThreadId, message.Replies, message.LastReplyAt);
+            message.ChangedIn, message.ThreadId, message.Replies, message.LastReplyAt,
+            [.. message.Reactions.Select(reaction => new ReactionItem(reaction.Emoji, reaction.Count, reaction.Mine, reaction.Users))]);
 
     private static ConversationAnswer Answer(ConversationDetails details) =>
         new(details.Id, details.Kind, details.Name, details.History, details.Role,
@@ -349,6 +379,7 @@ public static class ConversationEndpoints
         ConversationOutcome.NotTheAuthor => Conflict(Problems.NotTheAuthor, "Only its author can change a message."),
         ConversationOutcome.RequestIdReused => Conflict(Problems.RequestIdReused, "This request ID was used for another message."),
         ConversationOutcome.NestedThread => Conflict(Problems.NestedThread, "Threads have one level: reply to the message of the conversation."),
+        ConversationOutcome.TooManyReactions => Conflict(Problems.TooManyReactions, $"A message has at most {Reaction.MaxKinds} different emoji."),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };
 

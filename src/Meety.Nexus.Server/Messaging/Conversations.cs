@@ -1,4 +1,6 @@
 using System.Data;
+using System.Globalization;
+using System.Text;
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Storage;
@@ -36,13 +38,23 @@ public enum ConversationOutcome
 
     /// <summary>Threads have one level: a reply cannot have replies.</summary>
     NestedThread,
+
+    /// <summary>The message has as many different emoji as it may have.</summary>
+    TooManyReactions,
 }
 
 /// <summary>A message as a member sees it: without author once the account was deleted, without text once deleted. See the
 /// Client API for the fields.</summary>
 public sealed record MessageView(
     Guid Id, long Sequence, Person? Author, MessageKind Kind, string? Text, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
-    DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt);
+    DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt)
+{
+    /// <summary>Each emoji once, in the order in which it was first put on the message.</summary>
+    public IReadOnlyList<ReactionView> Reactions { get; init; } = [];
+}
+
+/// <summary>An emoji on a message: how many put it there, whether the own user did, and the first of them.</summary>
+public sealed record ReactionView(string Emoji, int Count, bool Mine, IReadOnlyList<Guid> Users);
 
 public sealed record MemberView(Person Person, MemberRole Role, DateTimeOffset JoinedAt);
 
@@ -73,6 +85,9 @@ public sealed partial class Conversations(
     public const int MaxPageSize = 100;
     public const int ListSize = 50;
 
+    /// <summary>Users named with each emoji of a message; the count covers all.</summary>
+    public const int ReactionUsers = 10;
+
     /// <summary>Changes in one answer; with more the client loads the newest page anew.</summary>
     public const int MaxChanges = 200;
 
@@ -88,6 +103,36 @@ public sealed partial class Conversations(
             || trimmed.Any(character => char.IsControl(character) && character is not ('\n' or '\t'))
             ? null
             : trimmed;
+    }
+
+    /// <summary>One emoji, with the characters that belong to it (skin tones, joiners, flags, keycaps), and nothing else.</summary>
+    /// <returns><c>null</c> if it is not one.</returns>
+    public static string? CleanEmoji(string? emoji)
+    {
+        if (string.IsNullOrEmpty(emoji) || emoji.Length > Reaction.MaxEmojiLength || new StringInfo(emoji).LengthInTextElements != 1)
+        {
+            return null;
+        }
+
+        bool keycap = emoji.Contains('\u20E3', StringComparison.Ordinal);
+        bool symbol = false;
+        foreach (Rune rune in emoji.EnumerateRunes())
+        {
+            int value = rune.Value;
+            bool joining = value is 0x200D or 0xFE0E or 0xFE0F or 0x20E3 or (>= 0xE0020 and <= 0xE007F)
+                || (keycap && value is '#' or '*' or (>= '0' and <= '9'));
+            bool pictograph = value is (>= 0x1F000 and <= 0x1FAFF) or (>= 0x2600 and <= 0x27BF) or (>= 0x2300 and <= 0x23FF)
+                or (>= 0x2B00 and <= 0x2BFF) or (>= 0x2190 and <= 0x21FF) or (>= 0x25A0 and <= 0x25FF) or (>= 0x2934 and <= 0x2935)
+                or 0x00A9 or 0x00AE or 0x203C or 0x2049 or 0x2122 or 0x2139 or 0x3030 or 0x303D or 0x3297 or 0x3299;
+            if (!joining && !pictograph)
+            {
+                return null;
+            }
+
+            symbol |= pictograph || value == 0x20E3;
+        }
+
+        return symbol ? emoji : null;
     }
 
     /// <summary>The conversations of the own user, the most recently active first. To continue, <c>before</c> is the
@@ -140,8 +185,10 @@ public sealed partial class Conversations(
                 .AsSplitQuery().ToListAsync(cancellationToken).ConfigureAwait(false);
 
             Guid[] lastIds = [.. rows.Select(row => row.Last).Where(id => id != Guid.Empty)];
-            Dictionary<Guid, MessageView> last = (await Views(database, database.Messages.Where(message => lastIds.Contains(message.Id)))
-                .ToListAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(message => message.Id);
+            List<MessageView> lastViews = await Views(database, database.Messages.Where(message => lastIds.Contains(message.Id)))
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            Dictionary<Guid, MessageView> last = (await WithReactionsAsync(database, me, lastViews, cancellationToken).ConfigureAwait(false))
+                .ToDictionary(message => message.Id);
             return [.. rows
                 .OrderByDescending(row => row.Conversation.ActiveAt).ThenByDescending(row => row.Conversation.Id)
                 .Select(row => new ConversationSummary(
@@ -211,7 +258,9 @@ public sealed partial class Conversations(
                     .ToListAsync(cancellationToken).ConfigureAwait(false);
                 return (ConversationOutcome.Done, changed.Count > MaxChanges
                     ? new MessagePage([], found.Version, false)
-                    : new MessagePage([.. changed.OrderBy(message => message.Sequence)], found.Version, true));
+                    : new MessagePage(
+                        await WithReactionsAsync(database, me, [.. changed.OrderBy(message => message.Sequence)], cancellationToken).ConfigureAwait(false),
+                        found.Version, true));
             }
 
             if (before is { } sequence)
@@ -221,8 +270,9 @@ public sealed partial class Conversations(
 
             List<MessageView> page = await Views(database, visible.OrderByDescending(message => message.Sequence).Take(limit + 1))
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
-            return (ConversationOutcome.Done,
-                new MessagePage([.. page.Take(limit).OrderBy(message => message.Sequence)], found.Version, page.Count <= limit));
+            return (ConversationOutcome.Done, new MessagePage(
+                await WithReactionsAsync(database, me, [.. page.Take(limit).OrderBy(message => message.Sequence)], cancellationToken).ConfigureAwait(false),
+                found.Version, page.Count <= limit));
         }
     }
 
@@ -578,7 +628,7 @@ public sealed partial class Conversations(
         }
 
         Metrics.MessagesSent.Add(1);
-        return (outcome, await MessageAsync(sent.Value, cancellationToken).ConfigureAwait(false));
+        return (outcome, await MessageAsync(sent.Value, me, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Authors change the text of their own messages, as long as they are members.</summary>
@@ -602,7 +652,59 @@ public sealed partial class Conversations(
             return true;
         }, cancellationToken).ConfigureAwait(false);
         return outcome == ConversationOutcome.Done
-            ? (outcome, await MessageAsync(messageId, cancellationToken).ConfigureAwait(false))
+            ? (outcome, await MessageAsync(messageId, device.User.Id, cancellationToken).ConfigureAwait(false))
+            : (outcome, null);
+    }
+
+    /// <summary>Puts an emoji on a visible message that is not deleted, or takes it away; each member puts each emoji once.
+    /// Repeating it changes nothing. A change counts as a change of the message, so the other members catch up with it.</summary>
+    public async Task<(ConversationOutcome Outcome, MessageView? Message)> ReactAsync(
+        SignedInDevice device, Guid id, Guid messageId, string emoji, bool on, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Guid me = device.User.Id;
+        ConversationOutcome outcome = await InConversationAsync(device, id, [], async (change, conversation, member, members) =>
+        {
+            Message? message = await change.Database.Messages.AsTracking()
+                .FirstOrDefaultAsync(row => row.Id == messageId && row.ConversationId == id && row.Sequence > member.VisibleAfter
+                    && row.DeletedAt == null, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (message is null)
+            {
+                return ConversationOutcome.MessageNotFound;
+            }
+
+            Reaction? known = await change.Database.Reactions.AsTracking()
+                .FirstOrDefaultAsync(row => row.MessageId == messageId && row.UserId == me && row.Emoji == emoji, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (on == (known is not null))
+            {
+                return ConversationOutcome.Done;
+            }
+
+            if (known is not null)
+            {
+                change.Database.Reactions.Remove(known);
+            }
+            else
+            {
+                List<string> kinds = await change.Database.Reactions.Where(row => row.MessageId == messageId).Select(row => row.Emoji)
+                    .Distinct().ToListAsync(CancellationToken.None).ConfigureAwait(false);
+                if (!kinds.Contains(emoji) && kinds.Count >= Reaction.MaxKinds)
+                {
+                    return ConversationOutcome.TooManyReactions;
+                }
+
+                change.Database.Reactions.Add(new Reaction { MessageId = messageId, UserId = me, Emoji = emoji, CreatedAt = change.Now });
+            }
+
+            conversation.Version++;
+            message.ChangedIn = conversation.Version;
+            change.TellAboutConversations(members);
+            return ConversationOutcome.Done;
+        }, cancellationToken).ConfigureAwait(false);
+        return outcome == ConversationOutcome.Done
+            ? (outcome, await MessageAsync(messageId, me, cancellationToken).ConfigureAwait(false))
             : (outcome, null);
     }
 
@@ -618,7 +720,7 @@ public sealed partial class Conversations(
             message.Text = null;
             message.EditedAt = null;
             message.DeletedAt = change.Now;
-            return true;
+            return true; // Its reactions go with the text.
         }, cancellationToken);
 
     /// <summary>Marks messages as read on all devices of the user. It only ever moves forward, and not past the newest
@@ -720,6 +822,12 @@ public sealed partial class Conversations(
             {
                 conversation.Version++;
                 message.ChangedIn = conversation.Version;
+                if (message.DeletedAt is not null)
+                {
+                    await change.Database.Reactions.Where(row => row.MessageId == message.Id).ExecuteDeleteAsync(CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+
                 if (message.DeletedAt is not null && message.ThreadId is { } rootId)
                 {
                     Message root = await change.Database.Messages.AsTracking().FirstAsync(row => row.Id == rootId, CancellationToken.None)
@@ -770,13 +878,42 @@ public sealed partial class Conversations(
         return outcome;
     }
 
-    private async Task<MessageView?> MessageAsync(Guid id, CancellationToken cancellationToken)
+    private async Task<MessageView?> MessageAsync(Guid id, Guid me, CancellationToken cancellationToken)
     {
         NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (database.ConfigureAwait(false))
         {
-            return await Views(database, database.Messages.Where(message => message.Id == id)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            MessageView? message = await Views(database, database.Messages.Where(message => message.Id == id))
+                .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            return message is null ? null : (await WithReactionsAsync(database, me, [message], cancellationToken).ConfigureAwait(false))[0];
         }
+    }
+
+    /// <summary>The messages with their reactions, as <paramref name="me"/> sees them.</summary>
+    private static async Task<IReadOnlyList<MessageView>> WithReactionsAsync(
+        NexusDbContext database, Guid me, IReadOnlyList<MessageView> messages, CancellationToken cancellationToken)
+    {
+        Guid[] ids = [.. messages.Where(message => message.DeletedAt is null).Select(message => message.Id)];
+        if (ids.Length == 0)
+        {
+            return messages;
+        }
+
+        var rows = await database.Reactions.Where(row => ids.Contains(row.MessageId))
+            .OrderBy(row => row.CreatedAt).ThenBy(row => row.UserId)
+            .Select(row => new { row.MessageId, row.UserId, row.Emoji })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (rows.Count == 0)
+        {
+            return messages;
+        }
+
+        ILookup<Guid, ReactionView> reactions = rows
+            .GroupBy(row => (row.MessageId, row.Emoji))
+            .Select(group => (group.Key.MessageId, View: new ReactionView(
+                group.Key.Emoji, group.Count(), group.Any(row => row.UserId == me), [.. group.Take(ReactionUsers).Select(row => row.UserId)])))
+            .ToLookup(item => item.MessageId, item => item.View);
+        return [.. messages.Select(message => reactions.Contains(message.Id) ? message with { Reactions = [.. reactions[message.Id]] } : message)];
     }
 
     private static async Task<ConversationDetails?> DetailsAsync(NexusDbContext database, Guid me, Guid id, CancellationToken cancellationToken)

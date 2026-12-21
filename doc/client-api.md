@@ -643,6 +643,7 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `POST /conversations/{id}/messages` | `requestId`, `text`, optional `threadId` (a reply) → `201` the message | `invalid-message`, `message-not-found`, `nested-thread`, `request-id-reused`, `too-many-requests` |
 | `PATCH /conversations/{id}/messages/{message}` | `text` → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author` |
 | `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text | `message-not-found`, `not-the-author` |
+| `PUT /conversations/{id}/messages/{message}/reactions` | `emoji`, `on` (`true` or `false`) → the message. Every member; repeating it changes nothing | `invalid-reaction`, `message-not-found`, `too-many-reactions`, `too-many-requests` |
 | `POST /conversations/{id}/typing` | optional `threadId` → `204`. Nothing is saved; the other members get the event `typing` | `message-not-found`, `too-many-requests` |
 | `PUT /conversations/{id}/read` | `upTo` (a sequence) → `204`, on all devices of the user | `invalid-conversation` |
 
@@ -652,7 +653,8 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   "author": { "id": "4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "loginName": "alice", "displayName": "Alice Berg", "picture": null },
   "kind": "text", "text": "See you at ten.", "createdAt": "2026-12-21T09:58:02.114+00:00",
   "editedAt": null, "deletedAt": null, "changedIn": 57,
-  "threadId": null, "replies": 2, "lastReplyAt": "2026-12-21T10:03:40.551+00:00"
+  "threadId": null, "replies": 2, "lastReplyAt": "2026-12-21T10:03:40.551+00:00",
+  "reactions": [{ "emoji": "👍", "count": 2, "mine": true, "users": ["4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "9d1c5e70-3a8b-4f0e-b7a2-6c2f1e8d4b13"] }]
 }
 ```
 
@@ -676,6 +678,10 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   conversation (`messages` without `thread`) has no replies; its messages show `replies` and `lastReplyAt`, and a new
   reply changes them, so `since` brings the message again. `messages?thread={id}` has the message and its replies, with
   `before` and `since` as above. Replies neither move the conversation up in the list nor count as unread.
+- **Reactions:** each member puts each emoji once on a message; `reactions` lists them in the order they were first
+  put there, with `count`, whether the own user did (`mine`) and the IDs of the first 10 who did. One emoji per
+  request, with its modifiers (skin tone, flag, keycap); at most 20 different ones on a message. A change of reactions
+  is a change of the message, so `since` brings it again; it is no news of the conversation. Deleted messages have none.
 - **Typing:** while the user types, send `POST /typing` at most every 3 seconds, with `threadId` in a thread. Show
   "… is typing" for about 6 seconds after the last `typing` event of a member, and stop when their message arrives.
 - `author` is `null` when that account was deleted.
@@ -820,6 +826,8 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `message-not-found` | 404 | No such message in this conversation that the own user can see, or it is deleted |
 | `not-the-author` | 409 | Only the author can change a message |
 | `nested-thread` | 409 | Threads have one level: reply to the message of the conversation, not to a reply |
+| `invalid-reaction` | 400 | `emoji` is not one emoji, or `on` is missing |
+| `too-many-reactions` | 409 | The message has 20 different emoji already; the ones it has can still be added |
 | `owners-only` | 409 | Only owners can do this, and the last owner stays one |
 | `direct-conversation` | 409 | A direct conversation has always the same two members and no name |
 | `too-many-members` | 409 | The group would have more members than the server allows (100 by default) |
@@ -855,6 +863,7 @@ of Nexus, and malformed JSON gets a plain `400`.
 | Messages sent and edited | 60 a minute | User |
 | Conversations created | 30 an hour | User |
 | Notices of typing | 40 a minute, not adjustable | User |
+| Reactions | 60 a minute, not adjustable | User |
 | Media credentials | 30 a minute, not adjustable | User |
 | Event streams | 10 at the same time | Device |
 

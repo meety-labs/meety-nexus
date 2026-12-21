@@ -28,6 +28,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<Message> Messages => Set<Message>();
 
+    public DbSet<Reaction> Reactions => Set<Reaction>();
+
     public DbSet<Picture> Pictures => Set<Picture>();
 
     public DbSet<DirectoryEntry> Directory => Set<DirectoryEntry>();
@@ -179,6 +181,15 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             message.HasOne<Message>().WithMany().HasForeignKey(row => row.ThreadId).OnDelete(DeleteBehavior.Cascade);
             message.HasOne<Conversation>().WithMany().HasForeignKey(row => row.ConversationId).OnDelete(DeleteBehavior.Cascade);
             message.HasOne<User>().WithMany().HasForeignKey(row => row.AuthorId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Reaction>(reaction =>
+        {
+            reaction.ToTable("reactions");
+            reaction.HasKey(row => new { row.MessageId, row.UserId, row.Emoji });
+            reaction.Property(row => row.Emoji).HasMaxLength(Reaction.MaxEmojiLength);
+            reaction.HasOne<Message>().WithMany().HasForeignKey(row => row.MessageId).OnDelete(DeleteBehavior.Cascade);
+            reaction.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Picture>(picture =>
