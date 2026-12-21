@@ -481,6 +481,15 @@ export class Conversations {
     this.#thread?.show(message);
   }
 
+  /** Puts an emoji on a message of the open conversation or thread, or takes it away. */
+  async react(messageId: string, emoji: string, on: boolean) {
+    const open = this.#state.open;
+    if (!open) return;
+    const message = await this.#api.react(open.id, messageId, emoji, on);
+    this.#chat?.show(message);
+    this.#thread?.show(message);
+  }
+
   async delete(messageId: string) {
     const open = this.#state.open;
     if (!open) return;

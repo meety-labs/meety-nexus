@@ -17,6 +17,7 @@ import type {
 } from './generated';
 import type {
   ChatMessage,
+  Reaction as ReactionItem,
   ConversationDetails,
   ConversationPage,
   ConversationSummary,
@@ -233,9 +234,20 @@ export function isChatMessage(value: unknown): value is ChatMessage {
     isCounter(value.changedIn) &&
     (value.threadId === null || value.threadId === undefined || isId(value.threadId)) &&
     (value.replies === undefined || isCounter(value.replies)) &&
-    isTimeOrNull(value.lastReplyAt)
+    isTimeOrNull(value.lastReplyAt) &&
+    Array.isArray(value.reactions) &&
+    value.reactions.every(isReaction)
   );
 }
+
+const isReaction = (value: unknown): value is ReactionItem =>
+  isObject(value) &&
+  typeof value.emoji === 'string' &&
+  value.emoji.length > 0 &&
+  isCounter(value.count) &&
+  typeof value.mine === 'boolean' &&
+  Array.isArray(value.users) &&
+  value.users.every(isId);
 
 export function isConversationSummary(value: unknown): value is ConversationSummary {
   return (

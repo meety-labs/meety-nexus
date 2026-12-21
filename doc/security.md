@@ -178,7 +178,7 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 | Devices: name, when it signed in, last contact (to the hour) | Until the device is signed out |
 | Push subscription of a device, if the user turned notifications on: its address, encrypted | Until turned off or the device is signed out |
 | Personal list and settings | Until the user changes or is deleted |
-| Messages: the text, who wrote it and when, who is in the conversation and up to where they have read | Until the author deletes the message (then only that it was there), the conversation has no members left, or the author's account is deleted (then the messages stay without a name) |
+| Messages: the text, who wrote it and when, who put which emoji on it, who is in the conversation and up to where they have read | Until the author deletes the message (then only that it was there), the conversation has no members left, or the author's account is deleted (then the messages stay without a name) |
 | Calls: who, whom, when, audio or video, how it ended | 30 days (`NEXUS_HISTORY_DAYS`). If both have cleared the call from their history, the names are removed earlier |
 | Administrators: name, a hash of the password, sessions | Until the administrator is removed; sessions at most 12 hours |
 | Audit records: who did what to whom, with IDs | 365 days (`NEXUS_AUDIT_DAYS`) |

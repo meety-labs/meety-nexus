@@ -187,10 +187,13 @@ Under **Messages** you write to other people. Only the members of a conversation
 - **New** starts one with the people you choose. With more than one person, or with a name, it is a group.
 - **Enter** sends; **Shift+Enter** starts a new line. A message that could not be sent yet is marked, and goes out
   when Nexus can be reached again. It is never sent twice.
-- Point at a message for its buttons: **Reply in thread**, and on your own messages **Edit** and **Delete**, for
-  everybody. A deleted message stays as "Deleted". On a touch screen the buttons are always there.
+- Point at a message for its buttons: **Add reaction**, **Reply in thread**, and on your own messages **Edit** and
+  **Delete**, for everybody. A deleted message stays as "Deleted". On a touch screen the buttons are always there.
 - **Reply in thread** opens the message beside the conversation, with its replies. Replies stay out of the
   conversation; under the message it says how many there are. A reply has no thread of its own.
+- **Add reaction** puts an emoji under a message. Press an emoji under a message to add yours, or to take yours
+  away; point at it to see who put it there.
+- Web addresses in messages can be clicked. They open in a tab of their own, or in your browser in the app.
 - Below the messages you see who is typing there now.
 - What you have seen counts as read on all your devices. The number of unread messages is on **Messages** and in the
   title of the page. Replies in threads do not count as unread.

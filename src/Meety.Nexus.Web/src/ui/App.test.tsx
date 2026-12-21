@@ -763,6 +763,7 @@ const withChats = async (unread = 0) => {
     threadId: null,
     replies: 0,
     lastReplyAt: null,
+    reactions: [],
   };
   const chats: FakeChats = {
     list: [
@@ -930,4 +931,35 @@ test('messages: a new one from somebody else sounds, unless turned off', async (
   await act(() => server.event('conversations'));
   await wait(0);
   expect(sound.once).toEqual(['pop']);
+});
+
+test('messages: reactions from the picker, and taken away again', async () => {
+  const chats = await withChats();
+  await goTo('Messages');
+  await press('Carol');
+  await press('Add reaction');
+  const picker = screen.getByRole('dialog', { name: 'Choose an emoji' });
+  await act(async () => {
+    fireEvent.click(within(picker).getByRole('button', { name: '🎉' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(chats.changes).toContain('PUT /conversations/k/messages/m1/reactions');
+  expect(screen.queryByRole('dialog', { name: 'Choose an emoji' })).toBeNull();
+  const chip = screen.getByRole('button', { name: '🎉 You' });
+  expect(chip).toHaveAttribute('aria-pressed', 'true');
+
+  await press('🎉 You');
+  expect(screen.queryByRole('button', { name: '🎉 You' })).toBeNull();
+});
+
+test('messages: web addresses in them can be clicked', async () => {
+  const chats = await withChats();
+  const [first] = chats.messages.k ?? [];
+  if (first) first.text = 'Menu: https://example.com/menu';
+  await goTo('Messages');
+  await press('Carol');
+  expect(screen.getByRole('link', { name: 'https://example.com/menu' })).toHaveAttribute(
+    'target',
+    '_blank',
+  );
 });

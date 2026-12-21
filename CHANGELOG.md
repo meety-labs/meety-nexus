@@ -19,6 +19,9 @@ All notable changes are recorded here. The format follows
   shows messages in the manner of a chat: grouped by author and day, the newest just above the composer, with small
   buttons on hover. A new message from somebody else sounds; **Settings**, **Messages** chooses the sound or switches
   it off (`message.sound` for all clients).
+- Messages: reactions. Members put emoji on messages (`PUT /conversations/{id}/messages/{message}/reactions`); a
+  message lists them with counts and who put them there. Web addresses in messages can be clicked and open in a tab
+  of their own.
 
 ## [0.4.7] - 2026-12-21
 

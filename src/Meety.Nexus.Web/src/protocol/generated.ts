@@ -347,6 +347,8 @@ export interface MessageItem {
   replies: number;
   /** When the newest reply that is not deleted was written. */
   lastReplyAt: null | string;
+  /** Each emoji once, in the order in which it was first put on the message. Empty once deleted. */
+  reactions: ReactionItem[];
 }
 
 export type MessageKind = 'text';
@@ -466,6 +468,24 @@ export interface ProblemDetails {
   status?: null | number;
   detail?: null | string;
   instance?: null | string;
+}
+
+export interface ReactionItem {
+  /** One emoji, with its modifiers. */
+  emoji: string;
+  /** How many members put it there. */
+  count: number;
+  /** Whether the own user did. */
+  mine: boolean;
+  /** The IDs of the first of them, at most 10, in the order in which they reacted. */
+  users: string[];
+}
+
+export interface ReactRequest {
+  /** One emoji, with its modifiers, such as a skin tone. */
+  emoji: string;
+  /** `true` to put it on the message, `false` to take it away. */
+  on: boolean;
 }
 
 export interface ReadRequest {

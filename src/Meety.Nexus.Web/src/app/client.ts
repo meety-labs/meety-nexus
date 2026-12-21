@@ -412,6 +412,10 @@ export class Client {
 
   editMessage = (messageId: string, text: string) => this.#conversations.edit(messageId, text);
 
+  /** Puts an emoji on a message, or takes it away. */
+  react = (messageId: string, emoji: string, on: boolean) =>
+    this.#conversations.react(messageId, emoji, on);
+
   deleteMessage = (messageId: string) => this.#conversations.delete(messageId);
 
   /** @returns the ID of the one conversation with this person. */

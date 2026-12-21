@@ -36,6 +36,7 @@ import type {
   ChangeMemberRequest,
   CreateConversationRequest,
   EditRequest,
+  ReactRequest,
   ReadRequest,
   SendRequest,
   TypingRequest,
@@ -409,6 +410,13 @@ export class Api {
     const content: EditRequest = { text };
     const path = `${conversationPath(id)}/messages/${encodeURIComponent(messageId)}`;
     return valid((await this.#json('PATCH', path, { content })).body, isChatMessage);
+  }
+
+  /** Puts an emoji on a message, or takes it away; answers with the message. */
+  async react(id: string, messageId: string, emoji: string, on: boolean): Promise<ChatMessage> {
+    const content: ReactRequest = { emoji, on };
+    const path = `${conversationPath(id)}/messages/${encodeURIComponent(messageId)}/reactions`;
+    return valid((await this.#json('PUT', path, { content })).body, isChatMessage);
   }
 
   async deleteMessage(id: string, messageId: string): Promise<void> {

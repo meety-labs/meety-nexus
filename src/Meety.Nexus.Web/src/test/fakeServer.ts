@@ -247,6 +247,24 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
       : messages.filter(({ threadId }) => threadId === null);
     return json({ messages: shown, version: chats.version, complete: true });
   }
+  const reacted = /\/messages\/([^/?]+)\/reactions$/.exec(path)?.[1];
+  if (reacted && method === 'PUT') {
+    const message = messages.find(({ id: known }) => known === reacted);
+    if (!message) return json({ type: 'urn:meety-nexus:message-not-found' }, 404);
+    const emoji = String(content.emoji);
+    const me = found.members[0]?.user.id ?? '';
+    const others = message.reactions.filter((reaction) => reaction.emoji !== emoji);
+    const known = message.reactions.find((reaction) => reaction.emoji === emoji);
+    const users = (known?.users ?? []).filter((user) => user !== me);
+    if (content.on === true) users.push(me);
+    chats.version++;
+    message.reactions =
+      users.length === 0
+        ? others
+        : [...others, { emoji, count: users.length, mine: users.includes(me), users }];
+    message.changedIn = chats.version;
+    return json(message);
+  }
   if (part === 'messages' && method === 'POST') {
     const sequence = messages.length + 1;
     const [own] = found.members;
@@ -265,6 +283,7 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
       threadId,
       replies: 0,
       lastReplyAt: null,
+      reactions: [],
     };
     messages.push(sent);
     const root = messages.find(({ id: message }) => message === threadId);

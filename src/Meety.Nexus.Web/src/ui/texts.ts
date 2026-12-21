@@ -182,3 +182,12 @@ export function typingText(names: readonly string[]) {
 }
 
 export const repliesText = (count: number) => (count === 1 ? '1 reply' : `${count} replies`);
+
+/** For a reaction: the emoji and who put it there, such as "👍 You, Ann and 3 more". */
+export function reactionText(emoji: string, names: readonly string[], count: number) {
+  const more = count - names.length;
+  const shown = more > 0 ? [...names, `${more} more`] : [...names];
+  const last = shown.pop();
+  const who = shown.length > 0 ? `${shown.join(', ')} and ${last}` : (last ?? '');
+  return `${emoji} ${who}`;
+}

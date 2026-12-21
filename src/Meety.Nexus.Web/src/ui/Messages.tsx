@@ -92,6 +92,7 @@ export function MessagesPage({
     onTyped: () => client.typed(inThread),
     onEdit: client.editMessage,
     onDelete: client.deleteMessage,
+    onReact: client.react,
   });
 
   const main =

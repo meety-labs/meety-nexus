@@ -1,20 +1,24 @@
 import { useState, type ReactNode } from 'react';
 import {
+  AddReactionIcon,
   Button,
   ChatPane,
   Composer,
   DayDivider,
+  EmojiPicker,
   EmptyState,
   ErrorMessage,
   IconButton,
   InlineConfirm,
   MessageAction,
   MessageRow,
+  ReactionBar,
   ThreadSummary,
   TypingIndicator,
 } from '@meety-labs/ui';
 import type { ChatMessage, TimelineState } from '../app';
 import { Icon } from './icons';
+import { LinkedText } from './LinkedText';
 import { PersonAvatar } from './PersonAvatar';
 import {
   clockText,
@@ -24,6 +28,7 @@ import {
   sameDay,
   typingText,
   whenText,
+  reactionText,
 } from './texts';
 import { useAction } from './useAction';
 
@@ -42,7 +47,10 @@ export interface TimelineActions {
   onTyped: () => void;
   onEdit: (messageId: string, text: string) => Promise<void>;
   onDelete: (messageId: string) => Promise<void>;
+  onReact: (messageId: string, emoji: string, on: boolean) => Promise<void>;
 }
+
+type MessageMode = 'edit' | 'delete' | 'react';
 
 /**
  * The messages of a conversation or of a thread, with a composer at the bottom. It shows only what
@@ -77,7 +85,9 @@ export function TimelineView({
   actions: TimelineActions;
 }) {
   const { messages, outbox, loaded, gone, older, typing } = timeline;
-  const [open, setOpen] = useState<{ id: string; mode: 'edit' | 'delete' } | null>(null);
+  const [open, setOpen] = useState<{ id: string; mode: MessageMode } | null>(null);
+  const reacting = useAction();
+  const [reactedOn, setReactedOn] = useState<string | null>(null);
   const loading = useAction();
   const changing = useAction();
   const typingNames = typing.map((id) => names.get(id) ?? 'Somebody');
@@ -118,7 +128,17 @@ export function TimelineView({
             setOpen(null);
           })
         }
-        problem={open?.id === message.id ? changing.problem : ''}
+        problem={
+          (open?.id === message.id ? changing.problem : '') ||
+          (reactedOn === message.id ? reacting.problem : '')
+        }
+        names={names}
+        canReact={connected && !reacting.busy}
+        onReact={(emoji, on) => {
+          setReactedOn(message.id);
+          if (open?.mode === 'react') setOpen(null);
+          void reacting.run(() => actions.onReact(message.id, emoji, on));
+        }}
         onOpenThread={onOpenThread && !thread ? () => onOpenThread(message.id) : undefined}
       />,
     );
@@ -211,26 +231,37 @@ function Message({
   onEdit,
   onDelete,
   problem,
+  names,
+  canReact,
+  onReact,
   onOpenThread,
 }: {
   message: ChatMessage;
   me: string;
   continued: boolean;
-  open: 'edit' | 'delete' | null;
-  onOpen: (mode: 'edit' | 'delete' | null) => void;
+  open: MessageMode | null;
+  onOpen: (mode: MessageMode | null) => void;
   canChange: boolean;
   onEdit: (text: string) => void;
   onDelete: () => void;
   problem: string;
+  /** Display names of the members, by ID: for who reacted. */
+  names: ReadonlyMap<string, string>;
+  canReact: boolean;
+  onReact: (emoji: string, on: boolean) => void;
   onOpenThread?: (() => void) | undefined;
 }) {
-  const { author, kind, text, createdAt, editedAt, deletedAt, replies, lastReplyAt } = message;
+  const { author, kind, text, createdAt, editedAt, deletedAt, replies, lastReplyAt, reactions } =
+    message;
   const deleted = !!deletedAt;
   const known = kind === 'text';
   const own = !!author && author.id === me;
   const changeable = own && known && !deleted;
   const name = author?.displayName ?? 'Former user';
   const replyable = !!onOpenThread && !deleted;
+  const reactable = known && !deleted;
+  const toggle = (emoji: string) =>
+    onReact(emoji, !reactions.some((reaction) => reaction.emoji === emoji && reaction.mine));
 
   return (
     <MessageRow
@@ -247,9 +278,17 @@ function Message({
       continued={continued}
       note={editedAt && !deleted ? '(edited)' : undefined}
       actions={
-        open === null &&
-        (replyable || changeable) && (
+        (open === null || open === 'react') &&
+        (replyable || changeable || reactable) && (
           <>
+            {reactable && (
+              <MessageAction
+                label="Add reaction"
+                icon={<AddReactionIcon />}
+                disabled={!canReact}
+                onClick={() => onOpen(open === 'react' ? null : 'react')}
+              />
+            )}
             {replyable && (
               <MessageAction
                 label="Reply in thread"
@@ -277,8 +316,36 @@ function Message({
           </>
         )
       }
+      overlay={
+        open === 'react' && (
+          <EmojiPicker
+            onPick={(emoji) => {
+              onOpen(null);
+              toggle(emoji);
+            }}
+            onClose={() => onOpen(null)}
+          />
+        )
+      }
       footer={
         <>
+          {reactable && (
+            <ReactionBar
+              reactions={reactions.map(({ emoji, count, mine, users }) => ({
+                emoji,
+                count,
+                mine,
+                label: reactionText(
+                  emoji,
+                  users.map((id) => (id === me ? 'You' : (names.get(id) ?? 'Former member'))),
+                  count,
+                ),
+              }))}
+              disabled={!canReact}
+              onToggle={toggle}
+              onAdd={() => onOpen('react')}
+            />
+          )}
           {onOpenThread && (replies ?? 0) > 0 && (
             <ThreadSummary
               replies={repliesText(replies ?? 0)}
@@ -311,7 +378,13 @@ function Message({
         />
       ) : (
         <span className={deleted || !known ? 'gone' : undefined}>
-          {deleted ? 'This message was deleted.' : known ? text : 'Not supported here.'}
+          {deleted ? (
+            'This message was deleted.'
+          ) : known ? (
+            <LinkedText text={text ?? ''} />
+          ) : (
+            'Not supported here.'
+          )}
         </span>
       )}
     </MessageRow>

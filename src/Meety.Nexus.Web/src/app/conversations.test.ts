@@ -25,6 +25,7 @@ const message = (sequence: number, rest: Partial<ChatMessage> = {}): ChatMessage
   threadId: null,
   replies: 0,
   lastReplyAt: null,
+  reactions: [],
   ...rest,
 });
 

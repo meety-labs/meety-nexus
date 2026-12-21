@@ -26,6 +26,7 @@ export type {
   OwnCodeAnswer as NewCode,
   OwnDeviceAnswer as OwnDevice,
   PastCallAnswer as PastCall,
+  ReactionItem as Reaction,
   Person,
   SettingsAnswer,
   SignInAnswer,
