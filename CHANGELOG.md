@@ -6,6 +6,19 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-21
+
+Invitations with which people create their own account, and help in the browser to install Nexus and to get the
+desktop program. Tested with Meety 0.4.3 and PostgreSQL 18.
+
+**This release adds a table, so make a backup first.** Going back to 0.4.6 needs it. That also concerns installations
+that follow `0.4` or `latest`.
+
+Updating from 0.4.6: make the [backup](doc/deployment.md#update), then set `NEXUS_VERSION=0.4.7`. No setting has to
+change, and every Meety 0.4.x works. Invitations need no mail server; with one, Nexus can also send them. In the
+desktop program, accounts are created with an invitation from its next version on; until then, open the invitation in a
+browser. Open pages of Nexus say that they should be reloaded.
+
 ### Added
 
 - Invitations: under **Invitations** in Nexus Admin, an administrator creates a link with which one person creates
@@ -373,7 +386,8 @@ Tested with Meety 0.3.2 and PostgreSQL 18. How to begin:
 - The `arm64` image has not been tried on such a machine yet. It has the same
   application files as the one for `amd64`.
 
-[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.6...HEAD
+[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.7...HEAD
+[0.4.7]: https://github.com/russlank/meety-nexus/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/russlank/meety-nexus/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/russlank/meety-nexus/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/russlank/meety-nexus/compare/v0.4.3...v0.4.4

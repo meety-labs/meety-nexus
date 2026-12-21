@@ -32,7 +32,7 @@ flowchart LR
 | `COMPOSE_PROJECT_NAME` | `meety-nexus` | Name of the containers, volumes and routes. Each installation on a server needs its own. **Changing it later starts with an empty database** |
 | `COMPOSE_FILE` | From the preset | The parts of the installation, see the beginning of `compose.yaml` |
 | `NEXUS_IMAGE` | `docker.io/russlank/meety-nexus` | Image of Nexus |
-| `NEXUS_VERSION` | Required | Its version, for example `0.4.6` |
+| `NEXUS_VERSION` | Required | Its version, for example `0.4.7` |
 
 ### Nexus
 
