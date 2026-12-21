@@ -22,6 +22,12 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<Invitation> Invitations => Set<Invitation>();
 
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+
+    public DbSet<ConversationMember> ConversationMembers => Set<ConversationMember>();
+
+    public DbSet<Message> Messages => Set<Message>();
+
     public DbSet<Picture> Pictures => Set<Picture>();
 
     public DbSet<DirectoryEntry> Directory => Set<DirectoryEntry>();
@@ -125,6 +131,50 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             invitation.Property(row => row.Email).HasMaxLength(User.MaxEmailLength);
             invitation.Property(row => row.Note).HasMaxLength(Invitation.MaxNoteLength);
             invitation.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Conversation>(conversation =>
+        {
+            conversation.ToTable("conversations", table =>
+            {
+                table.HasCheckConstraint("ck_conversations_kind", "kind IN ('direct', 'group')");
+                table.HasCheckConstraint("ck_conversations_history", "history IN ('joined', 'all')");
+                table.HasCheckConstraint("ck_conversations_direct_pair", "(kind = 'direct') = (pair_key IS NOT NULL) AND (kind = 'group' OR name IS NULL)");
+            });
+            conversation.Property(row => row.Id).ValueGeneratedNever();
+            conversation.Property(row => row.Kind).HasConversion(Word<ConversationKind>()).HasMaxLength(MaxWordLength);
+            conversation.Property(row => row.History).HasConversion(Word<HistoryRule>()).HasMaxLength(MaxWordLength);
+            conversation.Property(row => row.Name).HasMaxLength(Conversation.MaxNameLength);
+            conversation.Property(row => row.PairKey).HasMaxLength(73);
+            conversation.HasIndex(row => row.PairKey).IsUnique();
+        });
+
+        modelBuilder.Entity<ConversationMember>(member =>
+        {
+            member.ToTable("conversation_members", table => table.HasCheckConstraint("ck_conversation_members_role", "role IN ('member', 'owner')"));
+            member.HasKey(row => new { row.ConversationId, row.UserId });
+            member.Property(row => row.Role).HasConversion(Word<MemberRole>()).HasMaxLength(MaxWordLength);
+            member.HasIndex(row => row.UserId);
+            member.HasOne<Conversation>().WithMany().HasForeignKey(row => row.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            member.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Message>(message =>
+        {
+            message.ToTable("messages", table =>
+            {
+                table.HasCheckConstraint("ck_messages_kind", "kind IN ('text')");
+                table.HasCheckConstraint("ck_messages_text_until_deleted", "(deleted_at IS NULL) = (text IS NOT NULL)");
+                table.HasCheckConstraint("ck_messages_sequence", "sequence > 0");
+            });
+            message.Property(row => row.Id).ValueGeneratedNever();
+            message.Property(row => row.Kind).HasConversion(Word<MessageKind>()).HasMaxLength(MaxWordLength);
+            message.Property(row => row.Text).HasMaxLength(Message.MaxTextLength);
+            message.HasIndex(row => new { row.ConversationId, row.Sequence }).IsUnique();
+            message.HasIndex(row => new { row.ConversationId, row.ChangedIn });
+            message.HasIndex(row => new { row.AuthorId, row.RequestId }).IsUnique();
+            message.HasOne<Conversation>().WithMany().HasForeignKey(row => row.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            message.HasOne<User>().WithMany().HasForeignKey(row => row.AuthorId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Picture>(picture =>

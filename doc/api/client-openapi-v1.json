@@ -3051,6 +3051,1247 @@
           }
         ]
       }
+    },
+    "/api/v1/conversations": {
+      "get": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "The conversations of the own user",
+        "description": "The most recently active first, in pages. After an event `conversations` or `sync`, load the first page again.",
+        "operationId": "Conversations",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationsAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Open the conversation with another user, or create a group",
+        "description": "A pair of users has one direct conversation: asking again answers 200 with the same one.",
+        "operationId": "CreateConversation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateConversationRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationAnswer"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}": {
+      "get": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "A conversation with its members",
+        "operationId": "Conversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Rename a group, or change its history rule",
+        "description": "Owners only. The history rule applies to members who join later.",
+        "operationId": "ChangeConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ChangeConversationRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/members": {
+      "post": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Add users to a group",
+        "description": "Owners only. New members see the messages that the history rule allows them.",
+        "operationId": "AddMembers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddMembersRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/members/{user}": {
+      "patch": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Make a member owner, or an owner member",
+        "description": "Owners only. The last owner stays one.",
+        "operationId": "ChangeMember",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ChangeMemberRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Remove a member from a group, or leave it",
+        "description": "Owners remove others; everybody can remove themselves. Without owners, the longest member becomes owner; without members, the conversation is deleted.",
+        "operationId": "RemoveMember",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/messages": {
+      "get": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Messages of a conversation",
+        "description": "Without parameters the newest page; with `before` the page before a sequence; with `since` every message that has changed since a version, also edits and deletions.",
+        "operationId": "Messages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Write a message",
+        "description": "Repeating the request ID with the same text answers with the same message.",
+        "operationId": "SendMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SendRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/messages/{message}": {
+      "patch": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Change the text of an own message",
+        "operationId": "EditMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EditRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Delete an own message",
+        "description": "It keeps its place without its text.",
+        "operationId": "DeleteMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/read": {
+      "put": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Mark messages as read, on all devices",
+        "description": "It only moves forward.",
+        "operationId": "ReadConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReadRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3133,6 +4374,22 @@
                 "$ref": "#/components/schemas/CallAnswer"
               }
             ]
+          }
+        }
+      },
+      "AddMembersRequest": {
+        "required": [
+          "users"
+        ],
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "To add. Who is a member already stays as they are."
           }
         }
       },
@@ -3273,6 +4530,41 @@
         },
         "description": "Only what is named changes."
       },
+      "ChangeConversationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "New name, or `\"\"` to remove it. Left out: unchanged."
+          },
+          "history": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "For later members. Left out: unchanged.",
+                "$ref": "#/components/schemas/HistoryRule"
+              }
+            ]
+          }
+        }
+      },
+      "ChangeMemberRequest": {
+        "required": [
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "description": "`owner` or `member`.",
+            "$ref": "#/components/schemas/MemberRole"
+          }
+        }
+      },
       "ConfirmEmailRequest": {
         "required": [
           "code"
@@ -3321,6 +4613,191 @@
           }
         }
       },
+      "ConversationAnswer": {
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "history",
+          "role",
+          "members",
+          "visibleAfter",
+          "readUpTo",
+          "lastSequence",
+          "version",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stays the same.",
+            "format": "uuid"
+          },
+          "kind": {
+            "description": "`direct` or `group`.",
+            "$ref": "#/components/schemas/ConversationKind"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Of a group; `null` if it has none."
+          },
+          "history": {
+            "description": "What new members of a group can read: `joined` (what is written after they join) or `all`.",
+            "$ref": "#/components/schemas/HistoryRule"
+          },
+          "role": {
+            "description": "Of the own user.",
+            "$ref": "#/components/schemas/MemberRole"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberItem"
+            },
+            "description": "The earliest first, with the own user."
+          },
+          "visibleAfter": {
+            "type": "integer",
+            "description": "The own user sees the messages after this sequence.",
+            "format": "int64"
+          },
+          "readUpTo": {
+            "type": "integer",
+            "description": "The sequence up to which the own user has read.",
+            "format": "int64"
+          },
+          "lastSequence": {
+            "type": "integer",
+            "description": "Of the newest message; 0 before the first.",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Grows with every change.",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was created.",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConversationItem": {
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "others",
+          "members",
+          "role",
+          "last",
+          "unread",
+          "readUpTo",
+          "version",
+          "activeAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stays the same.",
+            "format": "uuid"
+          },
+          "kind": {
+            "description": "`direct` (two users, always the same) or `group`. Clients show other kinds that they do not know as not supported.",
+            "$ref": "#/components/schemas/ConversationKind"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Of a group; `null` if it has none. Then the others name it."
+          },
+          "others": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "description": "Up to three other members, the earliest first."
+          },
+          "members": {
+            "type": "integer",
+            "description": "How many, with the own user.",
+            "format": "int32"
+          },
+          "role": {
+            "description": "Of the own user.",
+            "$ref": "#/components/schemas/MemberRole"
+          },
+          "last": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The newest message that the own user can see; `null` if there is none.",
+                "$ref": "#/components/schemas/MessageItem"
+              }
+            ]
+          },
+          "unread": {
+            "type": "integer",
+            "description": "Messages of others after `readUpTo`, not deleted; at most 99.",
+            "format": "int32"
+          },
+          "readUpTo": {
+            "type": "integer",
+            "description": "The sequence up to which the own user has read, on any device.",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Grows with every change in the conversation.",
+            "format": "int64"
+          },
+          "activeAt": {
+            "type": "string",
+            "description": "Of the newest message, or of the creation.",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConversationKind": {
+        "enum": [
+          "direct",
+          "group"
+        ],
+        "type": "string"
+      },
+      "ConversationsAnswer": {
+        "required": [
+          "conversations",
+          "next"
+        ],
+        "type": "object",
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationItem"
+            },
+            "description": "The most recently active first."
+          },
+          "next": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Pass it as `after` for the next page; `null` on the last one."
+          }
+        }
+      },
       "CreateAccountRequest": {
         "required": [
           "code",
@@ -3352,6 +4829,55 @@
               "string"
             ],
             "description": "As when signing in: only for programs."
+          }
+        }
+      },
+      "CreateConversationRequest": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "`direct` or `group`.",
+            "$ref": "#/components/schemas/ConversationKind"
+          },
+          "with": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For `direct`: the other user. Their conversation is opened if it exists.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For `group`: optional, 1 to 64 characters."
+          },
+          "members": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "For `group`: the other users; the own user becomes owner. At most 100 with it, unless the operator chose another limit."
+          },
+          "history": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "For `group`: `joined` (the default) or `all`.",
+                "$ref": "#/components/schemas/HistoryRule"
+              }
+            ]
           }
         }
       },
@@ -3401,6 +4927,18 @@
           }
         }
       },
+      "EditRequest": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Plain text, 1 to 4000 characters after trimming."
+          }
+        }
+      },
       "EmailRequest": {
         "required": [
           "address"
@@ -3443,7 +4981,8 @@
           "gravatar",
           "presence",
           "meetings",
-          "invitations"
+          "invitations",
+          "messages"
         ],
         "type": "object",
         "properties": {
@@ -3466,6 +5005,10 @@
           "invitations": {
             "type": "boolean",
             "description": "Users can mail the link of a meeting to others, not only to themselves."
+          },
+          "messages": {
+            "type": "boolean",
+            "description": "Users have conversations with messages. Missing from servers before they existed."
           }
         },
         "description": "What this server offers. A client hides the rest."
@@ -3501,6 +5044,14 @@
             "format": "int32"
           }
         }
+      },
+      "HistoryRule": {
+        "enum": [
+          "joined",
+          "all"
+        ],
+        "type": "string",
+        "description": "What new members of a group can read."
       },
       "InvitationAnswer": {
         "required": [
@@ -3646,6 +5197,142 @@
           }
         },
         "description": "All fields can be left out: a meeting now, mailed to nobody."
+      },
+      "MemberItem": {
+        "required": [
+          "user",
+          "role",
+          "joinedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "user": {
+            "description": "Who.",
+            "$ref": "#/components/schemas/Person"
+          },
+          "role": {
+            "description": "`owner` or `member`.",
+            "$ref": "#/components/schemas/MemberRole"
+          },
+          "joinedAt": {
+            "type": "string",
+            "description": "Of this membership.",
+            "format": "date-time"
+          }
+        }
+      },
+      "MemberRole": {
+        "enum": [
+          "member",
+          "owner"
+        ],
+        "type": "string"
+      },
+      "MessageItem": {
+        "required": [
+          "id",
+          "sequence",
+          "author",
+          "kind",
+          "text",
+          "createdAt",
+          "editedAt",
+          "deletedAt",
+          "changedIn"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stays the same.",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "description": "Its place in the conversation: 1, 2, 3 and so on. A page is in this order.",
+            "format": "int64"
+          },
+          "author": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "`null` once the author's account was deleted.",
+                "$ref": "#/components/schemas/Person"
+              }
+            ]
+          },
+          "kind": {
+            "description": "`text`. Clients show other kinds that they do not know as not supported, so later kinds do not break them.",
+            "$ref": "#/components/schemas/MessageKind"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Plain text, never markup; `null` once deleted."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was written.",
+            "format": "date-time"
+          },
+          "editedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Of the last edit.",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The message keeps its place without its text.",
+            "format": "date-time"
+          },
+          "changedIn": {
+            "type": "integer",
+            "description": "The version of the conversation in which it last changed.",
+            "format": "int64"
+          }
+        }
+      },
+      "MessageKind": {
+        "enum": [
+          "text"
+        ],
+        "type": "string"
+      },
+      "MessagesAnswer": {
+        "required": [
+          "messages",
+          "version",
+          "complete"
+        ],
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageItem"
+            },
+            "description": "Oldest first."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Ask for the changes since it with `since`.",
+            "format": "int64"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "A page of history: `false` if there are older messages. Changes: `false` if there were too many; then load the newest page again."
+          }
+        }
       },
       "NotificationProviderAnswer": {
         "required": [
@@ -3970,6 +5657,19 @@
           }
         }
       },
+      "ReadRequest": {
+        "required": [
+          "upTo"
+        ],
+        "type": "object",
+        "properties": {
+          "upTo": {
+            "type": "integer",
+            "description": "The sequence of the newest message that the user has seen.",
+            "format": "int64"
+          }
+        }
+      },
       "RefusedAnswer": {
         "required": [
           "type",
@@ -4063,6 +5763,24 @@
             "type": "integer",
             "description": "Of the history that the user has before their eyes.",
             "format": "int64"
+          }
+        }
+      },
+      "SendRequest": {
+        "required": [
+          "requestId",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "description": "Chosen by the client; the same when it repeats the request.",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "description": "Plain text, 1 to 4000 characters after trimming."
           }
         }
       },
@@ -4269,6 +5987,9 @@
     },
     {
       "name": "EventEndpoints"
+    },
+    {
+      "name": "ConversationEndpoints"
     }
   ]
 }

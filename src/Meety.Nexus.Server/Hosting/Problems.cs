@@ -61,6 +61,14 @@ public static class Problems
     public const string InvitationNotFound = Prefix + "invitation-not-found";
     public const string InvitationUsed = Prefix + "invitation-used";
     public const string InvalidExpiry = Prefix + "invalid-expiry";
+    public const string ConversationNotFound = Prefix + "conversation-not-found";
+    public const string InvalidConversation = Prefix + "invalid-conversation";
+    public const string InvalidMessage = Prefix + "invalid-message";
+    public const string MessageNotFound = Prefix + "message-not-found";
+    public const string OwnersOnly = Prefix + "owners-only";
+    public const string DirectConversation = Prefix + "direct-conversation";
+    public const string TooManyMembers = Prefix + "too-many-members";
+    public const string NotTheAuthor = Prefix + "not-the-author";
 
     public static ProblemHttpResult Create(int status, string type, string title) =>
         TypedResults.Problem(statusCode: status, type: type, title: title);

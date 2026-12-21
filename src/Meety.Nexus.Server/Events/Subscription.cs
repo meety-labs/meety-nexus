@@ -6,7 +6,7 @@ using Meety.Nexus.Server.Diagnostics;
 namespace Meety.Nexus.Server.Events;
 
 /// <summary>One open event stream of a device. It keeps no queue, only the newest revision that was not written yet, and
-/// whether there is news about who is connected. So ten changes in a row can become one event and nothing can overflow.</summary>
+/// whether there is news about who is connected or about conversations. So ten changes in a row can become one event and nothing can overflow.</summary>
 public sealed class Subscription : IDisposable
 {
     private readonly EventTimes _times;
@@ -23,6 +23,7 @@ public sealed class Subscription : IDisposable
     private long _newest;
     private long? _unwritten;
     private bool _presence;
+    private bool _conversations;
     private string? _reason;
 
     internal Subscription(
@@ -64,7 +65,7 @@ public sealed class Subscription : IDisposable
 
                 while (_news.Reader.TryRead(out _))
                 {
-                    (long? revision, bool presence) = Take();
+                    (long? revision, bool presence, bool conversations) = Take();
                     if (revision is not null)
                     {
                         await WriteAsync(output, "call", string.Create(CultureInfo.InvariantCulture, $"{{\"revision\":{revision}}}")).ConfigureAwait(false);
@@ -73,6 +74,11 @@ public sealed class Subscription : IDisposable
                     if (presence)
                     {
                         await WriteAsync(output, "presence", "{}").ConfigureAwait(false);
+                    }
+
+                    if (conversations)
+                    {
+                        await WriteAsync(output, "conversations", "{}").ConfigureAwait(false);
                     }
                 }
 
@@ -129,6 +135,16 @@ public sealed class Subscription : IDisposable
         }
     }
 
+    /// <summary>Says only that something has changed; never what.</summary>
+    internal void AnnounceConversations()
+    {
+        lock (_lock)
+        {
+            _conversations = true;
+            _news.Writer.TryWrite(true);
+        }
+    }
+
     /// <summary>It writes nothing more, also no heartbeat. So a client notices even if the connection
     /// itself stays open.</summary>
     /// <param name="reason">For the metrics: one of a few words.</param>
@@ -151,13 +167,13 @@ public sealed class Subscription : IDisposable
         }
     }
 
-    private (long? Revision, bool Presence) Take()
+    private (long? Revision, bool Presence, bool Conversations) Take()
     {
         lock (_lock)
         {
-            (long? revision, bool presence) = (_unwritten, _presence);
-            (_unwritten, _presence) = (null, false);
-            return (revision, presence);
+            (long? revision, bool presence, bool conversations) = (_unwritten, _presence, _conversations);
+            (_unwritten, _presence, _conversations) = (null, false, false);
+            return (revision, presence, conversations);
         }
     }
 

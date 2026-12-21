@@ -118,6 +118,15 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
         }
     }
 
+    public void ConversationsChanged(IReadOnlyCollection<Guid> users)
+    {
+        ArgumentNullException.ThrowIfNull(users);
+        foreach (Subscription stream in users.SelectMany(Of))
+        {
+            stream.AnnounceConversations();
+        }
+    }
+
     public void SignedOut(IReadOnlyCollection<Guid> devices)
     {
         ArgumentNullException.ThrowIfNull(devices);

@@ -14,6 +14,11 @@ public interface INotifier
     {
     }
 
+    /// <summary>Something in the conversations of these users has changed: messages, members, names.</summary>
+    void ConversationsChanged(IReadOnlyCollection<Guid> users)
+    {
+    }
+
     /// <summary>Something may have changed, or <see cref="Changed"/> has failed. Whoever listens for
     /// these users has to look again.</summary>
     void Uncertain(IReadOnlyCollection<Guid> users);

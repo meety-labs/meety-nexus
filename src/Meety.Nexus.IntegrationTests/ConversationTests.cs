@@ -1,0 +1,315 @@
+using System.Net;
+using System.Text.Json;
+using Meety.Nexus.Server.Hosting;
+
+namespace Meety.Nexus.IntegrationTests;
+
+/// <summary>Conversations and their messages: who may see what, in which order, and what reaches the other devices.</summary>
+public sealed class ConversationTests(PostgresServer postgres)
+{
+    [Fact]
+    public async Task Direct_IsOnePerPair_AndBothWriteAndRead()
+    {
+        await using Scene scene = await SceneAsync();
+        Accounts.Answer opened = await DirectAsync(scene.Alice, scene.Bob);
+        Assert.Equal(HttpStatusCode.Created, opened.Status);
+        Guid id = opened.Body.GetProperty("id").GetGuid();
+        Accounts.Answer again = await DirectAsync(scene.Bob, scene.Alice);
+        Assert.Equal((HttpStatusCode.OK, id), (again.Status, again.Body.GetProperty("id").GetGuid()));
+        Assert.Equal(["alice", "bob"], [.. again.Body.GetProperty("members").EnumerateArray()
+            .Select(member => member.GetProperty("user").GetProperty("loginName").GetString()).Order()]); // Joined at the same moment.
+
+        JsonElement sent = (await SendAsync(scene.Alice, id, "Hello Bob\r\nsecond line  ")).Body;
+        Assert.Equal(("Hello Bob\nsecond line", 1L, "alice"), (sent.GetProperty("text").GetString(), sent.GetProperty("sequence").GetInt64(),
+            sent.GetProperty("author").GetProperty("loginName").GetString()));
+
+        JsonElement item = Assert.Single(await ListAsync(scene.Bob));
+        Assert.Equal((id, 1, "Hello Bob\nsecond line"), (item.GetProperty("id").GetGuid(), item.GetProperty("unread").GetInt32(),
+            item.GetProperty("last").GetProperty("text").GetString()));
+        Assert.Equal("Alice Ahl", Assert.Single(item.GetProperty("others").EnumerateArray()).GetProperty("displayName").GetString());
+        Assert.Equal(0, Assert.Single(await ListAsync(scene.Alice)).GetProperty("unread").GetInt32()); // Her own.
+
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PutAsync($"/api/v1/conversations/{id}/read", new { upTo = 99 })).Status);
+        JsonElement read = Assert.Single(await ListAsync(scene.Bob));
+        Assert.Equal((0, 1L), (read.GetProperty("unread").GetInt32(), read.GetProperty("readUpTo").GetInt64())); // Not past the newest.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PutAsync($"/api/v1/conversations/{id}/read", new { upTo = 0 })).Status);
+        Assert.Equal(1L, Assert.Single(await ListAsync(scene.Bob)).GetProperty("readUpTo").GetInt64()); // Never back.
+
+        Assert.Equal(Problems.DirectConversation, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/members", new { users = new[] { scene.Carol.User } })).Type);
+        Assert.Equal(Problems.DirectConversation, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/members/{scene.Alice.User}")).Type);
+    }
+
+    [Fact]
+    public async Task TwoOpenTheirConversation_AtTheSameMoment()
+    {
+        await using Scene scene = await SceneAsync();
+        Accounts.Answer[] answers = await Task.WhenAll(Enumerable.Range(0, 10).Select(number =>
+            number % 2 == 0 ? DirectAsync(scene.Alice, scene.Bob) : DirectAsync(scene.Bob, scene.Alice)));
+        Assert.All(answers, answer => Assert.Contains(answer.Status, (HttpStatusCode[])[HttpStatusCode.Created, HttpStatusCode.OK]));
+        Assert.Single(answers.Select(answer => answer.Body.GetProperty("id").GetGuid()).Distinct());
+        Assert.Equal((1L, 2L), (await scene.CountAsync("conversations"), await scene.CountAsync("conversation_members")));
+        Assert.Equal(Problems.UserNotFound, (await DirectAsync(scene.Alice, scene.Alice)).Type);
+    }
+
+    [Fact]
+    public async Task Strangers_LearnNothing_NotEvenThatItExists()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, "Secret plans", scene.Bob);
+        Guid message = (await SendAsync(scene.Alice, id, "Only for Bob")).Body.GetProperty("id").GetGuid();
+        Assert.Empty(await ListAsync(scene.Carol));
+
+        foreach (Guid conversation in (Guid[])[id, Guid.NewGuid()])
+        {
+            string at = $"/api/v1/conversations/{conversation}";
+            Accounts.Answer[] answers =
+            [
+                await scene.Carol.GetAsync(at),
+                await scene.Carol.GetAsync($"{at}/messages"),
+                await scene.Carol.GetAsync($"{at}/messages?since=0"),
+                await scene.Carol.PostAsync($"{at}/messages", new { requestId = Guid.NewGuid(), text = "Hi" }),
+                await scene.Carol.PatchAsync($"{at}/messages/{message}", new { text = "Changed" }),
+                await scene.Carol.DeleteAsync($"{at}/messages/{message}"),
+                await scene.Carol.PutAsync($"{at}/read", new { upTo = 1 }),
+                await scene.Carol.PatchAsync(at, new { name = "Mine" }),
+                await scene.Carol.PostAsync($"{at}/members", new { users = new[] { scene.Carol.User } }),
+                await scene.Carol.PatchAsync($"{at}/members/{scene.Carol.User}", new { role = "owner" }),
+                await scene.Carol.DeleteAsync($"{at}/members/{scene.Bob.User}"),
+            ];
+            Assert.All(answers, answer => Assert.Equal((HttpStatusCode.NotFound, Problems.ConversationNotFound), (answer.Status, answer.Type)));
+        }
+
+        // A message of another conversation is not found through one's own.
+        Guid own = await GroupAsync(scene.Carol, null, scene.Alice);
+        Assert.Equal(Problems.MessageNotFound, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{own}/messages/{message}")).Type);
+        Assert.Equal("Only for Bob", (await MessagesAsync(scene.Bob, id))[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task NewMembers_SeeOnlyWhatTheRuleAllows_AlsoWhenTheyComeBack()
+    {
+        await using Scene scene = await SceneAsync();
+        Device dave = await scene.SignInAsync("dave");
+        Guid id = await GroupAsync(scene.Alice, "Team", scene.Bob);
+        await SendAsync(scene.Alice, id, "Before Carol");
+        await SendAsync(scene.Bob, id, "Also before Carol");
+
+        await AddAsync(scene.Alice, id, scene.Carol);
+        Assert.Empty(await MessagesAsync(scene.Carol, id));
+        JsonElement summary = Assert.Single(await ListAsync(scene.Carol));
+        Assert.Equal((JsonValueKind.Null, 0), (summary.GetProperty("last").ValueKind, summary.GetProperty("unread").GetInt32()));
+        Assert.Equal(2L, (await scene.Carol.GetAsync($"/api/v1/conversations/{id}")).Body.GetProperty("visibleAfter").GetInt64());
+        Assert.Empty((await scene.Carol.GetAsync($"/api/v1/conversations/{id}/messages?since=0")).Body.GetProperty("messages").EnumerateArray());
+
+        await SendAsync(scene.Alice, id, "Welcome Carol");
+        Assert.Equal(["Welcome Carol"], await TextsAsync(scene.Carol, id));
+        Assert.Equal(1, Assert.Single(await ListAsync(scene.Carol)).GetProperty("unread").GetInt32());
+
+        // The rule applies to later members only.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}", new { history = "all" })).Status);
+        Assert.Equal(["Welcome Carol"], await TextsAsync(scene.Carol, id));
+        await AddAsync(scene.Alice, id, dave);
+        Assert.Equal(["Before Carol", "Also before Carol", "Welcome Carol"], await TextsAsync(dave, id));
+
+        // Leaving ends it; coming back is joining again.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Carol.DeleteAsync($"/api/v1/conversations/{id}/members/{scene.Carol.User}")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await scene.Carol.GetAsync($"/api/v1/conversations/{id}/messages")).Status);
+        Assert.Empty(await ListAsync(scene.Carol));
+        await scene.Alice.PatchAsync($"/api/v1/conversations/{id}", new { history = "joined" });
+        await AddAsync(scene.Alice, id, scene.Carol);
+        Assert.Empty(await MessagesAsync(scene.Carol, id));
+    }
+
+    [Fact]
+    public async Task Sending_IsIdempotent_AndInOneOrder()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
+        Guid request = Guid.NewGuid();
+        Accounts.Answer first = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once" });
+        Accounts.Answer repeated = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once" });
+        Assert.Equal(HttpStatusCode.Created, repeated.Status);
+        Assert.Equal(first.Body.GetProperty("id").GetGuid(), repeated.Body.GetProperty("id").GetGuid());
+        Accounts.Answer other = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Twice" });
+        Assert.Equal((HttpStatusCode.Conflict, Problems.RequestIdReused), (other.Status, other.Type));
+
+        foreach (string? text in (string?[])[null, "", "   ", new string('x', 4001), "bell\a"])
+        {
+            Accounts.Answer refused = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text });
+            Assert.Equal((HttpStatusCode.BadRequest, Problems.InvalidMessage), (refused.Status, refused.Type));
+        }
+
+        Accounts.Answer[] sent = await Task.WhenAll(Enumerable.Range(0, 20).Select(number =>
+            SendAsync(number % 2 == 0 ? scene.Alice : scene.Bob, id, $"Message {number}")));
+        Assert.All(sent, answer => Assert.Equal(HttpStatusCode.Created, answer.Status));
+        long[] sequences = [.. (await MessagesAsync(scene.Bob, id)).Select(message => message.GetProperty("sequence").GetInt64())];
+        Assert.Equal([.. Enumerable.Range(1, 21).Select(number => (long)number)], sequences);
+        Assert.Equal(21L, await scene.CountAsync("messages"));
+    }
+
+    [Fact]
+    public async Task Changes_IncludeEditsAndDeletions_OfOldMessages()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
+        List<Guid> messages = [];
+        foreach (string text in (string[])["One", "Two", "Three"])
+        {
+            messages.Add((await SendAsync(scene.Alice, id, text)).Body.GetProperty("id").GetGuid()); // One after another: in this order.
+        }
+
+        JsonElement page = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body;
+        long version = page.GetProperty("version").GetInt64();
+        Guid first = page.GetProperty("messages")[0].GetProperty("id").GetGuid();
+        Guid second = page.GetProperty("messages")[1].GetProperty("id").GetGuid();
+
+        Accounts.Answer foreign = await scene.Bob.PatchAsync($"/api/v1/conversations/{id}/messages/{first}", new { text = "Bob's" });
+        Assert.Equal((HttpStatusCode.Conflict, Problems.NotTheAuthor), (foreign.Status, foreign.Type));
+        Accounts.Answer edited = await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{first}", new { text = "One, corrected" });
+        Assert.Equal(HttpStatusCode.OK, edited.Status);
+        Assert.NotEqual(JsonValueKind.Null, edited.Body.GetProperty("editedAt").ValueKind);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{second}")).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{second}")).Status);
+        Assert.Equal(Problems.MessageNotFound, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{second}", new { text = "Back" })).Type);
+
+        JsonElement changes = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since={version}")).Body;
+        Assert.True(changes.GetProperty("complete").GetBoolean());
+        Assert.Equal(version + 2, changes.GetProperty("version").GetInt64());
+        JsonElement[] changed = [.. changes.GetProperty("messages").EnumerateArray()];
+        Assert.Equal([first, second], [.. changed.Select(message => message.GetProperty("id").GetGuid())]);
+        Assert.Equal("One, corrected", changed[0].GetProperty("text").GetString());
+        Assert.Equal(JsonValueKind.Null, changed[1].GetProperty("text").ValueKind);
+        Assert.NotEqual(JsonValueKind.Null, changed[1].GetProperty("deletedAt").ValueKind);
+        Assert.Empty((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since={version + 2}")).Body.GetProperty("messages").EnumerateArray());
+        Assert.Contains(messages[2], (await MessagesAsync(scene.Bob, id)).Select(message => message.GetProperty("id").GetGuid()));
+    }
+
+    [Fact]
+    public async Task LongHistory_ComesInPages_AndTooManyChangesSayStartAgain()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
+        await PostgresServer.ExecuteAsync(scene.Connection, $"""
+            INSERT INTO messages (id, conversation_id, sequence, author_id, request_id, kind, text, created_at, changed_in)
+            SELECT gen_random_uuid(), '{id}', n, '{scene.Alice.User}', gen_random_uuid(), 'text', 'Message ' || n, now(), n + 1
+            FROM generate_series(1, 260) AS n;
+            UPDATE conversations SET last_sequence = 260, version = 261 WHERE id = '{id}';
+            """);
+
+        JsonElement newest = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body;
+        Assert.False(newest.GetProperty("complete").GetBoolean());
+        Assert.Equal((211L, 260L), (newest.GetProperty("messages")[0].GetProperty("sequence").GetInt64(), newest.GetProperty("messages")[49].GetProperty("sequence").GetInt64()));
+        List<long> seen = [.. newest.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("sequence").GetInt64())];
+        JsonElement page = newest;
+        while (!page.GetProperty("complete").GetBoolean())
+        {
+            long before = page.GetProperty("messages")[0].GetProperty("sequence").GetInt64();
+            page = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?before={before}&limit=100")).Body;
+            seen.InsertRange(0, page.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("sequence").GetInt64()));
+        }
+
+        Assert.Equal([.. Enumerable.Range(1, 260).Select(number => (long)number)], seen);
+        JsonElement tooMany = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=0")).Body;
+        Assert.Equal((false, 0, 261L), (tooMany.GetProperty("complete").GetBoolean(), tooMany.GetProperty("messages").GetArrayLength(), tooMany.GetProperty("version").GetInt64()));
+        Assert.Equal(60, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=201")).Body.GetProperty("messages").GetArrayLength());
+        Assert.Equal(Problems.InvalidConversation, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=1&before=5")).Type);
+        Assert.Equal(Problems.InvalidConversation, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?limit=500")).Type);
+    }
+
+    [Fact]
+    public async Task Owners_ManageTheGroup_AndItOutlivesThem()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, "Club", scene.Bob);
+        Assert.Equal(Problems.OwnersOnly, (await scene.Bob.PostAsync($"/api/v1/conversations/{id}/members", new { users = new[] { scene.Carol.User } })).Type);
+        Assert.Equal(Problems.OwnersOnly, (await scene.Bob.PatchAsync($"/api/v1/conversations/{id}", new { name = "Bob's club" })).Type);
+        Assert.Equal(Problems.OwnersOnly, (await scene.Bob.DeleteAsync($"/api/v1/conversations/{id}/members/{scene.Alice.User}")).Type);
+        Assert.Equal(Problems.OwnersOnly, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/members/{scene.Alice.User}", new { role = "member" })).Type);
+        Assert.Equal(Problems.UserNotFound, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/members", new { users = new[] { Guid.NewGuid() } })).Type);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}", new { name = "" })).Status);
+        Assert.Equal(JsonValueKind.Null, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}")).Body.GetProperty("name").ValueKind);
+        await AddAsync(scene.Alice, id, scene.Carol);
+
+        // The last owner leaves: who has been in it longest takes over.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/members/{scene.Alice.User}")).Status);
+        Assert.Equal("owner", (await scene.Bob.GetAsync($"/api/v1/conversations/{id}")).Body.GetProperty("role").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PatchAsync($"/api/v1/conversations/{id}/members/{scene.Carol.User}", new { role = "owner" })).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Carol.DeleteAsync($"/api/v1/conversations/{id}/members/{scene.Bob.User}")).Status);
+        await SendAsync(scene.Carol, id, "Alone");
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Carol.DeleteAsync($"/api/v1/conversations/{id}/members/{scene.Carol.User}")).Status);
+        Assert.Equal((0L, 0L), (await scene.CountAsync("conversations"), await scene.CountAsync("messages"))); // Nobody can read it any more.
+    }
+
+    [Fact]
+    public async Task Members_AreToldToLookAgain_WithoutContent()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
+        await using Listener bob = await scene.Bob.ListenAsync();
+        await using Listener carol = await scene.Carol.ListenAsync(); // Both have had their "sync".
+
+        await SendAsync(scene.Alice, id, "Psst");
+        Assert.Equal("conversations {}", await bob.NextAsync());
+
+        await AddAsync(scene.Alice, id, scene.Carol);
+        Assert.Equal("conversations {}", await carol.NextAsync()); // Only now: before, she was not a member.
+        Assert.Equal("conversations {}", await bob.NextAsync());
+    }
+
+    [Fact]
+    public async Task SwitchedOff_NothingCanBeReadOrWritten()
+    {
+        await using Scene scene = await Scene.CreateAsync(
+            await postgres.CreateDatabaseAsync(), arguments: ["--Nexus:Messages:Enabled=false"]);
+        Accounts.Answer list = await scene.Alice.GetAsync("/api/v1/conversations");
+        Assert.Equal((HttpStatusCode.Forbidden, Problems.SwitchedOff), (list.Status, list.Type));
+        Assert.Equal(Problems.SwitchedOff, (await DirectAsync(scene.Alice, scene.Bob)).Type);
+        Assert.False((await scene.Alice.GetAsync("/api/v1/account")).Body.GetProperty("features").GetProperty("messages").GetBoolean());
+    }
+
+    [Fact]
+    public async Task DeletedUsers_LeaveTheirMessages_WithoutAName()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, null, scene.Bob, scene.Carol);
+        await SendAsync(scene.Bob, id, "Bye");
+        Assert.True((await scene.Alice.GetAsync("/api/v1/account")).Body.GetProperty("features").GetProperty("messages").GetBoolean());
+        Assert.Equal(0, (await scene.Server.CommandAsync("user", "delete", "bob", "--yes")).ExitCode);
+
+        JsonElement message = Assert.Single(await MessagesAsync(scene.Alice, id));
+        Assert.Equal(("Bye", JsonValueKind.Null), (message.GetProperty("text").GetString(), message.GetProperty("author").ValueKind));
+        Assert.Equal(2, (await scene.Alice.GetAsync($"/api/v1/conversations/{id}")).Body.GetProperty("members").GetArrayLength());
+    }
+
+    private static Task<Accounts.Answer> DirectAsync(Device device, Device other) =>
+        device.PostAsync("/api/v1/conversations", new { kind = "direct", with = other.User });
+
+    private static async Task<Guid> GroupAsync(Device owner, string? name, params Device[] members)
+    {
+        Accounts.Answer created = await owner.PostAsync("/api/v1/conversations", new { kind = "group", name, members = members.Select(member => member.User).ToArray() });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        return created.Body.GetProperty("id").GetGuid();
+    }
+
+    private static async Task AddAsync(Device owner, Guid id, Device user) =>
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"/api/v1/conversations/{id}/members", new { users = new[] { user.User } })).Status);
+
+    private static async Task<Accounts.Answer> SendAsync(Device device, Guid id, string text)
+    {
+        Accounts.Answer sent = await device.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text });
+        Assert.Equal(HttpStatusCode.Created, sent.Status);
+        return sent;
+    }
+
+    private static async Task<JsonElement[]> ListAsync(Device device) =>
+        [.. (await device.GetAsync("/api/v1/conversations")).Body.GetProperty("conversations").EnumerateArray()];
+
+    private static async Task<JsonElement[]> MessagesAsync(Device device, Guid id) =>
+        [.. (await device.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages").EnumerateArray()];
+
+    private static async Task<string?[]> TextsAsync(Device device, Guid id) =>
+        [.. (await MessagesAsync(device, id)).Select(message => message.GetProperty("text").GetString())];
+
+    private async Task<Scene> SceneAsync() => await Scene.CreateAsync(await postgres.CreateDatabaseAsync());
+}

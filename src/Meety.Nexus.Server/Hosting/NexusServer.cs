@@ -7,6 +7,7 @@ using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Events;
 using Meety.Nexus.Server.Mail;
 using Meety.Nexus.Server.Meetings;
+using Meety.Nexus.Server.Messaging;
 using Meety.Nexus.Server.Notifications;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Authentication;
@@ -59,6 +60,7 @@ public static partial class NexusServer
                     _ = app.Services.GetRequiredService<IOptions<CallOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<MeetyOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<MeetingOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<MessagingOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<MailOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<EmailOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<PictureOptions>>().Value;
@@ -120,6 +122,7 @@ public static partial class NexusServer
         builder.Services.AddOptions<AuditOptions>().Bind(builder.Configuration.GetSection(AuditOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddOptions<DeviceOptions>().Bind(builder.Configuration.GetSection(DeviceOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddOptions<CallOptions>().Bind(builder.Configuration.GetSection(CallOptions.SectionName)).ValidateDataAnnotations();
+        builder.Services.AddOptions<MessagingOptions>().Bind(builder.Configuration.GetSection(MessagingOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddSingleton<IValidateOptions<MeetyOptions>, MeetyOptionsValidator>();
         builder.Services.AddOptions<MeetyOptions>().Bind(builder.Configuration.GetSection(MeetyOptions.SectionName));
         builder.Services.AddOptions<MeetingOptions>().Bind(builder.Configuration.GetSection(MeetingOptions.SectionName)).ValidateDataAnnotations();
@@ -163,6 +166,7 @@ public static partial class NexusServer
         builder.Services.AddSingleton<CallService>();
         builder.Services.AddSingleton<UserAdministration>();
         builder.Services.AddSingleton<Invitations>();
+        builder.Services.AddSingleton<Conversations>();
         builder.Services.AddSingleton<Administrators>();
         builder.Services.AddSingleton<AdminSessions>();
         builder.Services.AddSingleton<AuditTrail>();

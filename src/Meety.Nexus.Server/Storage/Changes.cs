@@ -16,6 +16,7 @@ public sealed class Change
     private readonly Dictionary<Guid, long> _revisions = [];
     private readonly HashSet<Guid> _signedOut = [];
     private readonly List<AuditRecord> _records = [];
+    private readonly HashSet<Guid> _conversationNews = [];
 
     internal Change(NexusDbContext database, IReadOnlySet<Guid> locked, DateTimeOffset now)
     {
@@ -36,6 +37,12 @@ public sealed class Change
     internal IReadOnlyCollection<Guid> SignedOut => _signedOut;
 
     internal IReadOnlyCollection<AuditRecord> Records => _records;
+
+    internal IReadOnlyCollection<Guid> ConversationNews => _conversationNews;
+
+    /// <summary>After the commit, these users' clients are told to look at their conversations again. Needs no lock: it
+    /// says nothing that they could not read anyway.</summary>
+    public void TellAboutConversations(IEnumerable<Guid> users) => _conversationNews.UnionWith(users);
 
     /// <summary>Saved together with the change, so there is no change without its record. After the commit
     /// it also goes to the log.</summary>
@@ -267,6 +274,23 @@ public sealed partial class Changes(
             Recorded(
                 logger, record.Action, record.Succeeded ? uncertain ? "uncertain" : "done" : "refused",
                 record.Local ? "the command line" : record.AdministratorId?.ToString() ?? "a stranger", record.UserId, record.SubjectId, record.Count);
+        }
+
+        if (change.ConversationNews.Count > 0)
+        {
+            foreach (INotifier notifier in notifiers)
+            {
+#pragma warning disable CA1031 // The change is saved. Nobody can undo it because telling has failed.
+                try
+                {
+                    notifier.ConversationsChanged(change.ConversationNews); // Also when uncertain: it only says "look again".
+                }
+                catch (Exception exception)
+                {
+                    CannotTell(logger, exception);
+                }
+#pragma warning restore CA1031
+            }
         }
 
         IReadOnlyDictionary<Guid, long> revisions = change.Revisions;

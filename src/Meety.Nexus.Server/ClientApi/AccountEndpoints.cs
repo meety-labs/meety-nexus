@@ -85,6 +85,7 @@ public static class AccountEndpoints
         signedIn.MapSettingsEndpoints();
         signedIn.MapCallEndpoints();
         signedIn.MapMeetingEndpoints();
+        signedIn.MapConversationEndpoints();
         signedIn.MapEventEndpoints();
     }
 

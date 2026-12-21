@@ -1,0 +1,344 @@
+using System.Globalization;
+using Meety.Nexus.Server.Accounts;
+using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Messaging;
+using Meety.Nexus.Server.Storage;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace Meety.Nexus.Server.ClientApi;
+
+/// <summary>Private conversations between users and their messages. Only members see a conversation; to everybody else it
+/// does not exist.</summary>
+public static class ConversationEndpoints
+{
+    /// <param name="Id">Stays the same.</param>
+    /// <param name="Kind">`direct` (two users, always the same) or `group`. Clients show other kinds that they do not know as not supported.</param>
+    /// <param name="Name">Of a group; `null` if it has none. Then the others name it.</param>
+    /// <param name="Others">Up to three other members, the earliest first.</param>
+    /// <param name="Members">How many, with the own user.</param>
+    /// <param name="Role">Of the own user.</param>
+    /// <param name="Last">The newest message that the own user can see; `null` if there is none.</param>
+    /// <param name="Unread">Messages of others after `readUpTo`, not deleted; at most 99.</param>
+    /// <param name="ReadUpTo">The sequence up to which the own user has read, on any device.</param>
+    /// <param name="Version">Grows with every change in the conversation.</param>
+    /// <param name="ActiveAt">Of the newest message, or of the creation.</param>
+    public sealed record ConversationItem(
+        Guid Id, ConversationKind Kind, string? Name, IReadOnlyList<Person> Others, int Members, MemberRole Role, MessageItem? Last,
+        int Unread, long ReadUpTo, long Version, DateTimeOffset ActiveAt);
+
+    /// <param name="Conversations">The most recently active first.</param>
+    /// <param name="Next">Pass it as `after` for the next page; `null` on the last one.</param>
+    public sealed record ConversationsAnswer(IReadOnlyList<ConversationItem> Conversations, string? Next);
+
+    /// <param name="Id">Stays the same.</param>
+    /// <param name="Sequence">Its place in the conversation: 1, 2, 3 and so on. A page is in this order.</param>
+    /// <param name="Author">`null` once the author's account was deleted.</param>
+    /// <param name="Kind">`text`. Clients show other kinds that they do not know as not supported, so later kinds do not break them.</param>
+    /// <param name="Text">Plain text, never markup; `null` once deleted.</param>
+    /// <param name="EditedAt">Of the last edit.</param>
+    /// <param name="DeletedAt">The message keeps its place without its text.</param>
+    /// <param name="ChangedIn">The version of the conversation in which it last changed.</param>
+    /// <param name="CreatedAt">When it was written.</param>
+    public sealed record MessageItem(
+        Guid Id, long Sequence, Person? Author, MessageKind Kind, string? Text, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
+        DateTimeOffset? DeletedAt, long ChangedIn);
+
+    /// <param name="Messages">Oldest first.</param>
+    /// <param name="Version">Ask for the changes since it with `since`.</param>
+    /// <param name="Complete">A page of history: `false` if there are older messages. Changes: `false` if there were too many; then
+    /// load the newest page again.</param>
+    public sealed record MessagesAnswer(IReadOnlyList<MessageItem> Messages, long Version, bool Complete);
+
+    /// <param name="User">Who.</param>
+    /// <param name="Role">`owner` or `member`.</param>
+    /// <param name="JoinedAt">Of this membership.</param>
+    public sealed record MemberItem(Person User, MemberRole Role, DateTimeOffset JoinedAt);
+
+    /// <param name="Id">Stays the same.</param>
+    /// <param name="Kind">`direct` or `group`.</param>
+    /// <param name="Name">Of a group; `null` if it has none.</param>
+    /// <param name="CreatedAt">When it was created.</param>
+    /// <param name="History">What new members of a group can read: `joined` (what is written after they join) or `all`.</param>
+    /// <param name="Role">Of the own user.</param>
+    /// <param name="Members">The earliest first, with the own user.</param>
+    /// <param name="VisibleAfter">The own user sees the messages after this sequence.</param>
+    /// <param name="ReadUpTo">The sequence up to which the own user has read.</param>
+    /// <param name="LastSequence">Of the newest message; 0 before the first.</param>
+    /// <param name="Version">Grows with every change.</param>
+    public sealed record ConversationAnswer(
+        Guid Id, ConversationKind Kind, string? Name, HistoryRule History, MemberRole Role, IReadOnlyList<MemberItem> Members,
+        long VisibleAfter, long ReadUpTo, long LastSequence, long Version, DateTimeOffset CreatedAt);
+
+    /// <param name="Kind">`direct` or `group`.</param>
+    /// <param name="With">For `direct`: the other user. Their conversation is opened if it exists.</param>
+    /// <param name="Name">For `group`: optional, 1 to 64 characters.</param>
+    /// <param name="Members">For `group`: the other users; the own user becomes owner. At most 100 with it, unless the operator chose another limit.</param>
+    /// <param name="History">For `group`: `joined` (the default) or `all`.</param>
+    public sealed record CreateConversationRequest(
+        ConversationKind? Kind, Guid? With = null, string? Name = null, Guid[]? Members = null, HistoryRule? History = null);
+
+    /// <param name="Name">New name, or `""` to remove it. Left out: unchanged.</param>
+    /// <param name="History">For later members. Left out: unchanged.</param>
+    public sealed record ChangeConversationRequest(string? Name = null, HistoryRule? History = null);
+
+    /// <param name="Users">To add. Who is a member already stays as they are.</param>
+    public sealed record AddMembersRequest(Guid[]? Users);
+
+    /// <param name="Role">`owner` or `member`.</param>
+    public sealed record ChangeMemberRequest(MemberRole? Role);
+
+    /// <param name="RequestId">Chosen by the client; the same when it repeats the request.</param>
+    /// <param name="Text">Plain text, 1 to 4000 characters after trimming.</param>
+    public sealed record SendRequest(Guid? RequestId, string? Text);
+
+    /// <param name="Text">Plain text, 1 to 4000 characters after trimming.</param>
+    public sealed record EditRequest(string? Text);
+
+    /// <param name="UpTo">The sequence of the newest message that the user has seen.</param>
+    public sealed record ReadRequest(long? UpTo);
+
+    internal static void MapConversationEndpoints(this RouteGroupBuilder api)
+    {
+        RouteGroupBuilder conversations = api.MapGroup("/conversations").AddEndpointFilter(async (context, next) =>
+            context.HttpContext.RequestServices.GetRequiredService<Conversations>().IsOn
+                ? await next(context).ConfigureAwait(false)
+                : OwnAccountEndpoints.Off("Messages are switched off."));
+        conversations.ProducesProblem(StatusCodes.Status403Forbidden);
+
+        conversations.MapGet(string.Empty, ListAsync).WithName("Conversations").WithSummary("The conversations of the own user")
+            .WithDescription("The most recently active first, in pages. After an event `conversations` or `sync`, load the first page again.")
+            .Produces<ConversationsAnswer>().ProducesProblem(StatusCodes.Status400BadRequest);
+        conversations.MapPost(string.Empty, CreateAsync).RequireRateLimiting(ClientLimits.Conversations)
+            .WithName("CreateConversation").WithSummary("Open the conversation with another user, or create a group")
+            .WithDescription("A pair of users has one direct conversation: asking again answers 200 with the same one.")
+            .Produces<ConversationAnswer>(StatusCodes.Status201Created).Produces<ConversationAnswer>()
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
+        conversations.MapGet("/{id:guid}", GetAsync).WithName("Conversation").WithSummary("A conversation with its members")
+            .Produces<ConversationAnswer>().ProducesProblem(StatusCodes.Status404NotFound);
+        conversations.MapPatch("/{id:guid}", ChangeAsync).WithName("ChangeConversation").WithSummary("Rename a group, or change its history rule")
+            .WithDescription("Owners only. The history rule applies to members who join later.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapPost("/{id:guid}/members", AddMembersAsync).WithName("AddMembers").WithSummary("Add users to a group")
+            .WithDescription("Owners only. New members see the messages that the history rule allows them.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapPatch("/{id:guid}/members/{user:guid}", ChangeMemberAsync).WithName("ChangeMember").WithSummary("Make a member owner, or an owner member")
+            .WithDescription("Owners only. The last owner stays one.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapDelete("/{id:guid}/members/{user:guid}", RemoveMemberAsync).WithName("RemoveMember").WithSummary("Remove a member from a group, or leave it")
+            .WithDescription("Owners remove others; everybody can remove themselves. Without owners, the longest member becomes owner; without "
+                + "members, the conversation is deleted.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapGet("/{id:guid}/messages", MessagesAsync).WithName("Messages").WithSummary("Messages of a conversation")
+            .WithDescription("Without parameters the newest page; with `before` the page before a sequence; with `since` every message that "
+                + "has changed since a version, also edits and deletions.")
+            .Produces<MessagesAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+        conversations.MapPost("/{id:guid}/messages", SendAsync).RequireRateLimiting(ClientLimits.Messages)
+            .WithName("SendMessage").WithSummary("Write a message")
+            .WithDescription("Repeating the request ID with the same text answers with the same message.")
+            .Produces<MessageItem>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+        conversations.MapPatch("/{id:guid}/messages/{message:guid}", EditAsync).RequireRateLimiting(ClientLimits.Messages)
+            .WithName("EditMessage").WithSummary("Change the text of an own message")
+            .Produces<MessageItem>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
+        conversations.MapDelete("/{id:guid}/messages/{message:guid}", DeleteAsync).WithName("DeleteMessage").WithSummary("Delete an own message")
+            .WithDescription("It keeps its place without its text.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapPut("/{id:guid}/read", ReadAsync).WithName("ReadConversation").WithSummary("Mark messages as read, on all devices")
+            .WithDescription("It only moves forward.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+    }
+
+    private static async Task<IResult> ListAsync(string? after, Conversations conversations, HttpContext context)
+    {
+        (DateTimeOffset, Guid)? before = null;
+        if (after is not null)
+        {
+            if (ParseCursor(after) is not { } cursor)
+            {
+                return Invalid("This is not a value of `next`.");
+            }
+
+            before = cursor;
+        }
+
+        IReadOnlyList<ConversationSummary> page = await conversations.ListAsync(context.Device(), before, Conversations.ListSize, context.RequestAborted)
+            .ConfigureAwait(false);
+        string? next = page.Count == Conversations.ListSize
+            ? string.Create(CultureInfo.InvariantCulture, $"{page[^1].ActiveAt.UtcTicks}_{page[^1].Id:N}")
+            : null;
+        return TypedResults.Ok(new ConversationsAnswer([.. page.Select(Item)], next));
+    }
+
+    private static async Task<IResult> CreateAsync(CreateConversationRequest? request, Conversations conversations, HttpContext context)
+    {
+        SignedInDevice device = context.Device();
+        switch (request)
+        {
+            case { Kind: ConversationKind.Direct, With: { } other, Name: null, Members: null, History: null }:
+                (ConversationOutcome outcome, Guid id, bool created) = await conversations.OpenDirectAsync(device, other, context.RequestAborted)
+                    .ConfigureAwait(false);
+                if (outcome != ConversationOutcome.Done)
+                {
+                    return Refused(outcome);
+                }
+
+                ConversationDetails? direct = await conversations.GetAsync(device, id, context.RequestAborted).ConfigureAwait(false);
+                return direct is null ? NotFound() : created ? TypedResults.Created($"conversations/{id}", Answer(direct)) : TypedResults.Ok(Answer(direct));
+
+            case { Kind: ConversationKind.Group, With: null }:
+                string? name = null;
+                if (request.Name is not null && (name = Names.Clean(request.Name)) is null)
+                {
+                    return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidName, "The name needs 1 to 64 visible characters.");
+                }
+
+                (ConversationOutcome made, Guid group) = await conversations.CreateGroupAsync(
+                    device, name, request.History ?? HistoryRule.Joined, request.Members ?? [], context.RequestAborted).ConfigureAwait(false);
+                if (made != ConversationOutcome.Done)
+                {
+                    return Refused(made);
+                }
+
+                ConversationDetails? details = await conversations.GetAsync(device, group, context.RequestAborted).ConfigureAwait(false);
+                return details is null ? NotFound() : TypedResults.Created($"conversations/{group}", Answer(details));
+
+            default:
+                return Invalid("Give `kind` with `with` for a direct conversation, or `kind` `group` with optional `name`, `members` and `history`.");
+        }
+    }
+
+    private static async Task<IResult> GetAsync(Guid id, Conversations conversations, HttpContext context) =>
+        await conversations.GetAsync(context.Device(), id, context.RequestAborted).ConfigureAwait(false) is { } details
+            ? TypedResults.Ok(Answer(details))
+            : NotFound();
+
+    private static async Task<IResult> ChangeAsync(Guid id, ChangeConversationRequest? request, Conversations conversations, HttpContext context)
+    {
+        if (request is null || (request.Name is null && request.History is null))
+        {
+            return Invalid("Give `name` or `history`.");
+        }
+
+        string? name = request.Name;
+        if (name is { Length: > 0 } && (name = Names.Clean(name)) is null)
+        {
+            return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidName, "The name needs 1 to 64 visible characters.");
+        }
+
+        return Done(await conversations.ChangeAsync(context.Device(), id, name, request.History, context.RequestAborted).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> AddMembersAsync(Guid id, AddMembersRequest? request, Conversations conversations, HttpContext context) =>
+        request?.Users is not { Length: > 0 } users
+            ? Invalid("Give `users`.")
+            : Done(await conversations.AddMembersAsync(context.Device(), id, users, context.RequestAborted).ConfigureAwait(false));
+
+    private static async Task<IResult> ChangeMemberAsync(Guid id, Guid user, ChangeMemberRequest? request, Conversations conversations, HttpContext context) =>
+        request?.Role is not { } role
+            ? Invalid("Give `role`.")
+            : Done(await conversations.SetRoleAsync(context.Device(), id, user, role, context.RequestAborted).ConfigureAwait(false));
+
+    private static async Task<IResult> RemoveMemberAsync(Guid id, Guid user, Conversations conversations, HttpContext context) =>
+        Done(await conversations.RemoveMemberAsync(context.Device(), id, user, context.RequestAborted).ConfigureAwait(false));
+
+    private static async Task<IResult> MessagesAsync(Guid id, long? before, long? since, int? limit, Conversations conversations, HttpContext context)
+    {
+        if ((before is not null && since is not null) || before <= 0 || since < 0 || limit is < 1 or > Conversations.MaxPageSize)
+        {
+            return Invalid($"Give `before` (a sequence) or `since` (a version), not both; `limit` from 1 to {Conversations.MaxPageSize}.");
+        }
+
+        MessagePage? page = await conversations.MessagesAsync(context.Device(), id, before, since, limit ?? Conversations.PageSize, context.RequestAborted)
+            .ConfigureAwait(false);
+        return page is null ? NotFound() : TypedResults.Ok(new MessagesAnswer([.. page.Messages.Select(Item)], page.Version, page.Complete));
+    }
+
+    private static async Task<IResult> SendAsync(Guid id, SendRequest? request, Conversations conversations, HttpContext context)
+    {
+        if (request is not { RequestId: { } requestId } || Conversations.CleanText(request.Text) is not { } text)
+        {
+            return InvalidText();
+        }
+
+        (ConversationOutcome outcome, MessageView? message) = await conversations.SendAsync(context.Device(), id, requestId, text, context.RequestAborted)
+            .ConfigureAwait(false);
+        return outcome == ConversationOutcome.Done && message is not null
+            ? TypedResults.Created($"conversations/{id}/messages/{message.Id}", Item(message))
+            : Refused(outcome);
+    }
+
+    private static async Task<IResult> EditAsync(Guid id, Guid message, EditRequest? request, Conversations conversations, HttpContext context)
+    {
+        if (Conversations.CleanText(request?.Text) is not { } text)
+        {
+            return InvalidText();
+        }
+
+        (ConversationOutcome outcome, MessageView? edited) = await conversations.EditAsync(context.Device(), id, message, text, context.RequestAborted)
+            .ConfigureAwait(false);
+        return outcome == ConversationOutcome.Done && edited is not null ? TypedResults.Ok(Item(edited)) : Refused(outcome);
+    }
+
+    private static async Task<IResult> DeleteAsync(Guid id, Guid message, Conversations conversations, HttpContext context) =>
+        Done(await conversations.DeleteAsync(context.Device(), id, message, context.RequestAborted).ConfigureAwait(false));
+
+    private static async Task<IResult> ReadAsync(Guid id, ReadRequest? request, Conversations conversations, HttpContext context) =>
+        request?.UpTo is not ({ } upTo and >= 0)
+            ? Invalid("Give `upTo`, a sequence.")
+            : Done(await conversations.ReadAsync(context.Device(), id, upTo, context.RequestAborted).ConfigureAwait(false));
+
+    private static ConversationItem Item(ConversationSummary summary) =>
+        new(summary.Id, summary.Kind, summary.Name, summary.Others, summary.Members, summary.Role, summary.Last is { } last ? Item(last) : null,
+            summary.Unread, summary.ReadUpTo, summary.Version, summary.ActiveAt);
+
+    private static MessageItem Item(MessageView message) =>
+        new(message.Id, message.Sequence, message.Author, message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt,
+            message.ChangedIn);
+
+    private static ConversationAnswer Answer(ConversationDetails details) =>
+        new(details.Id, details.Kind, details.Name, details.History, details.Role,
+            [.. details.Members.Select(member => new MemberItem(member.Person, member.Role, member.JoinedAt))],
+            details.VisibleAfter, details.ReadUpTo, details.LastSequence, details.Version, details.CreatedAt);
+
+    private static (DateTimeOffset, Guid)? ParseCursor(string text)
+    {
+        string[] parts = text.Split('_');
+        return parts.Length == 2
+            && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out long ticks)
+            && ticks <= DateTimeOffset.MaxValue.UtcTicks
+            && Guid.TryParseExact(parts[1], "N", out Guid id)
+            ? (new DateTimeOffset(ticks, TimeSpan.Zero), id)
+            : null;
+    }
+
+    private static IResult Done(ConversationOutcome outcome) => outcome == ConversationOutcome.Done ? TypedResults.NoContent() : Refused(outcome);
+
+    private static ProblemHttpResult Refused(ConversationOutcome outcome) => outcome switch
+    {
+        ConversationOutcome.NotFound => NotFound(),
+        ConversationOutcome.OwnersOnly => Conflict(Problems.OwnersOnly, "Only owners of the conversation can do this, and the last owner stays one."),
+        ConversationOutcome.Direct => Conflict(Problems.DirectConversation, "A direct conversation has always the same two members and no name."),
+        ConversationOutcome.UserNotFound => Problems.Create(StatusCodes.Status404NotFound, Problems.UserNotFound, "There is no such user."),
+        ConversationOutcome.TooManyMembers => Conflict(Problems.TooManyMembers, "The conversation would have too many members."),
+        ConversationOutcome.MessageNotFound => Problems.Create(StatusCodes.Status404NotFound, Problems.MessageNotFound, "There is no such message."),
+        ConversationOutcome.NotTheAuthor => Conflict(Problems.NotTheAuthor, "Only its author can change a message."),
+        ConversationOutcome.RequestIdReused => Conflict(Problems.RequestIdReused, "This request ID was used for another message."),
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
+    };
+
+    private static ProblemHttpResult NotFound() =>
+        Problems.Create(StatusCodes.Status404NotFound, Problems.ConversationNotFound, "There is no such conversation, or you are not in it.");
+
+    private static ProblemHttpResult Conflict(string type, string detail) => Problems.Create(StatusCodes.Status409Conflict, type, detail);
+
+    private static ProblemHttpResult Invalid(string detail) => Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidConversation, detail);
+
+    private static ProblemHttpResult InvalidText() =>
+        Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidMessage, "Give `requestId` and a `text` of 1 to 4000 characters, without control characters.");
+}

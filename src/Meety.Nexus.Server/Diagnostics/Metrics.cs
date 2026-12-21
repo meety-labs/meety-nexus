@@ -24,6 +24,8 @@ public static class Metrics
     public static Counter<long> MediaCredentials { get; } =
         Nexus.CreateCounter<long>("nexus.meetings.media_credentials", "{request}", "Requests to Meety for media credentials, by outcome");
 
+    public static Counter<long> MessagesSent { get; } = Nexus.CreateCounter<long>("nexus.messages.sent", "{message}", "Messages written in conversations");
+
     public static UpDownCounter<long> StreamsOpen { get; } = Nexus.CreateUpDownCounter<long>("nexus.streams.open", "{stream}", "Event streams that are open now");
 
     /// <summary>Label: <c>reason</c>.</summary>

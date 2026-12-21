@@ -177,6 +177,8 @@ public sealed class EntranceTests(PostgresServer postgres)
     {
         string path = endpoint.RoutePattern.RawText!.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
             .Replace("{deviceId:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+            .Replace("{user:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+            .Replace("{message:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
             .Replace("{version}", "0123456789abcdef", StringComparison.Ordinal)
             .Replace("{provider}", "web-push", StringComparison.Ordinal);
         Assert.DoesNotContain('{', path);

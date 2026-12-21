@@ -384,6 +384,7 @@ It stays open as long as the client can be called.
 | `sync` | `{}` | First event of every stream. Forgets the revision it knows and the answers it still waits for, and fetches `GET /calls/current` |
 | `call` | `{"revision":44}` | Fetches `GET /calls/current` if the number is higher than the one it knows |
 | `presence` | `{}` | Fetches `GET /presence`. Also after `sync`. Only servers whose `features` in `GET /account` contain `presence` send it |
+| `conversations` | `{}` | Something has changed in the [conversations](#conversations) of the user: fetches the list, and the changes of an open conversation. Also after `sync` |
 | `heartbeat` | `{}` | Nothing. It comes after 5 seconds without another event, so silence means that the connection is broken |
 
 Ignore events that you do not know.
@@ -622,6 +623,54 @@ of `startsAt`. Each user may send a limited number of mails to others in a day.
 { "startsAt": "2027-01-14T09:30:00+01:00", "endsAt": "2027-01-14T10:30:00+01:00", "mailMe": true, "invite": ["guest@example.com"] }
 ```
 
+### Conversations
+
+Private conversations with messages, between two users (`direct`) or in a group. Only members see a conversation; to
+everybody else every request about it answers `404 conversation-not-found`, whether it exists or not. Servers whose
+`features.messages` in `GET /account` is `false` answer `403 switched-off`; hide conversations then.
+
+| Request | Body → answer | Problems |
+|---|---|---|
+| `GET /conversations` | → `conversations`, `next`. The most recently active first, 50 at a time; `after={next}` for more | `invalid-conversation` |
+| `POST /conversations` | `kind` `direct` with `with` (a user ID), or `kind` `group` with `name`, `members`, `history` → `201` the conversation. A pair has one direct conversation: asking again answers `200` with it | `invalid-conversation`, `invalid-name`, `user-not-found`, `too-many-members`, `too-many-requests` |
+| `GET /conversations/{id}` | → the conversation with all `members` | `conversation-not-found` |
+| `PATCH /conversations/{id}` | `name` (`""` removes it), `history` → `204`. Owners of a group | `invalid-name`, `owners-only`, `direct-conversation` |
+| `POST /conversations/{id}/members` | `users` → `204`. Owners of a group | `user-not-found`, `too-many-members`, `owners-only`, `direct-conversation` |
+| `PATCH /conversations/{id}/members/{user}` | `role` `owner` or `member` → `204`. Owners; the last owner stays one | `user-not-found`, `owners-only` |
+| `DELETE /conversations/{id}/members/{user}` | → `204`. Owners remove others, everybody can leave | `owners-only`, `direct-conversation` |
+| `GET /conversations/{id}/messages` | → `messages` (oldest first), `version`, `complete`. The newest page; `before={sequence}` for older ones, `since={version}` for changes; `limit` up to 100 | `invalid-conversation` |
+| `POST /conversations/{id}/messages` | `requestId`, `text` → `201` the message | `invalid-message`, `request-id-reused`, `too-many-requests` |
+| `PATCH /conversations/{id}/messages/{message}` | `text` → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author` |
+| `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text | `message-not-found`, `not-the-author` |
+| `PUT /conversations/{id}/read` | `upTo` (a sequence) → `204`, on all devices of the user | `invalid-conversation` |
+
+```json
+{
+  "id": "0193f1c2-7c4e-7a10-9f3e-5b2d1c0a9e88", "sequence": 42,
+  "author": { "id": "4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "loginName": "alice", "displayName": "Alice Berg", "picture": null },
+  "kind": "text", "text": "See you at ten.", "createdAt": "2026-12-21T09:58:02.114+00:00",
+  "editedAt": null, "deletedAt": null, "changedIn": 57
+}
+```
+
+- **Plain text only.** Show `text` as text, never as markup; keep its line breaks. 1 to 4000 characters.
+- **Sending:** choose a new `requestId` for each message, and repeat it after a lost answer. The same ID with the same
+  text answers with the same message, so nothing is sent twice.
+- **Order:** `sequence` is the place of a message: 1, 2, 3 in each conversation. Show messages in this order, not by time.
+- **Catching up:** remember `version` of the last answer. After the event `conversations` or `sync`, ask
+  `messages?since={version}`: it returns every message that is new, edited or deleted since, and the new `version`.
+  Replace messages by `id`. With `complete: false` there were too many changes: load the newest page again.
+- **Older messages:** `before={sequence of the oldest shown}` until `complete` is `true`.
+- **Unknown kinds:** later servers may add a `kind` besides `text`. Show such a message as not supported by this version,
+  and do not fail.
+- **History of new members:** a group's `history` is `joined` (members see what is written after they join) or `all`.
+  It applies to later members only. A member sees messages after `visibleAfter`; leaving and coming back is joining again.
+- **Owners:** the creator of a group is its owner. When the last owner leaves, the member who has been in it longest
+  becomes owner; when the last member leaves, the conversation is deleted with its messages.
+- **Read:** `PUT /read` with the `sequence` of the newest message seen. It only moves forward and counts for all devices;
+  `unread` in the list counts the messages of others after it, at most 99.
+- `author` is `null` when that account was deleted.
+
 ### History
 
 | Request | Body → answer | Problems |
@@ -734,7 +783,7 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `call-moved-on` | 409 | Somebody was faster, or time was up. Look at `call` |
 | `in-a-call` | 409 | The own user is in another call. Look at `current` |
 | `on-another-device` | 409 | Another device of the user has the call |
-| `request-id-reused` | 409 | The ID belongs to a start with other data. Choose a new one for each wish |
+| `request-id-reused` | 409 | The ID belongs to a start or a message with other data. Choose a new one for each wish |
 | `provider-not-found` | 404 | The operator has not switched on this way of waking devices |
 | `invalid-registration` | 400 | The provider cannot use the registration |
 | `registration-taken` | 409 | A device of another user has the same registration. Make a new one, for example a new push subscription |
@@ -754,6 +803,14 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `no-free-meeting` | 503 | Meety has no place for another meeting. Try later |
 | `busy`, `unavailable` | 503 | Nothing was changed. Repeat after `Retry-After` |
 | `result-unknown` | 503 | The change was saved, or not. Repeat the same request, or look |
+| `conversation-not-found` | 404 | There is no such conversation, or the own user is not in it. The answer does not say which |
+| `invalid-conversation` | 400 | A field is missing or does not fit, for example `before` together with `since` |
+| `invalid-message` | 400 | The text is empty, longer than 4000 characters or has control characters, or `requestId` is missing |
+| `message-not-found` | 404 | No such message in this conversation that the own user can see, or it is deleted |
+| `not-the-author` | 409 | Only the author can change a message |
+| `owners-only` | 409 | Only owners can do this, and the last owner stays one |
+| `direct-conversation` | 409 | A direct conversation has always the same two members and no name |
+| `too-many-members` | 409 | The group would have more members than the server allows (100 by default) |
 
 **`409` about a call is no error.** Somebody else was first. The answer
 contains the same fields as a success, so continue with them:
@@ -783,6 +840,8 @@ of Nexus, and malformed JSON gets a plain `400`.
 | Meetings without a call | 20 an hour | User |
 | Searches | 60 a minute | User |
 | Calls started | 10 a minute | User |
+| Messages sent and edited | 60 a minute | User |
+| Conversations created | 30 an hour | User |
 | Media credentials | 30 a minute, not adjustable | User |
 | Event streams | 10 at the same time | Device |
 

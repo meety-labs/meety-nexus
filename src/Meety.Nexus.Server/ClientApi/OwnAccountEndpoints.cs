@@ -1,6 +1,7 @@
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Meetings;
+using Meety.Nexus.Server.Messaging;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +16,8 @@ public static class OwnAccountEndpoints
     /// <param name="Presence">People who saved each other see whether the other one is connected.</param>
     /// <param name="Meetings">Users can create meetings without a call, now or for later.</param>
     /// <param name="Invitations">Users can mail the link of a meeting to others, not only to themselves.</param>
-    public sealed record FeaturesAnswer(bool Email, bool Gravatar, bool Presence, bool Meetings, bool Invitations);
+    /// <param name="Messages">Users have conversations with messages. Missing from servers before they existed.</param>
+    public sealed record FeaturesAnswer(bool Email, bool Gravatar, bool Presence, bool Meetings, bool Invitations, bool Messages);
 
     /// <param name="User">As others see the own user, with the present name and picture.</param>
     /// <param name="Email">The confirmed e-mail address; <c>null</c> if there is none. Nobody else sees it.</param>
@@ -82,14 +84,15 @@ public static class OwnAccountEndpoints
     }
 
     private static async Task<AccountAnswer> GetAsync(
-        EmailService emails, PresenceService presence, GravatarClient gravatar, IOptions<MeetingOptions> meetings, HttpContext context)
+        EmailService emails, PresenceService presence, GravatarClient gravatar, IOptions<MeetingOptions> meetings, Conversations conversations,
+        HttpContext context)
     {
         SignedInDevice me = context.Device();
         OwnEmail email = await emails.GetAsync(me, context.RequestAborted).ConfigureAwait(false);
         return new AccountAnswer(
             me.User, email.Email, email.Waiting, await presence.ShowsAsync(me, context.RequestAborted).ConfigureAwait(false),
             new FeaturesAnswer(emails.IsOn, emails.IsOn && gravatar.IsOn, presence.IsOn, meetings.Value.OnRequest,
-                emails.IsOn && meetings.Value.OnRequest && meetings.Value.InviteOthers));
+                emails.IsOn && meetings.Value.OnRequest && meetings.Value.InviteOthers, conversations.IsOn));
     }
 
     private static async Task<IResult> ChangeAsync(ChangeAccountRequest request, PresenceService presence, HttpContext context)
