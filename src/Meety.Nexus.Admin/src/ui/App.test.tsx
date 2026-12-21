@@ -265,7 +265,9 @@ describe('invitations', () => {
       'src',
       'data:image/png;base64,iVBORw0KGgo=',
     );
-    const asked = server.asked.at(-2)?.content as {
+    const asked = server.asked.find(
+      (asked) => asked.method === 'POST' && asked.path === 'invitations',
+    )?.content as {
       email: string;
       note: string;
       expiresAt: string;
@@ -311,7 +313,10 @@ describe('invitations', () => {
     type('Valid until', '2026-12-20T18:30');
     click('Create');
     await screen.findByRole('img', { name: 'QR code of the link' });
-    expect(server.asked.at(-2)?.content).toEqual({
+    expect(
+      server.asked.find((asked) => asked.method === 'POST' && asked.path === 'invitations')
+        ?.content,
+    ).toEqual({
       expiresAt: new Date('2026-12-20T18:30').toISOString(),
       email: null,
       note: null,
