@@ -12,8 +12,8 @@
 
   <!-- Product version (SemVer). The suffix is empty for releases. -->
   <PropertyGroup>
-    <VersionPrefix>0.4.8</VersionPrefix>
-    <VersionSuffix></VersionSuffix>
+    <VersionPrefix>0.4.9</VersionPrefix>
+    <VersionSuffix>dev</VersionSuffix>
     <AssemblyVersion>$(VersionPrefix)</AssemblyVersion>
     <FileVersion>$(VersionPrefix)</FileVersion>
     <Product>Meety Nexus</Product>
