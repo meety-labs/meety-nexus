@@ -31,8 +31,8 @@ services:
       Nexus__Messages__Enabled: ${NEXUS_MESSAGES:-true}
       # Files in messages, kept in the volume "files".
       Nexus__Attachments__Enabled: ${NEXUS_ATTACHMENTS:-true}
-      Nexus__Attachments__MaxFileBytes: ${NEXUS_ATTACHMENT_MAX_BYTES:-26214400}
-      Nexus__Attachments__QuotaPerUserBytes: ${NEXUS_ATTACHMENT_QUOTA_BYTES:-2147483648}
+      Nexus__Attachments__MaxFileBytes: ${NEXUS_ATTACHMENT_MAX_BYTES:-25000000}
+      Nexus__Attachments__QuotaPerUserBytes: ${NEXUS_ATTACHMENT_QUOTA_BYTES:-2000000000}
       # Planned meetings mailed to others than the user: off until switched on, needs mail.
       Nexus__Meetings__InviteOthers: ${NEXUS_INVITATIONS:-false}
       Nexus__Meetings__InvitationsPerDay: ${NEXUS_INVITATIONS_PER_DAY:-50}

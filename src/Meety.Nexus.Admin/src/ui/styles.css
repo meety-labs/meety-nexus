@@ -202,6 +202,12 @@ th {
   width: auto;
 }
 
+/* Short names of rows: in a table as wide as its content they would otherwise break after every letter. */
+.numbers :is(th, td):first-child {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
 .numbers :is(th, td):not(:first-child) {
   min-width: 6rem;
   text-align: end;

@@ -8,20 +8,20 @@ public sealed class AttachmentOptions
     public const string SectionName = "Nexus:Attachments";
 
     /// <summary>The largest any setting may allow.</summary>
-    public const long HardMaxFileBytes = 2L * 1024 * 1024 * 1024;
+    public const long HardMaxFileBytes = 2_000_000_000;
 
     /// <summary>Off: no file can be uploaded or downloaded, and the clients hide them. Nothing is deleted.</summary>
     public bool Enabled { get; set; } = true;
 
     [Range(1, HardMaxFileBytes)]
-    public long MaxFileBytes { get; set; } = 25L * 1024 * 1024;
+    public long MaxFileBytes { get; set; } = 25_000_000;
 
     [Range(1, 50)]
     public int MaxPerMessage { get; set; } = 10;
 
     /// <summary>All files of one user together, sent or not.</summary>
     [Range(1, long.MaxValue)]
-    public long QuotaPerUserBytes { get; set; } = 2L * 1024 * 1024 * 1024;
+    public long QuotaPerUserBytes { get; set; } = 2_000_000_000;
 
     /// <summary>A file not sent with a message within this time is removed.</summary>
     [Range(1, 24 * 30)]

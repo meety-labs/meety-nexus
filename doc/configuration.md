@@ -55,8 +55,8 @@ flowchart LR
 | `NEXUS_MEETINGS` | `true` | Users can create meetings without a call, and plan them if Meety can |
 | `NEXUS_MESSAGES` | `true` | Users can write to each other in private conversations. [What is stored](security.md#privacy) |
 | `NEXUS_ATTACHMENTS` | `true` | Users can send files in messages. They are kept in the volume `files`. [What is stored](security.md#privacy) |
-| `NEXUS_ATTACHMENT_MAX_BYTES` | `26214400` (25 MB) | The largest file. At most 2 GB |
-| `NEXUS_ATTACHMENT_QUOTA_BYTES` | `2147483648` (2 GB) | All files of one user together, sent or not |
+| `NEXUS_ATTACHMENT_MAX_BYTES` | `25000000` (25 MB) | The largest file. At most 2 GB |
+| `NEXUS_ATTACHMENT_QUOTA_BYTES` | `2000000000` (2 GB) | All files of one user together, sent or not |
 | `NEXUS_INVITATIONS` | `false` | Users can mail planned meetings to others too. Needs mail. [What that means](security.md#invitations) |
 | `NEXUS_INVITATIONS_PER_DAY` | `50` | Mails to others per user in 24 hours. Only mails that were queued count |
 | `NEXUS_GRAVATAR` | `false` | Users can take over their picture from gravatar.com. Needs mail. [What Gravatar learns](security.md#privacy) |
@@ -204,16 +204,16 @@ services:
 | `Nexus:Messages:MessagesPerMinute` | `60` | Messages that a user can send |
 | `Nexus:Messages:ConversationsPerHour` | `30` | Conversations that a user can start |
 | `Nexus:Attachments:Enabled` | `true` | Users can send files in messages. Off, nothing is deleted |
-| `Nexus:Attachments:MaxFileBytes` | `26214400` | The largest file, up to 2 GB |
+| `Nexus:Attachments:MaxFileBytes` | `25000000` | The largest file, up to 2 GB |
 | `Nexus:Attachments:MaxPerMessage` | `10` | Files in one message. 1 to 50 |
-| `Nexus:Attachments:QuotaPerUserBytes` | `2147483648` | All files of one user together, sent or not |
+| `Nexus:Attachments:QuotaPerUserBytes` | `2000000000` | All files of one user together, sent or not |
 | `Nexus:Attachments:UnsentHours` | `24` | Files not sent with a message within this time are removed |
 | `Nexus:Attachments:GraceHours` | `24` | An object in the store that no file has is set aside only when it is older |
 | `Nexus:Attachments:QuarantineDays` | `30` | What is set aside is deleted after so many days |
 | `Nexus:Attachments:VerifyDays` | `7` | Every file is checked in the store within so many days |
 | `Nexus:Attachments:UploadsPerMinute` | `30` | Uploads that a user can begin |
 | `Nexus:Files:Folder` | `/var/lib/nexus/files` | Where the bytes of files are kept. An absolute path, on a volume of its own |
-| `Nexus:Files:MinFreeBytes` | `2147483648` | Uploads stop when less than this would stay free on the volume |
+| `Nexus:Files:MinFreeBytes` | `2000000000` | Uploads stop when less than this would stay free on the volume |
 | `Nexus:Files:MinFreePercent` | `5` | The same, as a share of the volume; the larger of the two counts |
 | `Nexus:Devices:RemoveAfterUnusedDays` | Empty: never | Signs out devices that had no contact for so many days |
 | `Nexus:Audit:KeepDays` | `365` | How long audit records stay |

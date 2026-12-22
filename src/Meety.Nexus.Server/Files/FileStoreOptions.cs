@@ -21,7 +21,7 @@ public sealed class FileStoreOptions
 
     /// <summary>Uploads are refused when less than this would be free afterwards.</summary>
     [Range(0, long.MaxValue)]
-    public long MinFreeBytes { get; set; } = 2L * 1024 * 1024 * 1024;
+    public long MinFreeBytes { get; set; } = 2_000_000_000;
 
     /// <summary>The same as a share of the whole volume; the larger of the two counts.</summary>
     [Range(0, 50)]
