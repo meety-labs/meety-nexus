@@ -49,6 +49,18 @@ public sealed class AttachmentContentTests
     }
 
     [Theory]
+    [InlineData("video/mp4", true)]
+    [InlineData("audio/mpeg", true)]
+    [InlineData("audio/ogg", true)]
+    [InlineData("application/pdf", false)]
+    [InlineData("text/html", false)]
+    [InlineData("text/plain", false)]
+    [InlineData("image/svg+xml", false)]
+    [InlineData("video/x-msvideo", false)]
+    public void SoundAndVideo_ThatBrowsersPlay_AreShown_NothingThatCouldRun(string contentType, bool shown) =>
+        Assert.Equal(shown, AttachmentContent.MayShowInline(contentType));
+
+    [Theory]
     [InlineData("%PDF-1.7", null, "application/pdf")]
     [InlineData("PK\u0003\u0004", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
     [InlineData("%PDF-1.7", "image/png", "application/pdf")]

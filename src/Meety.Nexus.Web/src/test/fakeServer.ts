@@ -293,6 +293,7 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
       width: null,
       height: null,
       available: true,
+      inline: false,
     };
     return json(uploads[id], 201);
   }

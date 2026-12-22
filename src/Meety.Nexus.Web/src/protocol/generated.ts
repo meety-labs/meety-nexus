@@ -44,6 +44,8 @@ export interface AttachmentItem {
   height: null | number;
   /** `false` once the file was lost: show that something was there, without a link. */
   available: boolean;
+  /** `true` if the browser shows it with `inline=true`: pictures, and sound and video of types that browsers play. Others only come as a download. */
+  inline: boolean;
 }
 
 export interface AttachmentsAnswer {

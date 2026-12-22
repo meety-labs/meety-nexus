@@ -128,7 +128,8 @@ export const isAttachment = (value: unknown): value is AttachmentItem =>
   isCounter(value.size) &&
   isSizeOrNull(value.width) &&
   isSizeOrNull(value.height) &&
-  typeof value.available === 'boolean';
+  typeof value.available === 'boolean' &&
+  typeof value.inline === 'boolean';
 
 export const isPictureVersion = (value: unknown): value is { picture: string } =>
   isObject(value) && typeof value.picture === 'string';

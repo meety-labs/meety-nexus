@@ -1021,6 +1021,7 @@ test('messages: files are shown, downloaded, and sent', async () => {
         width: 40,
         height: 30,
         available: true,
+        inline: true,
       },
       {
         id: 'f2',
@@ -1030,6 +1031,7 @@ test('messages: files are shown, downloaded, and sent', async () => {
         width: null,
         height: null,
         available: true,
+        inline: false,
       },
       {
         id: 'f3',
@@ -1039,6 +1041,7 @@ test('messages: files are shown, downloaded, and sent', async () => {
         width: null,
         height: null,
         available: false,
+        inline: false,
       },
     ];
   }

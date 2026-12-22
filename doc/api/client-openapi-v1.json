@@ -4875,7 +4875,7 @@
           "AttachmentEndpoints"
         ],
         "summary": "Download a file",
-        "description": "Of a message that the own user sees, or an own upload not sent yet. Ranges are supported. It comes as a download; with `inline` a picture comes to be shown. A lost file answers 410.",
+        "description": "Of a message that the own user sees, or an own upload not sent yet. Ranges are supported. It comes as a download; with `inline` pictures, sound and video come to be shown or played. A lost file answers 410.",
         "operationId": "Attachment",
         "parameters": [
           {
@@ -5155,7 +5155,8 @@
           "size",
           "width",
           "height",
-          "available"
+          "available",
+          "inline"
         ],
         "type": "object",
         "properties": {
@@ -5196,6 +5197,10 @@
           "available": {
             "type": "boolean",
             "description": "`false` once the file was lost: show that something was there, without a link."
+          },
+          "inline": {
+            "type": "boolean",
+            "description": "`true` if the browser shows it with `inline=true`: pictures, and sound and video of types that browsers play. Others only come as a download."
           }
         }
       },

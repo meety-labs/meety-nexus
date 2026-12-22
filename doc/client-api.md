@@ -649,7 +649,7 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `POST /conversations/{id}/typing` | optional `threadId` → `204`. Nothing is saved; the other members get the event `typing` | `message-not-found`, `too-many-requests` |
 | `PUT /conversations/{id}/read` | `upTo` (a sequence) → `204`, on all devices of the user | `invalid-conversation` |
 | `POST /conversations/{id}/attachments?name={name}` | the file as the body, its type as `Content-Type` → `201` the file | `invalid-attachment`, `file-too-large`, `quota-exceeded`, `attachment-refused`, `storage-full`, `files-unavailable`, `switched-off`, `too-many-requests` |
-| `GET /conversations/{id}/attachments/{attachment}` | → the bytes, as a download; `inline=true` shows a picture. Ranges work | `attachment-not-found`, `attachment-lost`, `files-unavailable`, `switched-off` |
+| `GET /conversations/{id}/attachments/{attachment}` | → the bytes, as a download; `inline=true` shows a picture, sound or video. Ranges work | `attachment-not-found`, `attachment-lost`, `files-unavailable`, `switched-off` |
 | `DELETE /conversations/{id}/attachments/{attachment}` | → `204`. Takes back an own upload that was not sent | `attachment-not-found`, `switched-off` |
 
 ```json
@@ -660,7 +660,7 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   "editedAt": null, "deletedAt": null, "changedIn": 57,
   "threadId": null, "replies": 2, "lastReplyAt": "2026-12-21T10:03:40.551+00:00",
   "reactions": [{ "emoji": "👍", "count": 2, "mine": true, "users": ["4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "9d1c5e70-3a8b-4f0e-b7a2-6c2f1e8d4b13"] }],
-  "attachments": [{ "id": "0193f1c2-6a01-7b22-8c11-2f4e5d6a7b8c", "name": "plan.png", "contentType": "image/png", "size": 48213, "width": 800, "height": 600, "available": true }]
+  "attachments": [{ "id": "0193f1c2-6a01-7b22-8c11-2f4e5d6a7b8c", "name": "plan.png", "contentType": "image/png", "size": 48213, "width": 800, "height": 600, "available": true, "inline": true }]
 }
 ```
 
@@ -712,8 +712,10 @@ Servers with `features.attachments` in `GET /account` take files with messages; 
   when the server could read them, so the space can be kept before they load. Show `name` and `size`, never trust the
   name for anything else.
 - **Downloading:** `GET …/attachments/{attachment}` with the token or the cookie of the browser, so a plain link or an
-  `<img>` works on the own page. It comes as a download; with `inline=true` PNG, JPEG, GIF and WebP pictures come to be
-  shown. Other types always come as a download, with rules that keep the page from running anything in them.
+  `<img>`, `<video>` or `<audio>` works on the own page. It comes as a download; with `inline=true` the files with
+  `inline: true` come to be shown or played: PNG, JPEG, GIF and WebP pictures, and sound and video of the types that
+  browsers play (such as MP4, WebM, Ogg, MP3, WAV). Other types always come as a download, with rules that keep the
+  page from running anything in them.
 - **Lost files:** if the server lost the bytes of a file, it stays in the message with `available: false`, and
   downloading answers `410 attachment-lost`. Show it greyed, without a link. A message whose file is found lost
   changes, so `since` brings it again.

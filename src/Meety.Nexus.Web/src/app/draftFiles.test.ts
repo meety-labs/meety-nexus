@@ -12,6 +12,7 @@ const attachment = (id: string, name: string): Attachment => ({
   width: null,
   height: null,
   available: true,
+  inline: false,
 });
 
 const file = (name: string, size = 3) =>

@@ -17,7 +17,9 @@ public static class AttachmentEndpoints
     /// <param name="Width">Of a picture, in pixels, if known.</param>
     /// <param name="Height">Of a picture, in pixels, if known.</param>
     /// <param name="Available">`false` once the file was lost: show that something was there, without a link.</param>
-    public sealed record AttachmentItem(Guid Id, string Name, string ContentType, long Size, int? Width, int? Height, bool Available);
+    /// <param name="Inline">`true` if the browser shows it with `inline=true`: pictures, and sound and video of types that browsers
+    /// play. Others only come as a download.</param>
+    public sealed record AttachmentItem(Guid Id, string Name, string ContentType, long Size, int? Width, int? Height, bool Available, bool Inline);
 
     internal static void MapAttachmentEndpoints(this RouteGroupBuilder conversations)
     {
@@ -40,7 +42,7 @@ public static class AttachmentEndpoints
             .ProducesProblem(StatusCodes.Status507InsufficientStorage);
         files.MapGet("/{attachment:guid}", DownloadAsync).WithName("Attachment").WithSummary("Download a file")
             .WithDescription("Of a message that the own user sees, or an own upload not sent yet. Ranges are supported. It comes as a "
-                + "download; with `inline` a picture comes to be shown. A lost file answers 410.")
+                + "download; with `inline` pictures, sound and video come to be shown or played. A lost file answers 410.")
             .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").Produces(StatusCodes.Status206PartialContent)
             .ProducesProblem(StatusCodes.Status410Gone);
         files.MapDelete("/{attachment:guid}", RemoveAsync).WithName("RemoveAttachment").WithSummary("Take back an upload not sent yet")
@@ -49,7 +51,7 @@ public static class AttachmentEndpoints
     }
 
     internal static AttachmentItem Item(AttachmentView file) =>
-        new(file.Id, file.Name, file.ContentType, file.Size, file.Width, file.Height, file.Available);
+        new(file.Id, file.Name, file.ContentType, file.Size, file.Width, file.Height, file.Available, AttachmentContent.MayShowInline(file.ContentType));
 
     private static async Task<IResult> UploadAsync(Guid id, string? name, Attachments attachments, HttpContext context)
     {

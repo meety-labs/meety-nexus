@@ -17,8 +17,15 @@ public static class AttachmentContent
 {
     public const string Unknown = "application/octet-stream";
 
-    /// <summary>Kinds that browsers may show by themselves, in a page of their own; everything else is only downloaded.</summary>
-    private static readonly HashSet<string> s_shownInline = new(StringComparer.Ordinal) { "image/png", "image/jpeg", "image/gif", "image/webp" };
+    /// <summary>Kinds that browsers show by themselves, in a page of their own, without running anything: pictures, and sound and
+    /// video that they play. Everything else is only downloaded. Pictures are found from their bytes; sound and video may be
+    /// declared, which is safe as the type is sent with <c>nosniff</c>: other content does not play, and is never read as a page.</summary>
+    private static readonly HashSet<string> s_shownInline = new(StringComparer.Ordinal)
+    {
+        "image/png", "image/jpeg", "image/gif", "image/webp",
+        "video/mp4", "video/webm", "video/ogg",
+        "audio/mpeg", "audio/ogg", "audio/wav", "audio/webm", "audio/mp4", "audio/aac", "audio/flac",
+    };
 
     /// <summary>Not as a UTF-8 literal: its first byte is no character of its own.</summary>
     private static readonly byte[] s_png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];

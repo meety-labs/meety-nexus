@@ -30,8 +30,9 @@ public sealed class AttachmentTests(PostgresServer postgres)
         Assert.Equal(HttpStatusCode.Created, uploaded.Status);
         JsonElement file = uploaded.Body;
         Guid fileId = file.GetProperty("id").GetGuid();
-        Assert.Equal(("photo.png", "image/png", s_png.Length, 3, 2, true), (file.GetProperty("name").GetString(), file.GetProperty("contentType").GetString(),
-            file.GetProperty("size").GetInt32(), file.GetProperty("width").GetInt32(), file.GetProperty("height").GetInt32(), file.GetProperty("available").GetBoolean()));
+        Assert.Equal(("photo.png", "image/png", s_png.Length, 3, 2, true, true), (file.GetProperty("name").GetString(), file.GetProperty("contentType").GetString(),
+            file.GetProperty("size").GetInt32(), file.GetProperty("width").GetInt32(), file.GetProperty("height").GetInt32(), file.GetProperty("available").GetBoolean(),
+            file.GetProperty("inline").GetBoolean()));
 
         // Not sent yet: only its uploader sees it.
         using (HttpResponseMessage own = await DownloadAsync(scene.Alice, id, fileId))
@@ -69,6 +70,20 @@ public sealed class AttachmentTests(PostgresServer postgres)
         Assert.Equal(Problems.ConversationNotFound, await ProblemAsync(await DownloadAsync(scene.Carol, id, fileId)));
         Assert.Equal(Problems.ConversationNotFound, (await UploadAsync(scene.Carol, id, "mine.txt", [1, 2, 3])).Type);
         Assert.Equal(1L, await scene.CountAsync("messages"));
+    }
+
+    [Fact]
+    public async Task DeclaredVideo_IsPlayedInline_ButNeverReadAsAPage()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        JsonElement file = (await UploadAsync(scene.Alice, id, "clip.mp4", "<script>alert(1)</script>"u8.ToArray(), "video/mp4")).Body;
+        Assert.Equal(("video/mp4", true), (file.GetProperty("contentType").GetString(), file.GetProperty("inline").GetBoolean()));
+
+        using HttpResponseMessage inline = await DownloadAsync(scene.Alice, id, file.GetProperty("id").GetGuid(), "?inline=true");
+        Assert.Equal(("inline", "video/mp4"), (inline.Content.Headers.ContentDisposition?.DispositionType, inline.Content.Headers.ContentType?.MediaType));
+        Assert.Equal("nosniff", inline.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Contains("sandbox", inline.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -144,7 +159,7 @@ public sealed class AttachmentTests(PostgresServer postgres)
         Assert.Equal(Problems.AttachmentLost, await ProblemAsync(await DownloadAsync(scene.Bob, id, file)));
         JsonElement changed = Assert.Single((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since={version}")).Body.GetProperty("messages").EnumerateArray());
         JsonElement lost = Assert.Single(changed.GetProperty("attachments").EnumerateArray());
-        Assert.Equal(("report.pdf", false), (lost.GetProperty("name").GetString(), lost.GetProperty("available").GetBoolean()));
+        Assert.Equal(("report.pdf", false, false), (lost.GetProperty("name").GetString(), lost.GetProperty("available").GetBoolean(), lost.GetProperty("inline").GetBoolean()));
         Assert.Equal(Problems.AttachmentLost, await ProblemAsync(await DownloadAsync(scene.Alice, id, file)));
     }
 
