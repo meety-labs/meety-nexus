@@ -74,8 +74,9 @@ public sealed class ConversationMember
 
     public required DateTimeOffset JoinedAt { get; init; }
 
-    /// <summary>Messages after this sequence are visible to the member.</summary>
-    public required long VisibleAfter { get; init; }
+    /// <summary>Messages after this sequence are visible to the member: set when they join, raised when they clear the
+    /// history for themselves.</summary>
+    public required long VisibleAfter { get; set; }
 
     /// <summary>The highest sequence that the member has read on any device. It only grows.</summary>
     public long ReadUpTo { get; set; }

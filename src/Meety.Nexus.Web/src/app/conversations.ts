@@ -235,6 +235,21 @@ export class Conversations {
     this.refresh();
   }
 
+  /** Clears the history of the open conversation for the own user, up to what is on the screen. */
+  async clear() {
+    const chat = this.#chat;
+    const last = chat?.state.messages.at(-1)?.sequence;
+    if (!chat || last === undefined) return;
+    await this.#api.clearConversation(chat.id, last);
+    this.refresh();
+  }
+
+  /** For everybody. */
+  async deleteConversation(id: string) {
+    await this.#api.deleteConversation(id);
+    this.refresh();
+  }
+
   /** From the event stream. */
   typing({ conversation, user, thread }: Typing) {
     this.#typing.notice(placeOf(conversation, thread), user);
@@ -261,6 +276,10 @@ export class Conversations {
         .fetch(async (signal) => {
           const details = await this.#api.conversation(id, signal);
           if (!signal.aborted && this.#chat === chat) {
+            // Cleared on some device: what is on the screen goes, too.
+            if (details.visibleAfter > (this.#details?.visibleAfter ?? details.visibleAfter)) {
+              chat.restart();
+            }
             this.#details = details;
           }
         })

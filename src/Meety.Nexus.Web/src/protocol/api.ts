@@ -37,6 +37,7 @@ import type {
   CreateConversationRequest,
   EditRequest,
   ReactRequest,
+  ClearRequest,
   ReadRequest,
   SendRequest,
   TypingRequest,
@@ -434,6 +435,17 @@ export class Api {
   }
 
   /** On all devices of the user; it only moves forward. */
+  /** For everybody: owners of a group, either member of a direct conversation. */
+  async deleteConversation(id: string): Promise<void> {
+    await this.#json('DELETE', conversationPath(id), {});
+  }
+
+  /** For the own user only, on all devices: messages up to `upTo` are no longer shown. */
+  async clearConversation(id: string, upTo: number): Promise<void> {
+    const content: ClearRequest = { upTo };
+    await this.#json('PUT', `${conversationPath(id)}/cleared`, { content });
+  }
+
   async markRead(id: string, upTo: number): Promise<void> {
     const content: ReadRequest = { upTo };
     await this.#json('PUT', `${conversationPath(id)}/read`, { content });

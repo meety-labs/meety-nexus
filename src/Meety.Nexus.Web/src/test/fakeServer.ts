@@ -239,6 +239,17 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
   if (!part && method === 'GET') {
     return json(found);
   }
+  if (!part && method === 'DELETE') {
+    chats.details = chats.details.filter((item) => item !== found);
+    chats.list = chats.list.filter((item) => item.id !== found.id);
+    chats.messages[found.id] = [];
+    return new Response(null, { status: 204 });
+  }
+  if (part === 'cleared' && method === 'PUT') {
+    found.visibleAfter = Math.max(found.visibleAfter, Number(content.upTo));
+    chats.messages[found.id] = messages.filter(({ sequence }) => sequence > found.visibleAfter);
+    return new Response(null, { status: 204 });
+  }
   if (part === 'messages' && method === 'GET') {
     // Every change counts as one: the version is the number of changes, and `since` gives all.
     const thread = /[?&]thread=([^&]+)/.exec(path)?.[1];

@@ -115,6 +115,9 @@ public static class ConversationEndpoints
     /// <param name="UpTo">The sequence of the newest message that the user has seen.</param>
     public sealed record ReadRequest(long? UpTo);
 
+    /// <param name="UpTo">The sequence of the newest message that the user has seen: newer ones stay.</param>
+    public sealed record ClearRequest(long? UpTo);
+
     internal static void MapConversationEndpoints(this RouteGroupBuilder api)
     {
         RouteGroupBuilder conversations = api.MapGroup("/conversations").AddEndpointFilter(async (context, next) =>
@@ -138,6 +141,14 @@ public static class ConversationEndpoints
             .WithDescription("Owners only. The history rule applies to members who join later.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapDelete("/{id:guid}", DeleteConversationAsync).WithName("DeleteConversation").WithSummary("Delete a conversation for everybody")
+            .WithDescription("Owners of a group, or either member of a direct conversation. Its messages, threads and reactions go with it; "
+                + "the members get an event `conversations`. A direct conversation can be opened again afterwards, empty.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapPut("/{id:guid}/cleared", ClearAsync).WithName("ClearConversation").WithSummary("Clear the history for the own user")
+            .WithDescription("Messages up to `upTo` and their threads are no longer shown to the own user, on all devices, and count as read; "
+                + "the other members keep them. It only moves forward. Afterwards `visibleAfter` of the conversation is raised.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
         conversations.MapPost("/{id:guid}/members", AddMembersAsync).WithName("AddMembers").WithSummary("Add users to a group")
             .WithDescription("Owners only. New members see the messages that the history rule allows them.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest)
@@ -335,6 +346,14 @@ public static class ConversationEndpoints
 
     private static async Task<IResult> TypingAsync(Guid id, TypingRequest? request, ConversationMessages messages, HttpContext context) =>
         Done(await messages.TypingAsync(context.Device(), id, request?.ThreadId, context.RequestAborted).ConfigureAwait(false));
+
+    private static async Task<IResult> DeleteConversationAsync(Guid id, Conversations conversations, HttpContext context) =>
+        Done(await conversations.DeleteAsync(context.Device(), id, context.RequestAborted).ConfigureAwait(false));
+
+    private static async Task<IResult> ClearAsync(Guid id, ClearRequest? request, Conversations conversations, HttpContext context) =>
+        request?.UpTo is not ({ } upTo and >= 0)
+            ? Invalid("Give `upTo`, a sequence.")
+            : Done(await conversations.ClearAsync(context.Device(), id, upTo, context.RequestAborted).ConfigureAwait(false));
 
     private static async Task<IResult> ReadAsync(Guid id, ReadRequest? request, Conversations conversations, HttpContext context) =>
         request?.UpTo is not ({ } upTo and >= 0)

@@ -9,7 +9,8 @@ namespace Meety.Nexus.Server.Messaging;
 /// <summary>Private conversations between users: the list, groups and their members, and what has been read. Every request
 /// checks the membership of the own user on the server, and a non-member learns nothing, not even whether the conversation
 /// exists. The messages are in <see cref="ConversationMessages"/>.</summary>
-public sealed class Conversations(Changes changes, ConversationAccess access, IOptions<MessagingOptions> options)
+public sealed partial class Conversations(
+    Changes changes, ConversationAccess access, IOptions<MessagingOptions> options, ILogger<Conversations> logger)
 {
     public const int UnreadCap = 99;
     public const int ListSize = 50;
@@ -358,6 +359,67 @@ public sealed class Conversations(Changes changes, ConversationAccess access, IO
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Deletes the conversation for everybody, with its messages, threads and reactions: owners of a group, either
+    /// of the two in a direct conversation. The members are locked, since their memberships go. A direct conversation can be
+    /// opened again afterwards, empty.</summary>
+    public async Task<ConversationOutcome> DeleteAsync(SignedInDevice device, Guid id, CancellationToken cancellationToken)
+    {
+        ConversationKind? deleted = null;
+        ConversationOutcome outcome = await access.AsMemberAsync(device, id, [], async scope =>
+        {
+            deleted = null; // The work may run more than once.
+            if (scope.Conversation.Kind == ConversationKind.Group && scope.Me.Role != MemberRole.Owner)
+            {
+                return ConversationOutcome.OwnersOnly;
+            }
+
+            scope.Change.RequireLocked([.. scope.Members]);
+            await scope.Database.Conversations.Where(row => row.Id == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            scope.Change.TellAboutConversations(scope.Members);
+            deleted = scope.Conversation.Kind;
+            return ConversationOutcome.Done;
+        }, cancellationToken).ConfigureAwait(false);
+        if (deleted is { } kind)
+        {
+            Deleted(logger, kind);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>Clears the history for the own user only: messages up to <paramref name="upTo"/>, and their threads, are no
+    /// longer shown to them and count as read; the others keep theirs. It only moves forward, and not past the newest message,
+    /// so a message that arrives meanwhile stays. Every write of a membership holds the lock of its user.</summary>
+    public async Task<ConversationOutcome> ClearAsync(SignedInDevice device, Guid id, long upTo, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Guid me = device.User.Id;
+        return await changes.RunAsync([me], async change =>
+        {
+            await change.RequireSignedInAsync(device).ConfigureAwait(false);
+            var found = await (
+                from member in change.Database.ConversationMembers.AsTracking()
+                where member.ConversationId == id && member.UserId == me
+                join conversation in change.Database.Conversations on member.ConversationId equals conversation.Id
+                select new { Member = member, conversation.LastSequence })
+                .FirstOrDefaultAsync(CancellationToken.None).ConfigureAwait(false);
+            if (found is null)
+            {
+                return ConversationOutcome.NotFound;
+            }
+
+            long cleared = Math.Min(upTo, found.LastSequence);
+            if (cleared > found.Member.VisibleAfter)
+            {
+                found.Member.VisibleAfter = cleared;
+                found.Member.ReadUpTo = Math.Max(found.Member.ReadUpTo, cleared);
+                change.TellAboutConversations([me]); // The other devices of the same user.
+            }
+
+            return ConversationOutcome.Done;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <returns>Why the own user cannot change the group, or <c>null</c> if they can.</returns>
     private static ConversationOutcome? OwnerOfGroup(MemberScope scope) =>
         scope.Conversation.Kind == ConversationKind.Direct ? ConversationOutcome.Direct
@@ -407,4 +469,7 @@ public sealed class Conversations(Changes changes, ConversationAccess access, IO
 
     private static bool IsUnique(DbUpdateException exception) =>
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    [LoggerMessage(EventId = 2022, Level = LogLevel.Information, Message = "A {Kind} conversation was deleted by a member")]
+    private static partial void Deleted(ILogger logger, ConversationKind kind);
 }

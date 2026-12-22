@@ -69,6 +69,8 @@ function fakeApi() {
     pages: [] as { before?: number; since?: number }[],
     sent: [] as { requestId: string; text: string }[],
     read: [] as number[],
+    cleared: [] as number[],
+    deleted: [] as string[],
   };
   const answers = {
     list: [summary('c', 2), summary('d', 3)],
@@ -98,6 +100,14 @@ function fakeApi() {
       return failure
         ? Promise.reject(failure)
         : Promise.resolve(message(10 + calls.sent.length, { id: requestId, author: alice, text }));
+    },
+    clearConversation: (_id: string, upTo: number) => {
+      calls.cleared.push(upTo);
+      return Promise.resolve();
+    },
+    deleteConversation: (id: string) => {
+      calls.deleted.push(id);
+      return Promise.resolve();
     },
     markRead: (_id: string, upTo: number) => {
       calls.read.push(upTo);
@@ -271,4 +281,48 @@ test('a conversation without the user is gone, and closing forgets it', async ()
   expect(state()?.open).toMatchObject({ id: 'c', gone: true, loaded: true });
   close();
   expect(state()?.open).toBeNull();
+});
+
+test('clearing goes up to what is on the screen, and then the screen starts anew', async () => {
+  const { conversations, calls, answers, state } = start();
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(1), message(2)], version: 2, complete: true });
+  conversations.open('c');
+  await settle();
+
+  answers.details = { ...details(2), visibleAfter: 2 };
+  answers.pages.push({ messages: [], version: 3, complete: true });
+  await conversations.clear();
+  await settle();
+  expect(calls.cleared).toEqual([2]);
+  expect(calls.pages.at(-1)).toEqual({ thread: null }); // The newest page, not the changes since.
+  expect(state()?.open?.messages).toEqual([]);
+});
+
+test('cleared on another device: the old messages go here, too', async () => {
+  const { conversations, calls, answers, state } = start();
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(1)], version: 1, complete: true });
+  conversations.open('c');
+  await settle();
+
+  answers.details = { ...details(1), visibleAfter: 1 };
+  answers.pages.push({ messages: [message(2)], version: 2, complete: true });
+  conversations.follow(2);
+  await settle();
+  expect(calls.pages.at(-1)).toEqual({ thread: null });
+  expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([2]);
+});
+
+test('deleting asks the server and looks again', async () => {
+  const { conversations, calls } = start();
+  const stop = conversations.watch();
+  conversations.follow(1);
+  await settle();
+  const lists = calls.lists;
+  await conversations.deleteConversation('c');
+  await settle();
+  expect(calls.deleted).toEqual(['c']);
+  expect(calls.lists).toBe(lists + 1);
+  stop();
 });

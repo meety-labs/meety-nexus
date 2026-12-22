@@ -11,6 +11,7 @@ import {
 import type { Client, Contact, ConversationsState } from '../app';
 import { PaneHeader, TimelineView, type TimelineActions } from './Conversation';
 import { ConversationLine } from './ConversationLine';
+import { DirectDetails } from './DirectDetails';
 import { GroupMembers } from './GroupMembers';
 import { Icon } from './icons';
 import { NewConversation } from './NewConversation';
@@ -18,7 +19,7 @@ import { PersonAvatar } from './PersonAvatar';
 import { chatTitle } from './texts';
 import { useAction } from './useAction';
 
-/** What the middle shows. */
+/** What the middle shows; `members` are the details of a direct conversation, too. */
 export type ShownChat = { mode: 'chat' | 'members'; id: string } | { mode: 'new' } | null;
 
 /**
@@ -88,6 +89,18 @@ export function MessagesPage({
           onStarted={(id) => onShow({ mode: 'chat', id })}
         />
       </div>
+    ) : shown.mode === 'members' && chat && details?.kind === 'direct' ? (
+      <div className="chatform">
+        <DirectDetails
+          client={client}
+          id={chat.id}
+          details={details}
+          me={me}
+          connected={connected}
+          onBack={() => onShow({ mode: 'chat', id: chat.id })}
+          onGone={() => onShow(null)}
+        />
+      </div>
     ) : shown.mode === 'members' && chat && details ? (
       <div className="chatform">
         <GroupMembers
@@ -117,6 +130,13 @@ export function MessagesPage({
                   {`Members (${details.members.length})`}
                 </span>
               </Button>
+            )}
+            {details?.kind === 'direct' && (
+              <IconButton
+                label="Conversation details"
+                icon={<Icon name="info" />}
+                onClick={() => onShow({ mode: 'members', id: chat.id })}
+              />
             )}
           </PaneHeader>
         }

@@ -92,6 +92,11 @@ export interface ChangeMemberRequest {
   role: MemberRole;
 }
 
+export interface ClearRequest {
+  /** The sequence of the newest message that the user has seen: newer ones stay. */
+  upTo: number;
+}
+
 export interface ConfirmEmailRequest {
   /** From the mail. */
   code: string;

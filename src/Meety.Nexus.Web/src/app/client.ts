@@ -442,6 +442,12 @@ export class Client {
     this.#conversations.refresh();
   };
 
+  /** Of the open conversation, for the own user only, up to the newest message on the screen. */
+  clearConversation = () => this.#conversations.clear();
+
+  /** For everybody: owners of a group, either member of a direct conversation. */
+  deleteConversation = (id: string) => this.#conversations.deleteConversation(id);
+
   /** Also to leave, with the own ID. */
   removeMember = async (id: string, userId: string) => {
     await this.#api.removeMember(id, userId);

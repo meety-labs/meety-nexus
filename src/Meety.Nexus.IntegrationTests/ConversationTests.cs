@@ -391,6 +391,70 @@ public sealed class ConversationTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task Deleting_IsForOwnersOfAGroup_AndEitherOfTwo_AndTakesEverything()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid group = await GroupAsync(scene.Alice, "Club", scene.Bob);
+        Guid root = (await SendAsync(scene.Alice, group, "Agenda")).Body.GetProperty("id").GetGuid();
+        await ReplyAsync(scene.Bob, group, root, "Item one");
+        Assert.Equal(HttpStatusCode.OK, (await scene.Bob.PutAsync($"/api/v1/conversations/{group}/messages/{root}/reactions", new { emoji = "👍", on = true })).Status);
+        Assert.Equal(Problems.OwnersOnly, (await scene.Bob.DeleteAsync($"/api/v1/conversations/{group}")).Type);
+        Assert.Equal(HttpStatusCode.NotFound, (await scene.Carol.DeleteAsync($"/api/v1/conversations/{group}")).Status); // A stranger.
+
+        await using Listener bob = await scene.Bob.ListenAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{group}")).Status);
+        Assert.Equal("conversations {}", await bob.NextAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await scene.Bob.GetAsync($"/api/v1/conversations/{group}")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{group}")).Status); // Gone already.
+
+        Guid direct = (await DirectAsync(scene.Alice, scene.Bob)).Body.GetProperty("id").GetGuid();
+        await SendAsync(scene.Alice, direct, "Hi");
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.DeleteAsync($"/api/v1/conversations/{direct}")).Status); // Not only the opener.
+        Assert.Empty(await ListAsync(scene.Alice));
+        Assert.Equal((0L, 0L, 0L, 0L), (await scene.CountAsync("conversations"), await scene.CountAsync("conversation_members"),
+            await scene.CountAsync("messages"), await scene.CountAsync("reactions")));
+
+        Accounts.Answer again = await DirectAsync(scene.Alice, scene.Bob); // The pair can begin anew.
+        Assert.Equal(HttpStatusCode.Created, again.Status);
+        Assert.NotEqual(direct, again.Body.GetProperty("id").GetGuid());
+        Assert.Empty(await MessagesAsync(scene.Alice, again.Body.GetProperty("id").GetGuid()));
+    }
+
+    [Fact]
+    public async Task Clearing_HidesTheHistoryForTheOwnUserOnly_UpToWhatTheySaw()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = (await DirectAsync(scene.Alice, scene.Bob)).Body.GetProperty("id").GetGuid();
+        Guid root = (await SendAsync(scene.Alice, id, "One")).Body.GetProperty("id").GetGuid();
+        await ReplyAsync(scene.Bob, id, root, "Reply"); // Sequence 2, in the thread of one.
+        await SendAsync(scene.Alice, id, "Two"); // 3: Bob has seen it.
+        await SendAsync(scene.Alice, id, "Three"); // 4: it comes while Bob clears.
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await scene.Bob.PutAsync($"/api/v1/conversations/{id}/cleared", new { })).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PutAsync($"/api/v1/conversations/{id}/cleared", new { upTo = 3 })).Status);
+        Assert.Equal(["Three"], await TextsAsync(scene.Bob, id));
+        Assert.Equal(["One", "Two", "Three"], await TextsAsync(scene.Alice, id)); // Hers stay.
+        Assert.Equal(HttpStatusCode.NotFound, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?thread={root}")).Status);
+        Accounts.Answer reply = await scene.Bob.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "Late", threadId = root });
+        Assert.Equal(Problems.MessageNotFound, reply.Type);
+
+        JsonElement details = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}")).Body;
+        Assert.Equal(3L, details.GetProperty("visibleAfter").GetInt64());
+        JsonElement item = Assert.Single(await ListAsync(scene.Bob));
+        Assert.Equal((1, "Three"), (item.GetProperty("unread").GetInt32(), item.GetProperty("last").GetProperty("text").GetString()));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PutAsync($"/api/v1/conversations/{id}/cleared", new { upTo = 1 })).Status);
+        Assert.Equal(["Three"], await TextsAsync(scene.Bob, id)); // Never back.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PutAsync($"/api/v1/conversations/{id}/cleared", new { upTo = 99 })).Status);
+        Assert.Empty(await TextsAsync(scene.Bob, id)); // Not past the newest:
+        await SendAsync(scene.Alice, id, "Four");
+        Assert.Equal(["Four"], await TextsAsync(scene.Bob, id));
+        JsonElement cleared = Assert.Single(await ListAsync(scene.Bob));
+        Assert.Equal((1, 4L), (cleared.GetProperty("unread").GetInt32(), cleared.GetProperty("readUpTo").GetInt64()));
+        Assert.Equal(HttpStatusCode.NotFound, (await scene.Carol.PutAsync($"/api/v1/conversations/{id}/cleared", new { upTo = 4 })).Status);
+    }
+
+    [Fact]
     public async Task SwitchedOff_NothingCanBeReadOrWritten()
     {
         await using Scene scene = await Scene.CreateAsync(

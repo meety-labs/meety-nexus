@@ -636,6 +636,8 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `POST /conversations` | `kind` `direct` with `with` (a user ID), or `kind` `group` with `name`, `members`, `history` → `201` the conversation. A pair has one direct conversation: asking again answers `200` with it | `invalid-conversation`, `invalid-name`, `user-not-found`, `too-many-members`, `too-many-requests` |
 | `GET /conversations/{id}` | → the conversation with all `members` | `conversation-not-found` |
 | `PATCH /conversations/{id}` | `name` (`""` removes it), `history` → `204`. Owners of a group | `invalid-name`, `owners-only`, `direct-conversation` |
+| `DELETE /conversations/{id}` | → `204`. Deletes it for everybody, with its messages: owners of a group, either member of a direct conversation | `owners-only` |
+| `PUT /conversations/{id}/cleared` | `upTo` (a sequence) → `204`. Clears the history for the own user, on all devices | `invalid-conversation` |
 | `POST /conversations/{id}/members` | `users` → `204`. Owners of a group | `user-not-found`, `too-many-members`, `owners-only`, `direct-conversation` |
 | `PATCH /conversations/{id}/members/{user}` | `role` `owner` or `member` → `204`. Owners; the last owner stays one | `user-not-found`, `owners-only` |
 | `DELETE /conversations/{id}/members/{user}` | → `204`. Owners remove others, everybody can leave | `owners-only`, `direct-conversation` |
@@ -672,6 +674,11 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   It applies to later members only. A member sees messages after `visibleAfter`; leaving and coming back is joining again.
 - **Owners:** the creator of a group is its owner. When the last owner leaves, the member who has been in it longest
   becomes owner; when the last member leaves, the conversation is deleted with its messages.
+- **Deleting and clearing:** `DELETE` takes the conversation away for all members, with its messages, threads and
+  reactions; their clients get the event `conversations`, and afterwards every request about it answers `404`. A direct
+  conversation can then be opened again, empty. `PUT /cleared` with the `sequence` of the newest message shown hides
+  that message and the older ones, with their threads, from the own user only, and counts them as read; the others keep
+  theirs. It only moves forward and raises `visibleAfter`: after the event `conversations`, drop the messages up to it.
 - **Read:** `PUT /read` with the `sequence` of the newest message seen. It only moves forward and counts for all devices;
   `unread` in the list counts the messages of others after it, at most 99.
 - **Threads:** a reply has `threadId`, the message of the conversation it answers; threads have one level. The

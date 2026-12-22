@@ -154,9 +154,7 @@ export function TimelineView({
     >
       {!loaded && <EmptyState>Loading…</EmptyState>}
       {gone && (
-        <EmptyState>
-          {thread ? 'This message is gone.' : 'You are not in this conversation.'}
-        </EmptyState>
+        <EmptyState>{thread ? 'This message is gone.' : 'This conversation is gone.'}</EmptyState>
       )}
       {loaded && !gone && (
         <>

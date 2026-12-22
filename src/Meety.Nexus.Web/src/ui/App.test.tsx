@@ -867,6 +867,33 @@ test('messages: from a contact to the conversation with them', async () => {
   expect(within(chat).getByText('Lunch?')).toBeInTheDocument();
 });
 
+test('messages: either of two clears the history for themselves, or deletes it for both', async () => {
+  const chats = await withChats();
+  await goTo('Messages');
+  await press('Carol');
+  await press('Conversation details');
+  await press('Clear history');
+  expect(
+    screen.getByText('The messages disappear for you, not for the others.'),
+  ).toBeInTheDocument();
+  await press('Clear history');
+  expect(chats.changes).toContain('PUT /conversations/k/cleared');
+  await press('Back to the conversation');
+  await wait(0);
+  const chat = screen.getByRole('region', { name: 'Carol' });
+  expect(within(chat).queryByText('Lunch?')).toBeNull();
+
+  await press('Conversation details');
+  await press('Delete conversation');
+  expect(
+    screen.getByText('The conversation and its messages are deleted for both of you.'),
+  ).toBeInTheDocument();
+  await press('Delete');
+  expect(chats.changes).toContain('DELETE /conversations/k');
+  await wait(0);
+  expect(screen.getByText('No conversations yet.')).toBeInTheDocument();
+});
+
 test('messages are not offered where the server has none', async () => {
   await connect();
   expect(screen.queryByRole('button', { name: /^Messages/ })).toBeNull();

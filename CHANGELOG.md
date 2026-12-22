@@ -25,6 +25,9 @@ All notable changes are recorded here. The format follows
 - Web client: **Text size** and **Display size** under **Settings**, **Appearance**, for this browser. On touch
   screens a tap on a message shows its buttons below it; **Always show message buttons** keeps them there. Messages
   in Arabic, Hebrew and other such languages read from the right.
+- Messages: **Clear history** hides the messages of a conversation for the own user only, on all devices
+  (`PUT /conversations/{id}/cleared`). **Delete conversation** deletes it with its messages for everybody: owners of a
+  group, or either of the two in a direct conversation (`DELETE /conversations/{id}`).
 
 ## [0.4.7] - 2026-12-21
 

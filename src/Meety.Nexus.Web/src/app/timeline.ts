@@ -136,6 +136,11 @@ export class Timeline {
     });
   }
 
+  /** The next fetch loads the newest page again, for example after the history was cleared. */
+  restart() {
+    this.#version = null;
+  }
+
   async older() {
     const first = this.#state.messages[0];
     if (!first || !this.#state.older) return;

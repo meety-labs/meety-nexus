@@ -3,7 +3,6 @@ import {
   Button,
   ErrorMessage,
   IconButton,
-  InlineConfirm,
   ListHeader,
   PersonList,
   PersonRow,
@@ -12,6 +11,7 @@ import {
   TextField,
 } from '@meety-labs/ui';
 import type { ChatState, Client, Contact, ConversationDetails } from '../app';
+import { ConversationActions } from './ConversationActions';
 import { Icon } from './icons';
 import { groupNameLength } from './NewConversation';
 import { PeoplePicker } from './PeoplePicker';
@@ -37,13 +37,12 @@ export function GroupMembers({
   contacts: readonly Contact[] | null;
   connected: boolean;
   onBack: () => void;
+  /** After leaving or deleting. */
   onLeft: () => void;
 }) {
   const { id } = chat;
   const owner = details.role === 'owner';
-  const owners = details.members.filter(({ role }) => role === 'owner').length;
   const [name, setName] = useState(details.name ?? '');
-  const [leaving, setLeaving] = useState(false);
   const action = useAction();
   const canChange = connected && !action.busy;
   const title = chatTitle(details, me);
@@ -132,32 +131,14 @@ export function GroupMembers({
           onChoose={(person) => void action.run(() => client.addMembers(id, [person.id]))}
         />
       )}
-      <div className="actions start">
-        <Button variant="danger" hidden={leaving} onClick={() => setLeaving(true)}>
-          Leave
-        </Button>
-      </div>
-      {leaving && (
-        <InlineConfirm
-          label="Leave"
-          confirmLabel="Leave"
-          tone="danger"
-          confirmDisabled={!canChange}
-          onConfirm={() =>
-            void action.run(async () => {
-              await client.removeMember(id, me);
-              onLeft();
-            })
-          }
-          onCancel={() => setLeaving(false)}
-        >
-          {details.members.length === 1
-            ? 'The conversation is deleted with you.'
-            : owner && owners === 1
-              ? 'Another member becomes owner.'
-              : 'You no longer see the messages.'}
-        </InlineConfirm>
-      )}
+      <ConversationActions
+        client={client}
+        id={id}
+        details={details}
+        me={me}
+        connected={connected}
+        onGone={onLeft}
+      />
     </div>
   );
 }

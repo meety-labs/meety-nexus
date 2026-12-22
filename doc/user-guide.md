@@ -205,6 +205,11 @@ In a group, **Members** shows who is in it. Its owners add and remove people, na
 members see earlier messages; by default they see only what is written after they join. Everybody can **Leave**. When
 the last owner leaves, the member who has been there longest becomes owner.
 
+**Clear history** (under **Members** in a group, under the **i** button in a conversation with one person) removes the
+messages you see now for you only, on all your devices; the others keep them. **Delete conversation** removes it with
+all its messages for everybody: in a group only its owners can, in a conversation with one person either of you can.
+You can start a new conversation with that person afterwards.
+
 If **Messages** is not there, the person who runs the server has switched it off.
 
 ## Your devices
