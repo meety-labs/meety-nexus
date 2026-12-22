@@ -6,6 +6,11 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A file that expired while its message was being sent could be sent and then deleted. Now the message is refused, or
+  it is sent with all its files and they stay.
+
 ## [0.4.8] - 2026-12-22
 
 Messages: conversations between two people and in groups, with threads, reactions and files. Tested with Meety 0.4.3

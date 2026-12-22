@@ -4,6 +4,7 @@ using System.Text.Json;
 using Meety.Nexus.Server.Files;
 using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Messaging;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -145,6 +146,60 @@ public sealed class AttachmentTests(PostgresServer postgres)
         await CleanAsync(scene);
         Assert.Equal(0L, await scene.CountAsync("attachments"));
         Assert.Empty(StoredFiles(scene));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FileThatExpiresWhileItIsSent_IsEitherSentWhole_OrNotAtAll(bool housekeepingFirst)
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        Guid fresh = (await UploadAsync(scene.Alice, id, "fresh.txt", [1])).Body.GetProperty("id").GetGuid();
+        Guid expiring = (await UploadAsync(scene.Alice, id, "expiring.txt", [2])).Body.GetProperty("id").GetGuid();
+        await PostgresServer.ExecuteAsync(scene.Connection, $"UPDATE attachments SET created_at = created_at - interval '2 days' WHERE id = '{expiring}'");
+        Task<Accounts.Answer> Send() => scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "Both", attachments = new[] { fresh, expiring } });
+
+        // Both queue up for the expiring file, in the order of the test; then the first one decides.
+        Task<Accounts.Answer>? sent = null;
+        Task? cleaned = null;
+        await scene.Server.Changes.RunAsync([], async change =>
+        {
+            await change.Database.Database.ExecuteSqlAsync($"SELECT 1 FROM attachments WHERE id = {expiring} FOR UPDATE", Cancelled);
+            if (housekeepingFirst)
+            {
+                cleaned = CleanAsync(scene);
+                await scene.UntilSomebodyWaitsAsync();
+                sent = Send();
+            }
+            else
+            {
+                sent = Send();
+                await scene.UntilSomebodyWaitsAsync();
+                cleaned = CleanAsync(scene);
+            }
+
+            await scene.UntilSomebodyWaitsAsync(2);
+            return true;
+        }, Cancelled);
+        await cleaned!;
+
+        Accounts.Answer answer = await sent!;
+        long attached = await PostgresServer.ReadAsync<long>(scene.Connection, $"SELECT count(*) FROM attachments WHERE attached_at IS NOT NULL");
+        if (housekeepingFirst)
+        {
+            Assert.Equal(Problems.AttachmentNotFound, answer.Type);
+            Assert.Equal((0L, 0L), (attached, await scene.CountAsync("messages")));
+            Assert.Equal("ready", await PostgresServer.ReadAsync<string>(scene.Connection, $"SELECT state FROM attachments WHERE id = '{fresh}'"));
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.Created, answer.Status);
+            Assert.Equal([fresh, expiring], Files(answer.Body));
+            Assert.Equal(2L, attached);
+            await CleanAsync(scene);
+            Assert.Equal(2, StoredFiles(scene).Length);
+        }
     }
 
     [Fact]

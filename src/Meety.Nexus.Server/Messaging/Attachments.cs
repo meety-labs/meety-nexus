@@ -151,6 +151,8 @@ public sealed partial class Attachments(
 
     /// <summary>In the change of a new message, before anything else changes: its files must be own ones, ready, not sent, of
     /// this conversation. They are tied to the message when the change is saved.</summary>
+    /// <remarks>The rows stay locked until then. A row that housekeeping took away meanwhile no longer meets the condition
+    /// when the lock is granted, so the message is refused rather than sent with a file that is about to go.</remarks>
     internal async Task<ConversationOutcome> AttachAsync(MemberScope scope, Guid messageId, IReadOnlyCollection<Guid> files)
     {
         if (files.Count == 0)
@@ -170,10 +172,16 @@ public sealed partial class Attachments(
 
         Guid me = scope.Me.UserId;
         Guid conversation = scope.Conversation.Id;
-        List<Attachment> rows = await scope.Database.Attachments.AsTracking()
-            .Where(file => files.Contains(file.Id) && file.ConversationId == conversation && file.UploaderId == me
-                && file.State == AttachmentState.Ready && file.AttachedAt == null)
-            .ToListAsync(CancellationToken.None).ConfigureAwait(false);
+        Guid[] ids = [.. files];
+        string ready = NexusDbContext.StoredWord(AttachmentState.Ready);
+
+        // The whole condition is in the locking query: PostgreSQL checks it again on the newest row after waiting.
+        List<Attachment> rows = await scope.Database.Attachments.FromSql($"""
+            SELECT * FROM attachments
+            WHERE id = ANY ({ids}) AND conversation_id = {conversation} AND uploader_id = {me}
+              AND state = {ready} AND attached_at IS NULL
+            FOR UPDATE
+            """).AsTracking().ToListAsync(CancellationToken.None).ConfigureAwait(false);
         if (rows.Count != files.Count)
         {
             return ConversationOutcome.AttachmentNotFound;

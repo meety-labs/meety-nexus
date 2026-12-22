@@ -360,8 +360,11 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
     }
 
     /// <summary>Stored as a word instead of a number, so that the order in the code does not matter.</summary>
+    /// <summary>How a value of an enumeration is stored, for queries written in SQL.</summary>
+    internal static string StoredWord<T>(T value) where T : struct, Enum => value.ToString().ToLowerInvariant();
+
     private static ValueConverter<T, string> Word<T>() where T : struct, Enum =>
-        new(value => value.ToString().ToLowerInvariant(), text => Enum.Parse<T>(text, true));
+        new(value => StoredWord(value), text => Enum.Parse<T>(text, true));
 
     private static string SnakeCase(string name) => WordStart().Replace(name, "_").ToLowerInvariant();
 
