@@ -222,7 +222,9 @@ of the browsers, with empty wakes. Traefik asks Let's Encrypt for certificates; 
 then appear in a public list.
 
 **Deleting a user** removes the name, devices, list and settings at once. Others keep
-their calls and the messages of the user, without the name. Audit records and the log keep the ID, which then leads to nobody.
+their calls and the messages of the user, without the name; the reactions of the user go. A group whose last owner
+was the user gets all its remaining members as owners. A conversation that has nobody left goes, with its messages
+and files. Audit records and the log keep the ID, which then leads to nobody.
 Old backups still have the name: delete them in time.
 
 **If you run Nexus for others,** you are the one who answers for these data. Tell

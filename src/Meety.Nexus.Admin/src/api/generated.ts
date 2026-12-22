@@ -133,6 +133,17 @@ export interface CodeAnswer {
   expiresAt: string;
 }
 
+export interface ConversationStatus {
+  /** All groups. */
+  groups: number;
+  /** All conversations between two people. */
+  direct: number;
+  /** Groups with members but no owner: left behind by deleted accounts before 0.4.9. Nobody can add members, rename them or make somebody owner. */
+  groupsWithoutOwner: number;
+  /** Conversations that nobody can read any more, with their messages and files: left behind when the accounts of all members were deleted before 0.4.9. Nothing removes them on its own. */
+  withoutMembers: number;
+}
+
 export interface CreateInvitationRequest {
   /** Between 15 minutes and 30 days from now. Missing: the default validity. */
   expiresAt?: null | string;
@@ -461,6 +472,8 @@ export interface Status {
   meety: null | MeetyStatus;
   /** The mail server. */
   mail: MailStatus;
+  /** How many there are, and how many are in a state that Nexus no longer leaves behind. */
+  conversations: null | ConversationStatus;
 }
 
 export interface StoreSpace {

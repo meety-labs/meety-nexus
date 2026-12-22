@@ -149,7 +149,7 @@ and withdraws codes, and removes devices. These changes follow the same rules
 as those of the users:
 
 - **Disabling** ends the present call as if the user had cancelled, declined or hung up, signs out all devices and withdraws the unused code, in one change. Nobody finds the user any more. Enabling brings back neither devices nor code.
-- **Deleting** does the same and then removes the user with devices, code, directory and settings. Others keep their calls with them, without a name. They are told, so that open pages drop the name too.
+- **Deleting** does the same and then removes the user with devices, code, directory and settings. Others keep their calls with them, without a name. They are told, so that open pages drop the name too. In the same change the user leaves every conversation: a group whose last owner this was gets all its remaining members as owners, a conversation without members goes with its messages, and every conversation with messages or reactions of the user gets a new version, so that devices learn that the name and the reactions are gone.
 - **Removing a device** withdraws the unused code of the user as well.
 
 ## Administrators

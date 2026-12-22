@@ -71,7 +71,7 @@ Mail      last sent 2026-12-11 06:30 UTC
 
 | Command | Effect |
 |---|---|
-| `status` | State of the server, the database, calls, Meety and mail |
+| `status` | State of the server, the database, calls, Meety, mail and conversations. It names groups without owner and conversations without members that accounts deleted before 0.4.9 left behind |
 | `mail test <address>` | Sends a test mail now, and says what is wrong if the mail server does not take it |
 | `revoke-all --yes` | Signs out all devices of all users, withdraws all codes and invitations, and ends all calls |
 | `cleanup [--yes]` | After restoring a backup: shows, or removes, temporary data from before the last start |

@@ -114,7 +114,7 @@ Click on the login name of a user:
 | Lock out a lost phone | **Sign out** beside the device | At once. An unused code stops working too |
 | Lock out a person for some time | **Disable** | All devices are signed out, a present call ends, nobody finds them any more |
 | Let them in again | **Enable**, then **Create code** | Their directory, history and settings are still there, their devices are not |
-| Remove a person for good | **Delete** | Everything about them is deleted. Others keep their calls with this person, without a name. **It cannot be undone** |
+| Remove a person for good | **Delete** | Everything about them is deleted. Others keep their calls and messages with this person, without a name. In groups that this person owned alone, all other members become owners. **It cannot be undone** |
 
 Signing out a device, disabling and deleting are asked for twice. For deleting,
 Nexus also wants your password, as for changing the e-mail address, if you have not entered it in the last 10 minutes.

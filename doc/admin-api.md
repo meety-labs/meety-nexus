@@ -192,7 +192,7 @@ A user looks like this:
 
 | Request | Answer | Problems |
 |---|---|---|
-| `GET /status` | `server`, `database`, `accounts`, `calls`, `meety`, `mail`. A part that is `null` could not be determined | |
+| `GET /status` | `server`, `database`, `accounts`, `calls`, `meety`, `mail`, `conversations` (with `groupsWithoutOwner` and `withoutMembers`: left by accounts deleted before 0.4.9). A part that is `null` could not be determined | |
 | `POST /mail/test` | `address` → `failure`: why the mail server has not taken the mail, or `null` | `invalid-email`, `switched-off` |
 | `GET /audit` | `records`, `more`. The newest first, 50 at a time. `from`, `to`, `action`, `user` choose, `before` continues with older ones | `invalid-search` |
 

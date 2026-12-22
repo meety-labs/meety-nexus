@@ -17,7 +17,18 @@ namespace Meety.Nexus.Server.Administration;
 /// <param name="Calls">Present and past ones.</param>
 /// <param name="Meety">As far as Nexus knows. It does not know who is in a meeting.</param>
 /// <param name="Mail">The mail server.</param>
-public sealed record Status(ServerStatus Server, DatabaseStatus? Database, AccountStatus? Accounts, CallStatus? Calls, MeetyStatus? Meety, MailStatus Mail);
+/// <param name="Conversations">How many there are, and how many are in a state that Nexus no longer leaves behind.</param>
+public sealed record Status(
+    ServerStatus Server, DatabaseStatus? Database, AccountStatus? Accounts, CallStatus? Calls, MeetyStatus? Meety, MailStatus Mail,
+    ConversationStatus? Conversations);
+
+/// <param name="Groups">All groups.</param>
+/// <param name="Direct">All conversations between two people.</param>
+/// <param name="GroupsWithoutOwner">Groups with members but no owner: left behind by deleted accounts before 0.4.9. Nobody
+/// can add members, rename them or make somebody owner.</param>
+/// <param name="WithoutMembers">Conversations that nobody can read any more, with their messages and files: left behind when
+/// the accounts of all members were deleted before 0.4.9. Nothing removes them on its own.</param>
+public sealed record ConversationStatus(int Groups, int Direct, int GroupsWithoutOwner, int WithoutMembers);
 
 /// <param name="On">A mail server is set.</param>
 /// <param name="LastSentAt">Since the start of Nexus; <c>null</c> if there was none.</param>
@@ -97,6 +108,7 @@ public sealed partial class Dashboard : IDisposable
     private readonly Kept<(IReadOnlyList<CurrentCall> Calls, int Count)?> _current;
     private readonly Kept<(IReadOnlyList<OutcomeCount> Day, IReadOnlyList<OutcomeCount> Week)?> _outcomes;
     private readonly Kept<MeetyState> _meetyState;
+    private readonly Kept<ConversationStatus> _conversations;
     private (long At, TimeSpan Used)? _processor;
 
     public Dashboard(
@@ -109,6 +121,7 @@ public sealed partial class Dashboard : IDisposable
         _current = new(Cheap, () => ReadAsync<(IReadOnlyList<CurrentCall>, int)?>("calls", async database => await CurrentAsync(database).ConfigureAwait(false)));
         _outcomes = new(Expensive, () => ReadAsync<(IReadOnlyList<OutcomeCount>, IReadOnlyList<OutcomeCount>)?>("outcomes", async database => await OutcomesAsync(database).ConfigureAwait(false)));
         _meetyState = new(Expensive, async () => await _meety.CheckAsync(CancellationToken.None).ConfigureAwait(false));
+        _conversations = new(Expensive, () => ReadAsync("conversations", ConversationsAsync));
     }
 
     public async Task<Status> LookAsync()
@@ -119,6 +132,7 @@ public sealed partial class Dashboard : IDisposable
         Task<AccountStatus?> accounts = _accounts.GetAsync();
         Task<(IReadOnlyList<CurrentCall> Calls, int Count)?> current = _current.GetAsync();
         Task<(IReadOnlyList<OutcomeCount> Day, IReadOnlyList<OutcomeCount> Week)?> outcomes = _outcomes.GetAsync();
+        Task<ConversationStatus?> conversations = _conversations.GetAsync();
         MeetyState? meety = await _meetyState.GetAsync().ConfigureAwait(false);
         return new Status(
             (await server.ConfigureAwait(false))!,
@@ -127,7 +141,8 @@ public sealed partial class Dashboard : IDisposable
             await current.ConfigureAwait(false) is var (calls, count) && await outcomes.ConfigureAwait(false) is var (day, week) ? new CallStatus(calls, count, day, week) : null,
             meety is null ? null : new MeetyStatus(
                 meety.Reachable, meety.IntegrationApi, meety.Version, MeetyVersion.IsTooOld(meety.Version) ? MeetyVersion.Oldest : null, meety.CheckedAt, _meety.LastRequest),
-            new MailStatus(_mailer.IsOn, _mailer.LastSentAt, _mailer.LastFailure));
+            new MailStatus(_mailer.IsOn, _mailer.LastSentAt, _mailer.LastFailure),
+            await conversations.ConfigureAwait(false));
     }
 
     public void Dispose()
@@ -138,7 +153,17 @@ public sealed partial class Dashboard : IDisposable
         _current.Dispose();
         _outcomes.Dispose();
         _meetyState.Dispose();
+        _conversations.Dispose();
     }
+
+    private static async Task<ConversationStatus?> ConversationsAsync(NexusDbContext database) => new(
+        await database.Conversations.CountAsync(conversation => conversation.Kind == ConversationKind.Group).ConfigureAwait(false),
+        await database.Conversations.CountAsync(conversation => conversation.Kind == ConversationKind.Direct).ConfigureAwait(false),
+        await database.Conversations.CountAsync(conversation => conversation.Kind == ConversationKind.Group
+            && database.ConversationMembers.Any(member => member.ConversationId == conversation.Id)
+            && !database.ConversationMembers.Any(member => member.ConversationId == conversation.Id && member.Role == MemberRole.Owner)).ConfigureAwait(false),
+        await database.Conversations.CountAsync(conversation => !database.ConversationMembers.Any(member => member.ConversationId == conversation.Id))
+            .ConfigureAwait(false));
 
     private static async Task<(IReadOnlyList<CurrentCall> Calls, int Count)> CurrentAsync(NexusDbContext database)
     {

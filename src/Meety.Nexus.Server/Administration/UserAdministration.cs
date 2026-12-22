@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Events;
+using Meety.Nexus.Server.Messaging;
 using Meety.Nexus.Server.Storage;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -160,7 +161,7 @@ public sealed class UserAdministration(
     }
 
     /// <summary>Removes the user with everything that belongs to them. The calls of others stay in their
-    /// history, without a name.</summary>
+    /// history, and the messages in their conversations, without a name; see <see cref="DeletedAccounts.LeaveAllAsync"/>.</summary>
     public async Task<AdministrationOutcome> DeleteAsync(Actor actor, Guid id, CancellationToken cancellationToken)
     {
         return await calls.EndingCallOfAsync(id, async change =>
@@ -169,6 +170,7 @@ public sealed class UserAdministration(
             Guid[] others = await change.WhoSeesAsync(id).ConfigureAwait(false);
             await change.SignOutAsync(id, null).ConfigureAwait(false);
             await database.StartRequests.Where(request => request.RecipientId == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await DeletedAccounts.LeaveAllAsync(change, id).ConfigureAwait(false);
             if (await database.Users.Where(user => user.Id == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false) == 0)
             {
                 return AdministrationOutcome.UnknownUser;

@@ -328,8 +328,13 @@ public static class CommandLine
             Calls     {(status.Calls is { } calls ? $"{calls.CurrentCount} now, {calls.LastDay.Sum(outcome => outcome.Count)} in the last 24 hours" : Unknown)}
             Meety     {meety}
             Mail      {mail}
+            Messages  {(status.Conversations is { } conversations ? $"{conversations.Groups} groups, {conversations.Direct} direct conversations{Left(conversations)}" : Unknown)}
             """).ConfigureAwait(false);
     }
+
+    private static string Left(ConversationStatus conversations) =>
+        conversations is { GroupsWithoutOwner: 0, WithoutMembers: 0 } ? string.Empty
+            : $"; LEFT BY DELETED ACCOUNTS: {conversations.GroupsWithoutOwner} groups without owner, {conversations.WithoutMembers} without members";
 
     private static async Task ShowFilesAsync(Server server, TextWriter output)
     {

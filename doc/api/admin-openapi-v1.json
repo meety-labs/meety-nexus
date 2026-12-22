@@ -2169,6 +2169,37 @@
           }
         }
       },
+      "ConversationStatus": {
+        "required": [
+          "groups",
+          "direct",
+          "groupsWithoutOwner",
+          "withoutMembers"
+        ],
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "integer",
+            "description": "All groups.",
+            "format": "int32"
+          },
+          "direct": {
+            "type": "integer",
+            "description": "All conversations between two people.",
+            "format": "int32"
+          },
+          "groupsWithoutOwner": {
+            "type": "integer",
+            "description": "Groups with members but no owner: left behind by deleted accounts before 0.4.9. Nobody can add members, rename them or make somebody owner.",
+            "format": "int32"
+          },
+          "withoutMembers": {
+            "type": "integer",
+            "description": "Conversations that nobody can read any more, with their messages and files: left behind when the accounts of all members were deleted before 0.4.9. Nothing removes them on its own.",
+            "format": "int32"
+          }
+        }
+      },
       "CreateInvitationRequest": {
         "type": "object",
         "properties": {
@@ -3119,7 +3150,8 @@
           "accounts",
           "calls",
           "meety",
-          "mail"
+          "mail",
+          "conversations"
         ],
         "type": "object",
         "properties": {
@@ -3174,6 +3206,17 @@
           "mail": {
             "description": "The mail server.",
             "$ref": "#/components/schemas/MailStatus"
+          },
+          "conversations": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "How many there are, and how many are in a state that Nexus no longer leaves behind.",
+                "$ref": "#/components/schemas/ConversationStatus"
+              }
+            ]
           }
         },
         "description": "How the installation is doing. A part that cannot be determined is `null`, never zero, and does not hide the others."

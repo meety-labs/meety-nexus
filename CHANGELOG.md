@@ -13,6 +13,10 @@ All notable changes are recorded here. The format follows
 - A repeated send with other files answered with the first message. Now only the same thread, text and files count as
   the same send; anything else is `request-id-reused`, and a repeat of a deleted message is `message-not-found`. A
   repeat no longer counts as a sent message in the metrics.
+- Deleting an account left groups without owner when it was their last one, and other devices kept its name on
+  messages and its reactions. Now all remaining members of such a group become owners, a conversation that has nobody
+  left goes, and devices learn of the changes. `status` counts what deletions before this version left behind; nothing
+  removes it on its own.
 - A message that was gone when the answer to its sending or editing was written gave an error 500; now it is
   `message-not-found`.
 
