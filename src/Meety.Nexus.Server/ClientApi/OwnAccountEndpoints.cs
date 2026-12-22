@@ -17,7 +17,14 @@ public static class OwnAccountEndpoints
     /// <param name="Meetings">Users can create meetings without a call, now or for later.</param>
     /// <param name="Invitations">Users can mail the link of a meeting to others, not only to themselves.</param>
     /// <param name="Messages">Users have conversations with messages. Missing from servers before they existed.</param>
-    public sealed record FeaturesAnswer(bool Email, bool Gravatar, bool Presence, bool Meetings, bool Invitations, bool Messages);
+    /// <param name="Attachments">What users may send as files in messages; `null` if they cannot.</param>
+    public sealed record FeaturesAnswer(
+        bool Email, bool Gravatar, bool Presence, bool Meetings, bool Invitations, bool Messages, AttachmentsAnswer? Attachments);
+
+    /// <param name="MaxFileBytes">The largest file.</param>
+    /// <param name="MaxPerMessage">Files in one message.</param>
+    /// <param name="QuotaBytes">All files of a user together, sent or not.</param>
+    public sealed record AttachmentsAnswer(long MaxFileBytes, int MaxPerMessage, long QuotaBytes);
 
     /// <param name="User">As others see the own user, with the present name and picture.</param>
     /// <param name="Email">The confirmed e-mail address; <c>null</c> if there is none. Nobody else sees it.</param>
@@ -85,14 +92,17 @@ public static class OwnAccountEndpoints
 
     private static async Task<AccountAnswer> GetAsync(
         EmailService emails, PresenceService presence, GravatarClient gravatar, IOptions<MeetingOptions> meetings, Conversations conversations,
-        HttpContext context)
+        Attachments attachments, HttpContext context)
     {
         SignedInDevice me = context.Device();
         OwnEmail email = await emails.GetAsync(me, context.RequestAborted).ConfigureAwait(false);
         return new AccountAnswer(
             me.User, email.Email, email.Waiting, await presence.ShowsAsync(me, context.RequestAborted).ConfigureAwait(false),
             new FeaturesAnswer(emails.IsOn, emails.IsOn && gravatar.IsOn, presence.IsOn, meetings.Value.OnRequest,
-                emails.IsOn && meetings.Value.OnRequest && meetings.Value.InviteOthers, conversations.IsOn));
+                emails.IsOn && meetings.Value.OnRequest && meetings.Value.InviteOthers, conversations.IsOn,
+                conversations.IsOn && attachments.IsOn
+                    ? new AttachmentsAnswer(attachments.Limits.MaxFileBytes, attachments.Limits.MaxPerMessage, attachments.Limits.QuotaBytes)
+                    : null));
     }
 
     private static async Task<IResult> ChangeAsync(ChangeAccountRequest request, PresenceService presence, HttpContext context)

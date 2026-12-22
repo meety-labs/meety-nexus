@@ -597,6 +597,7 @@ test('a planned meeting: mailed to the user and others, with its times', async (
       meetings: true,
       invitations: true,
       messages: false,
+      attachments: null,
     },
   });
   await answer(signedIn);
@@ -761,7 +762,7 @@ test('a code to sign in by e-mail, where the server offers it', async () => {
 const carol = { id: 'c', loginName: 'carol', displayName: 'Carol', picture: null };
 
 /** Signed in where the server offers messages, with one conversation with Carol. */
-const withChats = async (unread = 0) => {
+const withChats = async (unread = 0, files = false) => {
   open();
   const me = signedIn.user;
   server.account = ownAccount({
@@ -773,6 +774,7 @@ const withChats = async (unread = 0) => {
       meetings: true,
       invitations: false,
       messages: true,
+      attachments: files ? { maxFileBytes: 1000, maxPerMessage: 3, quotaBytes: 10_000 } : null,
     },
   });
   server.contacts = [{ ...carol, canCall: true }];

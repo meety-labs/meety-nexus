@@ -29,6 +29,32 @@ export interface AddMembersRequest {
   users: string[];
 }
 
+export interface AttachmentItem {
+  /** Stays the same. */
+  id: string;
+  /** As uploaded, cleaned: no folders, no control characters, at most 255 characters. */
+  name: string;
+  /** What the server found or the client declared; `application/octet-stream` if unknown. Pictures are only of the types that browsers show safely. */
+  contentType: string;
+  /** In bytes. */
+  size: number;
+  /** Of a picture, in pixels, if known. */
+  width: null | number;
+  /** Of a picture, in pixels, if known. */
+  height: null | number;
+  /** `false` once the file was lost: show that something was there, without a link. */
+  available: boolean;
+}
+
+export interface AttachmentsAnswer {
+  /** The largest file. */
+  maxFileBytes: number;
+  /** Files in one message. */
+  maxPerMessage: number;
+  /** All files of a user together, sent or not. */
+  quotaBytes: number;
+}
+
 export interface CallAnswer {
   /** Of the call, not of the meeting. */
   id: string;
@@ -248,6 +274,8 @@ export interface FeaturesAnswer {
   invitations: boolean;
   /** Users have conversations with messages. Missing from servers before they existed. */
   messages: boolean;
+  /** What users may send as files in messages; `null` if they cannot. */
+  attachments: null | AttachmentsAnswer;
 }
 
 export interface HistoryAnswer {
@@ -336,7 +364,7 @@ export interface MessageItem {
   author: null | Person;
   /** `text`. Clients show other kinds that they do not know as not supported, so later kinds do not break them. */
   kind: MessageKind;
-  /** Plain text, never markup; `null` once deleted. */
+  /** Plain text, never markup; `null` once deleted. Empty if the message has only files. */
   text: null | string;
   /** When it was written. */
   createdAt: string;
@@ -354,6 +382,8 @@ export interface MessageItem {
   lastReplyAt: null | string;
   /** Each emoji once, in the order in which it was first put on the message. Empty once deleted. */
   reactions: ReactionItem[];
+  /** Files, in the order of their upload. Empty once deleted. Missing from servers before files existed. */
+  attachments: AttachmentItem[];
 }
 
 export type MessageKind = 'text';
@@ -533,10 +563,12 @@ export interface SeenRequest {
 export interface SendRequest {
   /** Chosen by the client; the same when it repeats the request. */
   requestId: string;
-  /** Plain text, 1 to 4000 characters after trimming. */
+  /** Plain text, 1 to 4000 characters after trimming; may be empty with files. */
   text: string;
   /** To reply in the thread of this message of the conversation. Omit it for the conversation itself. */
   threadId?: null | string;
+  /** IDs of own uploads in this conversation that were not sent yet. */
+  attachments?: null | string[];
 }
 
 export interface SettingsAnswer {

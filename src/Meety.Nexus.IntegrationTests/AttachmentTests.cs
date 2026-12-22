@@ -1,0 +1,257 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using Meety.Nexus.Server.Files;
+using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Messaging;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Meety.Nexus.IntegrationTests;
+
+/// <summary>Files in conversations: who sees them, what the store keeps, and what is cleaned up.</summary>
+public sealed class AttachmentTests(PostgresServer postgres)
+{
+    private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
+
+    /// <summary>The start of a PNG of 3 by 2 pixels: enough for the server to know it.</summary>
+    private static readonly byte[] s_png =
+    [
+        0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A,
+        0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0, 1, 2, 3, 4,
+    ];
+
+    [Fact]
+    public async Task Uploaded_Sent_AndDownloadedByMembersOnly()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        Accounts.Answer uploaded = await UploadAsync(scene.Alice, id, "../holiday/photo.png", s_png, "image/png");
+        Assert.Equal(HttpStatusCode.Created, uploaded.Status);
+        JsonElement file = uploaded.Body;
+        Guid fileId = file.GetProperty("id").GetGuid();
+        Assert.Equal(("photo.png", "image/png", s_png.Length, 3, 2, true), (file.GetProperty("name").GetString(), file.GetProperty("contentType").GetString(),
+            file.GetProperty("size").GetInt32(), file.GetProperty("width").GetInt32(), file.GetProperty("height").GetInt32(), file.GetProperty("available").GetBoolean()));
+
+        // Not sent yet: only its uploader sees it.
+        using (HttpResponseMessage own = await DownloadAsync(scene.Alice, id, fileId))
+        {
+            Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        }
+
+        Assert.Equal(Problems.AttachmentNotFound, await ProblemAsync(await DownloadAsync(scene.Bob, id, fileId)));
+
+        Accounts.Answer sent = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = " ", attachments = new[] { fileId, fileId } });
+        Assert.Equal(HttpStatusCode.Created, sent.Status);
+        Assert.Equal(string.Empty, sent.Body.GetProperty("text").GetString());
+        JsonElement seen = Assert.Single((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages").EnumerateArray());
+        Assert.Equal(fileId, Assert.Single(seen.GetProperty("attachments").EnumerateArray()).GetProperty("id").GetGuid());
+
+        using (HttpResponseMessage download = await DownloadAsync(scene.Bob, id, fileId))
+        {
+            Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+            Assert.Equal(s_png, await download.Content.ReadAsByteArrayAsync(Cancelled));
+            Assert.Equal(("attachment", "photo.png"), (download.Content.Headers.ContentDisposition?.DispositionType, download.Content.Headers.ContentDisposition?.FileNameStar));
+            Assert.Contains("sandbox", download.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+            Assert.NotNull(download.Headers.ETag);
+        }
+
+        using (HttpResponseMessage inline = await DownloadAsync(scene.Bob, id, fileId, "?inline=true", new RangeHeaderValue(0, 3)))
+        {
+            Assert.Equal(HttpStatusCode.PartialContent, inline.StatusCode);
+            Assert.Equal(s_png[..4], await inline.Content.ReadAsByteArrayAsync(Cancelled));
+            Assert.Equal("inline", inline.Content.Headers.ContentDisposition?.DispositionType);
+        }
+
+        // Once sent, it belongs to its message.
+        Assert.Equal(Problems.AttachmentNotFound, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "Again", attachments = new[] { fileId } })).Type);
+        Assert.Equal(Problems.AttachmentNotFound, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/attachments/{fileId}")).Type);
+        Assert.Equal(Problems.ConversationNotFound, await ProblemAsync(await DownloadAsync(scene.Carol, id, fileId)));
+        Assert.Equal(Problems.ConversationNotFound, (await UploadAsync(scene.Carol, id, "mine.txt", [1, 2, 3])).Type);
+        Assert.Equal(1L, await scene.CountAsync("messages"));
+    }
+
+    [Fact]
+    public async Task Limits_AreKept_AndNothingIsLeftOfRefusedUploads()
+    {
+        await using Scene scene = await SceneAsync(builder => builder.Configuration["Nexus:Attachments:MaxFileBytes"] = "1000",
+            ("Nexus:Attachments:QuotaPerUserBytes", "2500"), ("Nexus:Attachments:MaxPerMessage", "2"));
+        Guid id = await GroupAsync(scene, scene.Bob);
+        JsonElement limits = (await scene.Alice.GetAsync("/api/v1/account")).Body.GetProperty("features").GetProperty("attachments");
+        Assert.Equal((1000L, 2, 2500L), (limits.GetProperty("maxFileBytes").GetInt64(), limits.GetProperty("maxPerMessage").GetInt32(), limits.GetProperty("quotaBytes").GetInt64()));
+
+        Assert.Equal(Problems.FileTooLarge, (await UploadAsync(scene.Alice, id, "big.bin", new byte[1001])).Type);
+        Assert.Equal(Problems.FileTooLarge, (await UploadAsync(scene.Alice, id, "big.bin", new byte[5000], chunked: true)).Type);
+        Assert.Equal(Problems.InvalidAttachment, (await UploadAsync(scene.Alice, id, " ../ ", [1])).Type);
+        Assert.Equal(0L, await scene.CountAsync("attachments"));
+        Assert.Empty(StoredFiles(scene));
+
+        Guid[] files = [.. await Task.WhenAll(Enumerable.Range(0, 3).Select(async number =>
+            (await UploadAsync(scene.Alice, id, $"part{number}.txt", new byte[800])).Body.GetProperty("id").GetGuid()))];
+        Assert.Equal(Problems.QuotaExceeded, (await UploadAsync(scene.Alice, id, "more.txt", new byte[800])).Type);
+        Assert.Equal(Problems.TooManyAttachments, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "All", attachments = files })).Type);
+        Assert.Equal(Problems.InvalidMessage, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = " " })).Type);
+        Assert.Equal((0L, 0L), (await scene.CountAsync("messages"), await PostgresServer.ReadAsync<long>(scene.Connection, "SELECT last_sequence FROM conversations")));
+
+        // Taken back, it no longer counts.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/attachments/{files[0]}")).Status);
+        Assert.Equal(HttpStatusCode.Created, (await UploadAsync(scene.Alice, id, "more.txt", new byte[800])).Status);
+        Assert.Equal(Problems.AttachmentNotFound, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "Gone", attachments = new[] { files[0] } })).Type);
+    }
+
+    [Fact]
+    public async Task Housekeeping_RemovesWhatIsNoLongerNeeded_BothRowsAndBytes()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        Guid deleted = await SendFileAsync(scene, id, "deleted.txt");
+        Guid kept = await SendFileAsync(scene, id, "kept.txt");
+        Guid unsent = (await UploadAsync(scene.Alice, id, "unsent.txt", [1, 2, 3])).Body.GetProperty("id").GetGuid();
+        Guid message = Assert.Single((await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages").EnumerateArray(),
+            item => item.GetProperty("attachments")[0].GetProperty("id").GetGuid() == deleted).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{message}")).Status);
+        Assert.Equal(3, StoredFiles(scene).Length);
+
+        await CleanAsync(scene);
+        Assert.Equal(2, StoredFiles(scene).Length); // The file of the deleted message.
+        using (HttpResponseMessage own = await DownloadAsync(scene.Alice, id, unsent))
+        {
+            Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        }
+
+
+        scene.Clock.Forward(TimeSpan.FromHours(25));
+        await CleanAsync(scene);
+        Assert.Equal((1L, kept), (await scene.CountAsync("attachments"), await PostgresServer.ReadAsync<Guid>(scene.Connection, "SELECT id FROM attachments")));
+        Assert.Single(StoredFiles(scene));
+
+        // A deleted conversation takes its files along.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}")).Status);
+        await CleanAsync(scene);
+        Assert.Equal(0L, await scene.CountAsync("attachments"));
+        Assert.Empty(StoredFiles(scene));
+    }
+
+    [Fact]
+    public async Task LostFile_StaysVisible_ButCannotBeOpened()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        Guid file = await SendFileAsync(scene, id, "report.pdf");
+        long version = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("version").GetInt64();
+        File.Delete(Assert.Single(StoredFiles(scene)));
+
+        Assert.Equal(Problems.AttachmentLost, await ProblemAsync(await DownloadAsync(scene.Bob, id, file)));
+        JsonElement changed = Assert.Single((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since={version}")).Body.GetProperty("messages").EnumerateArray());
+        JsonElement lost = Assert.Single(changed.GetProperty("attachments").EnumerateArray());
+        Assert.Equal(("report.pdf", false), (lost.GetProperty("name").GetString(), lost.GetProperty("available").GetBoolean()));
+        Assert.Equal(Problems.AttachmentLost, await ProblemAsync(await DownloadAsync(scene.Alice, id, file)));
+    }
+
+    [Fact]
+    public async Task StoreOfAnotherInstallation_IsLeftAlone()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        Guid file = await SendFileAsync(scene, id, "first.txt");
+        string marker = Path.Combine(RunningServer.FilesFolder(scene.Connection), "nexus-store.json");
+        Assert.Contains((await PostgresServer.ReadAsync<Guid>(scene.Connection, "SELECT installation FROM file_store")).ToString(),
+            await File.ReadAllTextAsync(marker, Cancelled), StringComparison.Ordinal);
+
+        // As if the folder of another installation was mounted: nothing is written to it or deleted from it.
+        await File.WriteAllTextAsync(marker, $$"""{"Installation":"{{Guid.NewGuid()}}"}""", Cancelled);
+        Guid message = Assert.Single((await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages").EnumerateArray()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{message}")).Status);
+        await CleanAsync(scene);
+
+        Assert.NotNull(scene.Server.Services.GetRequiredService<AttachmentStore>().Problem);
+        Assert.Single(StoredFiles(scene));
+        Assert.Equal(Problems.FilesUnavailable, (await UploadAsync(scene.Alice, id, "note.txt", [1])).Type);
+        Assert.Equal(Problems.FilesUnavailable, await ProblemAsync(await DownloadAsync(scene.Alice, id, file)));
+        Assert.Equal(HttpStatusCode.Created, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "Still works" })).Status);
+    }
+
+    [Fact]
+    public async Task SwitchedOff_NothingIsOffered()
+    {
+        await using Scene scene = await SceneAsync(builder => builder.Configuration["Nexus:Attachments:Enabled"] = "false");
+        Guid id = await GroupAsync(scene, scene.Bob);
+        Assert.Equal(JsonValueKind.Null, (await scene.Alice.GetAsync("/api/v1/account")).Body.GetProperty("features").GetProperty("attachments").ValueKind);
+        Assert.Equal(Problems.SwitchedOff, (await UploadAsync(scene.Alice, id, "note.txt", [1])).Type);
+        Assert.Equal(Problems.FilesUnavailable, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "Hi", attachments = new[] { Guid.NewGuid() } })).Type);
+    }
+
+    /// <summary>Without the background round: the tests run it.</summary>
+    private static void Quiet(Microsoft.AspNetCore.Builder.WebApplicationBuilder builder) =>
+        RunningServer.Without(builder, typeof(AttachmentHousekeeping));
+
+    private async Task<Scene> SceneAsync(Action<Microsoft.AspNetCore.Builder.WebApplicationBuilder>? configure = null, params (string Key, string Value)[] settings) =>
+        await Scene.CreateAsync(await postgres.CreateDatabaseAsync(), builder =>
+        {
+            Quiet(builder);
+            configure?.Invoke(builder);
+            foreach ((string key, string value) in settings)
+            {
+                builder.Configuration[key] = value;
+            }
+        });
+
+    private static async Task CleanAsync(Scene scene) =>
+        await ActivatorUtilities.CreateInstance<AttachmentHousekeeping>(scene.Server.Services).CleanAsync(Cancelled);
+
+    private static string[] StoredFiles(Scene scene)
+    {
+        string folder = scene.Server.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FileStoreOptions>>().Value.Folder;
+        return [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(path => Path.GetFileName(path) != "nexus-store.json")];
+    }
+
+    private static async Task<Guid> GroupAsync(Scene scene, params Device[] members)
+    {
+        Accounts.Answer created = await scene.Alice.PostAsync("/api/v1/conversations", new { kind = "group", name = "Files", members = members.Select(member => member.User).ToArray() });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        return created.Body.GetProperty("id").GetGuid();
+    }
+
+    private static async Task<Guid> SendFileAsync(Scene scene, Guid id, string name)
+    {
+        Guid file = (await UploadAsync(scene.Alice, id, name, [1, 2, 3, 4])).Body.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Created, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = name, attachments = new[] { file } })).Status);
+        return file;
+    }
+
+    private static Task<Accounts.Answer> UploadAsync(Device device, Guid id, string name, byte[] bytes, string type = "application/octet-stream", bool chunked = false)
+    {
+        HttpContent content = chunked ? new WithoutLength(bytes) : new ByteArrayContent(bytes);
+        content.Headers.ContentType = new MediaTypeHeaderValue(type);
+
+        return device.Server.SendAsync(HttpMethod.Post, $"/api/v1/conversations/{id}/attachments?name={Uri.EscapeDataString(name)}", content, device.Token);
+    }
+
+    private static async Task<HttpResponseMessage> DownloadAsync(Device device, Guid id, Guid file, string query = "", RangeHeaderValue? range = null)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, new Uri($"/api/v1/conversations/{id}/attachments/{file}{query}", UriKind.Relative));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", device.Token);
+        request.Headers.Range = range;
+        return await device.Server.Client.SendAsync(request, Cancelled);
+    }
+
+    private static async Task<string?> ProblemAsync(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(Cancelled)).GetProperty("type").GetString();
+        }
+    }
+
+    /// <summary>Sent in chunks, without telling its length first.</summary>
+    private sealed class WithoutLength(byte[] bytes) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => stream.WriteAsync(bytes, CancellationToken.None).AsTask();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+}

@@ -124,6 +124,118 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.Attachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AttachedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("attached_at");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(127)
+                        .HasColumnType("character varying(127)")
+                        .HasColumnName("content_type");
+
+                    b.Property<Guid?>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<string>("KeyId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("key_id");
+
+                    b.Property<Guid?>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<byte[]>("Sha256")
+                        .HasColumnType("bytea")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("StateSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("state_since");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("storage_key");
+
+                    b.Property<Guid?>("UploaderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploader_id");
+
+                    b.Property<DateTimeOffset?>("VerifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("verified_at");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.Property<byte[]>("WrappedKey")
+                        .HasColumnType("bytea")
+                        .HasColumnName("wrapped_key");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId");
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("StateSince")
+                        .HasDatabaseName("ix_attachments_housekeeping")
+                        .HasFilter("state <> 'ready' OR message_id IS NULL OR conversation_id IS NULL");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique();
+
+                    b.HasIndex("UploaderId");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("UploaderId"), new[] { "Size", "State" });
+
+                    b.ToTable("attachments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_attachments_key", "(key_id IS NULL) = (wrapped_key IS NULL)");
+
+                            t.HasCheckConstraint("ck_attachments_sent", "message_id IS NULL OR attached_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_attachments_size", "size >= 0");
+
+                            t.HasCheckConstraint("ck_attachments_state", "state IN ('uploading', 'ready', 'deleting', 'lost')");
+                        });
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.AuditRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -515,6 +627,28 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .IsUnique();
 
                     b.ToTable("codes", (string)null);
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.FileStoreIdentity", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("Installation")
+                        .HasColumnType("uuid")
+                        .HasColumnName("installation");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("file_store", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_file_store_one_row", "id = 1");
+                        });
                 });
 
             modelBuilder.Entity("Meety.Nexus.Server.Storage.Instance", b =>
@@ -975,6 +1109,24 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasForeignKey("AdministratorId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.Attachment", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Meety.Nexus.Server.Storage.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Meety.Nexus.Server.Storage.User", null)
+                        .WithMany()
+                        .HasForeignKey("UploaderId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Meety.Nexus.Server.Storage.Call", b =>

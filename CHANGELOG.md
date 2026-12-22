@@ -28,6 +28,12 @@ All notable changes are recorded here. The format follows
 - Messages: **Clear history** hides the messages of a conversation for the own user only, on all devices
   (`PUT /conversations/{id}/cleared`). **Delete conversation** deletes it with its messages for everybody: owners of a
   group, or either of the two in a direct conversation (`DELETE /conversations/{id}`).
+- Messages: files. Members upload files (`POST /conversations/{id}/attachments`) and send them with a message
+  (`attachments`); members who see the message download them, pictures also to be shown. A file goes with its
+  message or conversation, and files never sent are removed after a day. A lost file stays in its message, greyed.
+  Limits of 25 MB per file and 2 GB per user, adjustable; `NEXUS_ATTACHMENTS=false` switches files off. The bytes are
+  kept in a new volume `files` (`Nexus:Files:Folder`), which belongs in the backup; `backup.sh` saves it. `GET
+  /account` tells clients the limits in `features.attachments`.
 
 ## [0.4.7] - 2026-12-21
 

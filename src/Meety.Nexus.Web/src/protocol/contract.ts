@@ -1,5 +1,6 @@
 import type {
   AccountAnswer,
+  AttachmentItem,
   ActionAnswer,
   CallAnswer,
   CallState,
@@ -104,9 +105,30 @@ export function isAccount(value: unknown): value is AccountAnswer {
     // Servers before 0.4.5 do not know it, nor `messages` before 0.4.8.
     ['invitations', 'messages'].every(
       (name) => features[name] === undefined || typeof features[name] === 'boolean',
-    )
+    ) &&
+    (features.attachments === undefined ||
+      features.attachments === null ||
+      isAttachmentLimits(features.attachments))
   );
 }
+
+const isAttachmentLimits = (value: unknown) =>
+  isObject(value) &&
+  isCounter(value.maxFileBytes) &&
+  isCounter(value.maxPerMessage) &&
+  isCounter(value.quotaBytes);
+
+const isSizeOrNull = (value: unknown) => value === null || isCounter(value);
+
+export const isAttachment = (value: unknown): value is AttachmentItem =>
+  isObject(value) &&
+  isId(value.id) &&
+  typeof value.name === 'string' &&
+  typeof value.contentType === 'string' &&
+  isCounter(value.size) &&
+  isSizeOrNull(value.width) &&
+  isSizeOrNull(value.height) &&
+  typeof value.available === 'boolean';
 
 export const isPictureVersion = (value: unknown): value is { picture: string } =>
   isObject(value) && typeof value.picture === 'string';
@@ -236,7 +258,9 @@ export function isChatMessage(value: unknown): value is ChatMessage {
     (value.replies === undefined || isCounter(value.replies)) &&
     isTimeOrNull(value.lastReplyAt) &&
     Array.isArray(value.reactions) &&
-    value.reactions.every(isReaction)
+    value.reactions.every(isReaction) &&
+    (value.attachments === undefined ||
+      (Array.isArray(value.attachments) && value.attachments.every(isAttachment)))
   );
 }
 

@@ -34,7 +34,7 @@ public static class ConversationEndpoints
     /// <param name="Sequence">Its place in the conversation: 1, 2, 3 and so on. A page is in this order.</param>
     /// <param name="Author">`null` once the author's account was deleted.</param>
     /// <param name="Kind">`text`. Clients show other kinds that they do not know as not supported, so later kinds do not break them.</param>
-    /// <param name="Text">Plain text, never markup; `null` once deleted.</param>
+    /// <param name="Text">Plain text, never markup; `null` once deleted. Empty if the message has only files.</param>
     /// <param name="EditedAt">Of the last edit.</param>
     /// <param name="DeletedAt">The message keeps its place without its text.</param>
     /// <param name="ChangedIn">The version of the conversation in which it last changed.</param>
@@ -43,9 +43,11 @@ public static class ConversationEndpoints
     /// <param name="Replies">For a message of the conversation: how many replies its thread has, deleted ones not counted.</param>
     /// <param name="LastReplyAt">When the newest reply that is not deleted was written.</param>
     /// <param name="Reactions">Each emoji once, in the order in which it was first put on the message. Empty once deleted.</param>
+    /// <param name="Attachments">Files, in the order of their upload. Empty once deleted. Missing from servers before files existed.</param>
     public sealed record MessageItem(
         Guid Id, long Sequence, Person? Author, MessageKind Kind, string? Text, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
-        DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt, IReadOnlyList<ReactionItem> Reactions);
+        DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt, IReadOnlyList<ReactionItem> Reactions,
+        IReadOnlyList<AttachmentEndpoints.AttachmentItem> Attachments);
 
     /// <param name="Emoji">One emoji, with its modifiers.</param>
     /// <param name="Count">How many members put it there.</param>
@@ -98,9 +100,10 @@ public static class ConversationEndpoints
     public sealed record ChangeMemberRequest(MemberRole? Role);
 
     /// <param name="RequestId">Chosen by the client; the same when it repeats the request.</param>
-    /// <param name="Text">Plain text, 1 to 4000 characters after trimming.</param>
+    /// <param name="Text">Plain text, 1 to 4000 characters after trimming; may be empty with files.</param>
     /// <param name="ThreadId">To reply in the thread of this message of the conversation. Omit it for the conversation itself.</param>
-    public sealed record SendRequest(Guid? RequestId, string? Text, Guid? ThreadId = null);
+    /// <param name="Attachments">IDs of own uploads in this conversation that were not sent yet.</param>
+    public sealed record SendRequest(Guid? RequestId, string? Text, Guid? ThreadId = null, IReadOnlyList<Guid>? Attachments = null);
 
     /// <param name="ThreadId">Typing in the thread of this message; omit it for the conversation itself.</param>
     public sealed record TypingRequest(Guid? ThreadId = null);
@@ -169,16 +172,18 @@ public static class ConversationEndpoints
         conversations.MapPost("/{id:guid}/messages", SendAsync).RequireRateLimiting(ClientLimits.Messages)
             .WithName("SendMessage").WithSummary("Write a message")
             .WithDescription("Repeating the request ID with the same text answers with the same message. With `threadId` it is a reply: "
-                + "it raises the count of replies of that message, and neither moves the conversation up nor counts as unread.")
+                + "it raises the count of replies of that message, and neither moves the conversation up nor counts as unread. Files are "
+                + "uploaded first, then named in `attachments`.")
             .Produces<MessageItem>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
         conversations.MapPatch("/{id:guid}/messages/{message:guid}", EditAsync).RequireRateLimiting(ClientLimits.Messages)
             .WithName("EditMessage").WithSummary("Change the text of an own message")
             .Produces<MessageItem>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
         conversations.MapDelete("/{id:guid}/messages/{message:guid}", DeleteAsync).WithName("DeleteMessage").WithSummary("Delete an own message")
-            .WithDescription("It keeps its place without its text.")
+            .WithDescription("It keeps its place without its text and its files.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         conversations.MapPut("/{id:guid}/messages/{message:guid}/reactions", ReactAsync).RequireRateLimiting(ClientLimits.Reactions)
             .WithName("React").WithSummary("Put an emoji on a message, or take it away")
@@ -195,6 +200,7 @@ public static class ConversationEndpoints
         conversations.MapPut("/{id:guid}/read", ReadAsync).WithName("ReadConversation").WithSummary("Mark messages as read, on all devices")
             .WithDescription("It only moves forward.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+        conversations.MapAttachmentEndpoints();
     }
 
     private static async Task<IResult> ListAsync(string? after, Conversations conversations, HttpContext context)
@@ -232,7 +238,7 @@ public static class ConversationEndpoints
                 }
 
                 ConversationDetails? direct = await conversations.GetAsync(device, id, context.RequestAborted).ConfigureAwait(false);
-                return direct is null ? NotFound() : created ? TypedResults.Created($"conversations/{id}", Answer(direct)) : TypedResults.Ok(Answer(direct));
+                return direct is null ? ConversationProblems.NotFound() : created ? TypedResults.Created($"conversations/{id}", Answer(direct)) : TypedResults.Ok(Answer(direct));
 
             case { Kind: ConversationKind.Group, With: null }:
                 string? name = null;
@@ -249,7 +255,7 @@ public static class ConversationEndpoints
                 }
 
                 ConversationDetails? details = await conversations.GetAsync(device, group, context.RequestAborted).ConfigureAwait(false);
-                return details is null ? NotFound() : TypedResults.Created($"conversations/{group}", Answer(details));
+                return details is null ? ConversationProblems.NotFound() : TypedResults.Created($"conversations/{group}", Answer(details));
 
             default:
                 return Invalid("Give `kind` with `with` for a direct conversation, or `kind` `group` with optional `name`, `members` and `history`.");
@@ -259,7 +265,7 @@ public static class ConversationEndpoints
     private static async Task<IResult> GetAsync(Guid id, Conversations conversations, HttpContext context) =>
         await conversations.GetAsync(context.Device(), id, context.RequestAborted).ConfigureAwait(false) is { } details
             ? TypedResults.Ok(Answer(details))
-            : NotFound();
+            : ConversationProblems.NotFound();
 
     private static async Task<IResult> ChangeAsync(Guid id, ChangeConversationRequest? request, Conversations conversations, HttpContext context)
     {
@@ -305,13 +311,15 @@ public static class ConversationEndpoints
 
     private static async Task<IResult> SendAsync(Guid id, SendRequest? request, ConversationMessages messages, HttpContext context)
     {
-        if (request is not { RequestId: { } requestId } || MessageContent.CleanText(request.Text) is not { } text)
+        Guid[] files = [.. (request?.Attachments ?? []).Distinct()];
+        string? text = files.Length > 0 && string.IsNullOrWhiteSpace(request?.Text) ? string.Empty : MessageContent.CleanText(request?.Text);
+        if (request is not { RequestId: { } requestId } || text is null)
         {
             return InvalidText();
         }
 
         (ConversationOutcome outcome, MessageView? message) = await messages
-            .SendAsync(context.Device(), id, request.ThreadId, requestId, text, context.RequestAborted).ConfigureAwait(false);
+            .SendAsync(context.Device(), id, request.ThreadId, requestId, text, files, context.RequestAborted).ConfigureAwait(false);
         return outcome == ConversationOutcome.Done && message is not null
             ? TypedResults.Created($"conversations/{id}/messages/{message.Id}", Item(message))
             : Refused(outcome);
@@ -367,7 +375,8 @@ public static class ConversationEndpoints
     private static MessageItem Item(MessageView message) =>
         new(message.Id, message.Sequence, message.Author, message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt,
             message.ChangedIn, message.ThreadId, message.Replies, message.LastReplyAt,
-            [.. message.Reactions.Select(reaction => new ReactionItem(reaction.Emoji, reaction.Count, reaction.Mine, reaction.Users))]);
+            [.. message.Reactions.Select(reaction => new ReactionItem(reaction.Emoji, reaction.Count, reaction.Mine, reaction.Users))],
+            [.. message.Attachments.Select(AttachmentEndpoints.Item)]);
 
     private static ConversationAnswer Answer(ConversationDetails details) =>
         new(details.Id, details.Kind, details.Name, details.History, details.Role,
@@ -387,25 +396,7 @@ public static class ConversationEndpoints
 
     private static IResult Done(ConversationOutcome outcome) => outcome == ConversationOutcome.Done ? TypedResults.NoContent() : Refused(outcome);
 
-    private static ProblemHttpResult Refused(ConversationOutcome outcome) => outcome switch
-    {
-        ConversationOutcome.NotFound => NotFound(),
-        ConversationOutcome.OwnersOnly => Conflict(Problems.OwnersOnly, "Only owners of the conversation can do this, and the last owner stays one."),
-        ConversationOutcome.Direct => Conflict(Problems.DirectConversation, "A direct conversation has always the same two members and no name."),
-        ConversationOutcome.UserNotFound => Problems.Create(StatusCodes.Status404NotFound, Problems.UserNotFound, "There is no such user."),
-        ConversationOutcome.TooManyMembers => Conflict(Problems.TooManyMembers, "The conversation would have too many members."),
-        ConversationOutcome.MessageNotFound => Problems.Create(StatusCodes.Status404NotFound, Problems.MessageNotFound, "There is no such message."),
-        ConversationOutcome.NotTheAuthor => Conflict(Problems.NotTheAuthor, "Only its author can change a message."),
-        ConversationOutcome.RequestIdReused => Conflict(Problems.RequestIdReused, "This request ID was used for another message."),
-        ConversationOutcome.NestedThread => Conflict(Problems.NestedThread, "Threads have one level: reply to the message of the conversation."),
-        ConversationOutcome.TooManyReactions => Conflict(Problems.TooManyReactions, $"A message has at most {Reaction.MaxKinds} different emoji."),
-        _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
-    };
-
-    private static ProblemHttpResult NotFound() =>
-        Problems.Create(StatusCodes.Status404NotFound, Problems.ConversationNotFound, "There is no such conversation, or you are not in it.");
-
-    private static ProblemHttpResult Conflict(string type, string detail) => Problems.Create(StatusCodes.Status409Conflict, type, detail);
+    private static ProblemHttpResult Refused(ConversationOutcome outcome) => ConversationProblems.Refused(outcome);
 
     private static ProblemHttpResult Invalid(string detail) => Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidConversation, detail);
 
@@ -413,5 +404,5 @@ public static class ConversationEndpoints
         Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidName, $"The name needs 1 to {Conversation.MaxNameLength} visible characters.");
 
     private static ProblemHttpResult InvalidText() =>
-        Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidMessage, $"Give `requestId` and a `text` of 1 to {Message.MaxTextLength} characters, without control characters.");
+        Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidMessage, $"Give `requestId` and a `text` of 1 to {Message.MaxTextLength} characters, without control characters; it may be empty with files.");
 }

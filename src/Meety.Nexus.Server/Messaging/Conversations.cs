@@ -72,7 +72,7 @@ public sealed partial class Conversations(
             Guid[] lastIds = [.. rows.Select(row => row.Last).Where(id => id != Guid.Empty)];
             List<MessageView> lastViews = await MessageViews.Of(database, database.Messages.Where(message => lastIds.Contains(message.Id)))
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
-            Dictionary<Guid, MessageView> last = (await MessageViews.WithReactionsAsync(database, me, lastViews, cancellationToken).ConfigureAwait(false))
+            Dictionary<Guid, MessageView> last = (await MessageViews.CompleteAsync(database, me, lastViews, cancellationToken).ConfigureAwait(false))
                 .ToDictionary(message => message.Id);
             return [.. rows
                 .OrderByDescending(row => row.Conversation.ActiveAt).ThenByDescending(row => row.Conversation.Id)

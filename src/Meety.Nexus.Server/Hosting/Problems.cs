@@ -72,6 +72,15 @@ public static class Problems
     public const string NestedThread = Prefix + "nested-thread";
     public const string InvalidReaction = Prefix + "invalid-reaction";
     public const string TooManyReactions = Prefix + "too-many-reactions";
+    public const string InvalidAttachment = Prefix + "invalid-attachment";
+    public const string AttachmentNotFound = Prefix + "attachment-not-found";
+    public const string AttachmentLost = Prefix + "attachment-lost";
+    public const string AttachmentRefused = Prefix + "attachment-refused";
+    public const string TooManyAttachments = Prefix + "too-many-attachments";
+    public const string FileTooLarge = Prefix + "file-too-large";
+    public const string QuotaExceeded = Prefix + "quota-exceeded";
+    public const string StorageFull = Prefix + "storage-full";
+    public const string FilesUnavailable = Prefix + "files-unavailable";
 
     public static ProblemHttpResult Create(int status, string type, string title) =>
         TypedResults.Problem(statusCode: status, type: type, title: title);

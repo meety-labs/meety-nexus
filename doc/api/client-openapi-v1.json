@@ -4042,7 +4042,7 @@
           "ConversationEndpoints"
         ],
         "summary": "Write a message",
-        "description": "Repeating the request ID with the same text answers with the same message. With `threadId` it is a reply: it raises the count of replies of that message, and neither moves the conversation up nor counts as unread.",
+        "description": "Repeating the request ID with the same text answers with the same message. With `threadId` it is a reply: it raises the count of replies of that message, and neither moves the conversation up nor counts as unread. Files are uploaded first, then named in `attachments`.",
         "operationId": "SendMessage",
         "parameters": [
           {
@@ -4296,7 +4296,7 @@
           "ConversationEndpoints"
         ],
         "summary": "Delete an own message",
-        "description": "It keeps its place without its text.",
+        "description": "It keeps its place without its text and its files.",
         "operationId": "DeleteMessage",
         "parameters": [
           {
@@ -4706,6 +4706,346 @@
           }
         ]
       }
+    },
+    "/api/v1/conversations/{id}/attachments": {
+      "post": {
+        "tags": [
+          "AttachmentEndpoints"
+        ],
+        "summary": "Upload a file to send in the conversation",
+        "description": "The body is the file itself, with its type as `Content-Type`, and `name` its name. Send it with a message by its ID soon: files not sent are removed after a while. Until then only the own user sees it. It counts towards the own quota from the start of the upload.",
+        "operationId": "UploadAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            },
+            "*/*": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Insufficient Storage",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/attachments/{attachment}": {
+      "get": {
+        "tags": [
+          "AttachmentEndpoints"
+        ],
+        "summary": "Download a file",
+        "description": "Of a message that the own user sees, or an own upload not sent yet. Ranges are supported. It comes as a download; with `inline` a picture comes to be shown. A lost file answers 410.",
+        "operationId": "Attachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attachment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "inline",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK"
+          },
+          "206": {
+            "description": "Partial Content"
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "AttachmentEndpoints"
+        ],
+        "summary": "Take back an upload not sent yet",
+        "description": "Files of sent messages go with their message.",
+        "operationId": "RemoveAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attachment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -4804,6 +5144,83 @@
               "format": "uuid"
             },
             "description": "To add. Who is a member already stays as they are."
+          }
+        }
+      },
+      "AttachmentItem": {
+        "required": [
+          "id",
+          "name",
+          "contentType",
+          "size",
+          "width",
+          "height",
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stays the same.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "As uploaded, cleaned: no folders, no control characters, at most 255 characters."
+          },
+          "contentType": {
+            "type": "string",
+            "description": "What the server found or the client declared; `application/octet-stream` if unknown. Pictures are only of the types that browsers show safely."
+          },
+          "size": {
+            "type": "integer",
+            "description": "In bytes.",
+            "format": "int64"
+          },
+          "width": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Of a picture, in pixels, if known.",
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Of a picture, in pixels, if known.",
+            "format": "int32"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "`false` once the file was lost: show that something was there, without a link."
+          }
+        }
+      },
+      "AttachmentsAnswer": {
+        "required": [
+          "maxFileBytes",
+          "maxPerMessage",
+          "quotaBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "maxFileBytes": {
+            "type": "integer",
+            "description": "The largest file.",
+            "format": "int64"
+          },
+          "maxPerMessage": {
+            "type": "integer",
+            "description": "Files in one message.",
+            "format": "int32"
+          },
+          "quotaBytes": {
+            "type": "integer",
+            "description": "All files of a user together, sent or not.",
+            "format": "int64"
           }
         }
       },
@@ -5409,7 +5826,8 @@
           "presence",
           "meetings",
           "invitations",
-          "messages"
+          "messages",
+          "attachments"
         ],
         "type": "object",
         "properties": {
@@ -5436,6 +5854,17 @@
           "messages": {
             "type": "boolean",
             "description": "Users have conversations with messages. Missing from servers before they existed."
+          },
+          "attachments": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "What users may send as files in messages; `null` if they cannot.",
+                "$ref": "#/components/schemas/AttachmentsAnswer"
+              }
+            ]
           }
         },
         "description": "What this server offers. A client hides the rest."
@@ -5669,7 +6098,8 @@
           "threadId",
           "replies",
           "lastReplyAt",
-          "reactions"
+          "reactions",
+          "attachments"
         ],
         "type": "object",
         "properties": {
@@ -5703,7 +6133,7 @@
               "null",
               "string"
             ],
-            "description": "Plain text, never markup; `null` once deleted."
+            "description": "Plain text, never markup; `null` once deleted. Empty if the message has only files."
           },
           "createdAt": {
             "type": "string",
@@ -5758,6 +6188,13 @@
               "$ref": "#/components/schemas/ReactionItem"
             },
             "description": "Each emoji once, in the order in which it was first put on the message. Empty once deleted."
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentItem"
+            },
+            "description": "Files, in the order of their upload. Empty once deleted. Missing from servers before files existed."
           }
         }
       },
@@ -6288,7 +6725,7 @@
           },
           "text": {
             "type": "string",
-            "description": "Plain text, 1 to 4000 characters after trimming."
+            "description": "Plain text, 1 to 4000 characters after trimming; may be empty with files."
           },
           "threadId": {
             "type": [
@@ -6297,6 +6734,17 @@
             ],
             "description": "To reply in the thread of this message of the conversation. Omit it for the conversation itself.",
             "format": "uuid"
+          },
+          "attachments": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "IDs of own uploads in this conversation that were not sent yet."
           }
         }
       },
@@ -6519,6 +6967,9 @@
     },
     {
       "name": "ConversationEndpoints"
+    },
+    {
+      "name": "AttachmentEndpoints"
     }
   ]
 }

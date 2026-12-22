@@ -401,6 +401,18 @@ export class Client {
 
   sendMessage = (text: string, inThread = false) => this.#conversations.send(text, inThread);
 
+  /** Files for the next message, uploaded at once; nothing if the server takes none. */
+  attachFiles = (files: readonly File[], inThread = false) => {
+    const limits = this.#state.own?.features.attachments;
+    if (limits) this.#conversations.attach(files, limits, inThread);
+  };
+
+  detachFile = (key: string, inThread = false) => this.#conversations.detach(key, inThread);
+
+  /** Where the browser gets a file of a message, with its cookie; `inline` shows a picture. */
+  attachmentUrl = (conversationId: string, attachmentId: string, inline = false) =>
+    this.#api.attachmentUrl(conversationId, attachmentId, inline);
+
   resendMessage = (requestId: string, inThread = false) =>
     this.#conversations.resend(requestId, inThread);
 

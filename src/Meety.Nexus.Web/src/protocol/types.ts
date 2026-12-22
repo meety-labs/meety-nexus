@@ -1,4 +1,5 @@
 import type {
+  AttachmentItem,
   CallAnswer,
   CallState,
   ConversationAnswer,
@@ -10,6 +11,8 @@ import type {
 
 export type {
   AccountAnswer as OwnAccount,
+  AttachmentItem as Attachment,
+  AttachmentsAnswer as AttachmentLimits,
   CallFailure,
   CallRole,
   CallState,
@@ -76,9 +79,10 @@ export const isOver = (call: { state: CallState }) => final.includes(call.state)
  * supported instead of refusing the whole answer. */
 type Open<T extends string> = T | (string & Record<never, never>);
 
-/** A message in a conversation. */
-export interface ChatMessage extends Omit<MessageItem, 'kind'> {
+/** A message in a conversation. Servers before files have no `attachments`. */
+export interface ChatMessage extends Omit<MessageItem, 'kind' | 'attachments'> {
   kind: Open<MessageKind>;
+  attachments?: AttachmentItem[];
 }
 
 /** A line in the list of conversations. */

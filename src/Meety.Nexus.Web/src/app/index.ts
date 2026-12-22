@@ -6,6 +6,7 @@ export type {
   ThreadState,
   TimelineState,
 } from './conversations';
+export type { DraftFile } from './draftFiles';
 export type { HistoryState } from './history';
 export {
   messageTones,
@@ -24,6 +25,8 @@ export type { WakeState } from './wakes';
 export {
   ApiError,
   isOver,
+  type Attachment,
+  type AttachmentLimits,
   type Call,
   type CallType,
   type Meeting,

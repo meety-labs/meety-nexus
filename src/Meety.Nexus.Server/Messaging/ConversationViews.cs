@@ -34,6 +34,29 @@ public enum ConversationOutcome
 
     /// <summary>The message has as many different emoji as it may have.</summary>
     TooManyReactions,
+
+    /// <summary>Files are switched off, or their store cannot be used.</summary>
+    FilesUnavailable,
+
+    /// <summary>No such file in the conversation, or not one the user may see or send.</summary>
+    AttachmentNotFound,
+
+    /// <summary>The file was there, and its bytes are gone.</summary>
+    AttachmentLost,
+
+    /// <summary>More files than a message may have.</summary>
+    TooManyAttachments,
+
+    FileTooLarge,
+
+    /// <summary>The files of the user would be more than their quota.</summary>
+    QuotaExceeded,
+
+    /// <summary>The file store is short of room.</summary>
+    NoRoom,
+
+    /// <summary>The installation does not accept this file; the reason comes with it.</summary>
+    AttachmentRefused,
 }
 
 /// <summary>A message as a member sees it: without author once the account was deleted, without text once deleted. See the
@@ -44,7 +67,13 @@ public sealed record MessageView(
 {
     /// <summary>Each emoji once, in the order in which it was first put on the message.</summary>
     public IReadOnlyList<ReactionView> Reactions { get; init; } = [];
+
+    /// <summary>In the order in which they were uploaded; lost ones too.</summary>
+    public IReadOnlyList<AttachmentView> Attachments { get; init; } = [];
 }
+
+/// <summary>A file as members see it. <c>Available</c> is <c>false</c> once its bytes are lost: it is shown, not opened.</summary>
+public sealed record AttachmentView(Guid Id, string Name, string ContentType, long Size, int? Width, int? Height, bool Available);
 
 /// <summary>An emoji on a message: how many put it there, whether the own user did, and the first of them.</summary>
 public sealed record ReactionView(string Emoji, int Count, bool Mine, IReadOnlyList<Guid> Users);

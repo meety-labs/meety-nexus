@@ -24,6 +24,16 @@ const problems: Record<string, string> = {
   'urn:meety-nexus:direct-conversation': 'Not in a conversation of two.',
   'urn:meety-nexus:too-many-members': 'Too many people.',
   'urn:meety-nexus:not-the-author': 'Only its author can change it.',
+  'urn:meety-nexus:invalid-attachment': 'Choose another file.',
+  'urn:meety-nexus:attachment-not-found': 'This file is gone.',
+  'urn:meety-nexus:attachment-lost': 'This file is lost.',
+  'urn:meety-nexus:attachment-refused': 'Not accepted here.',
+  'urn:meety-nexus:too-many-attachments': 'Too many files.',
+  'urn:meety-nexus:file-too-large': 'Too large.',
+  'urn:meety-nexus:quota-exceeded': 'No room left for your files.',
+  'urn:meety-nexus:storage-full': 'The server is full.',
+  'urn:meety-nexus:files-unavailable': 'Files are unavailable now.',
+  unreachable: 'Nexus cannot be reached. Try again.',
 };
 
 export const problemText = (error: unknown) =>
@@ -203,3 +213,21 @@ export function reactionText(emoji: string, names: readonly string[], count: num
   const who = shown.length > 0 ? `${shown.join(', ')} and ${last}` : (last ?? '');
   return `${emoji} ${who}`;
 }
+
+const units = ['KB', 'MB', 'GB'];
+
+/** As people read sizes of files: 820 bytes, 12 KB, 3.4 MB. */
+export function sizeText(bytes: number) {
+  if (bytes < 1000) return `${bytes} bytes`;
+  let size = bytes / 1000;
+  let unit = 0;
+  while (size >= 1000 && unit < units.length - 1) {
+    size /= 1000;
+    unit++;
+  }
+  return `${size < 10 ? size.toFixed(1).replace(/\.0$/, '') : Math.round(size)} ${units[unit]}`;
+}
+
+/** What the list of conversations shows of a message without text. */
+export const filesText = (names: readonly string[]) =>
+  names.length === 1 ? `📎 ${names[0]}` : `📎 ${names.length} files`;

@@ -46,7 +46,7 @@ RUN revision="${SOURCE_REVISION_ID}"; \
       -p:RepositoryUrl="${REPOSITORY_URL}" \
       -p:EnableSourceControlManagerQueries=false \
       -p:UseAppHost=false \
- && mkdir -p /out/run/nexus && chmod 700 /out/run/nexus
+ && mkdir -p /out/run/nexus /out/files && chmod 700 /out/run/nexus /out/files
 
 # ---- runtime ---------------------------------------------------------------------------------
 FROM ${RUNTIME_IMAGE} AS runtime
@@ -56,6 +56,8 @@ COPY --from=client /out/client ./wwwroot/client
 COPY --from=admin /out/admin ./wwwroot/admin
 # The socket for commands, open to the server's user only (1654 = $APP_UID in .NET images).
 COPY --from=server --chown=1654:1654 /out/run/nexus /run/nexus
+# Files of messages. A volume mounted here for the first time takes over the owner.
+COPY --from=server --chown=1654:1654 /out/files /var/lib/nexus/files
 USER $APP_UID
 # The base image sets ASPNETCORE_HTTP_PORTS, which would only cause a warning.
 ENV ASPNETCORE_HTTP_PORTS= \

@@ -30,6 +30,10 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<Reaction> Reactions => Set<Reaction>();
 
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+
+    public DbSet<FileStoreIdentity> FileStoreIdentities => Set<FileStoreIdentity>();
+
     public DbSet<Picture> Pictures => Set<Picture>();
 
     public DbSet<DirectoryEntry> Directory => Set<DirectoryEntry>();
@@ -190,6 +194,42 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             reaction.Property(row => row.Emoji).HasMaxLength(Reaction.MaxEmojiLength);
             reaction.HasOne<Message>().WithMany().HasForeignKey(row => row.MessageId).OnDelete(DeleteBehavior.Cascade);
             reaction.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Attachment>(attachment =>
+        {
+            attachment.ToTable("attachments", table =>
+            {
+                table.HasCheckConstraint("ck_attachments_state", "state IN ('uploading', 'ready', 'deleting', 'lost')");
+                table.HasCheckConstraint("ck_attachments_size", "size >= 0");
+                table.HasCheckConstraint("ck_attachments_sent", "message_id IS NULL OR attached_at IS NOT NULL");
+                table.HasCheckConstraint("ck_attachments_key", "(key_id IS NULL) = (wrapped_key IS NULL)");
+            });
+            attachment.Property(row => row.Id).ValueGeneratedNever();
+            attachment.Property(row => row.State).HasConversion(Word<AttachmentState>()).HasMaxLength(MaxWordLength);
+            attachment.Property(row => row.Name).HasMaxLength(Attachment.MaxNameLength);
+            attachment.Property(row => row.ContentType).HasMaxLength(Attachment.MaxContentTypeLength);
+            attachment.Property(row => row.StorageKey).HasMaxLength(Attachment.MaxStorageKeyLength);
+            attachment.Property(row => row.KeyId).HasMaxLength(MaxWordLength);
+            attachment.HasIndex(row => row.StorageKey).IsUnique();
+            attachment.HasIndex(row => row.MessageId);
+            attachment.HasIndex(row => row.ConversationId);
+            attachment.HasIndex(row => row.UploaderId).IncludeProperties(row => new { row.Size, row.State });
+
+            // What housekeeping looks for: not ready, or not (or no longer) sent.
+            attachment.HasIndex(row => row.StateSince).HasDatabaseName("ix_attachments_housekeeping")
+                .HasFilter("state <> 'ready' OR message_id IS NULL OR conversation_id IS NULL");
+
+            // Deleting the message, the conversation or the account leaves the row to housekeeping, which removes the bytes.
+            attachment.HasOne<Message>().WithMany().HasForeignKey(row => row.MessageId).OnDelete(DeleteBehavior.SetNull);
+            attachment.HasOne<Conversation>().WithMany().HasForeignKey(row => row.ConversationId).OnDelete(DeleteBehavior.SetNull);
+            attachment.HasOne<User>().WithMany().HasForeignKey(row => row.UploaderId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<FileStoreIdentity>(identity =>
+        {
+            identity.ToTable("file_store", table => table.HasCheckConstraint("ck_file_store_one_row", "id = 1"));
+            identity.Property(row => row.Id).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<Picture>(picture =>

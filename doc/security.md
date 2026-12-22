@@ -196,6 +196,12 @@ neither text nor names of conversations to its log. Switch them off with `NEXUS_
 acceptable for your users. That somebody is typing is passed on to the other members at once, with IDs only, and not
 stored.
 
+**Files** in messages are kept as they were uploaded, in the volume `files`, without encryption, and their names in the
+database: whoever can read the volume, the database or their backups can read them. Only members who see the message
+can download a file, and its uploader before it is sent. Files come as downloads; only PNG, JPEG, GIF and WebP pictures
+are shown in the page, and nothing in a file can run there. A file is deleted with its message or conversation, within
+a minute; files never sent go after a day. Switch them off with `NEXUS_ATTACHMENTS=false`.
+
 **Who is connected** is known only in memory. People see it of each other if both have saved the other one, and each user can hide it.
 
 **Mails** contain a code or a notice and the address of Nexus. A meeting by mail also contains the display name of

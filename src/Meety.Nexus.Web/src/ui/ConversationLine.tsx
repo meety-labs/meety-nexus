@@ -1,7 +1,7 @@
 import { Avatar, AvatarStack, ConversationItem } from '@meety-labs/ui';
-import type { ConversationSummary } from '../app';
+import type { ChatMessage, ConversationSummary } from '../app';
 import { PersonAvatar } from './PersonAvatar';
-import { conversationTitle, whenText } from './texts';
+import { conversationTitle, filesText, whenText } from './texts';
 
 /** The people of a conversation, its name, the newest message and what is unread. */
 export function ConversationLine({
@@ -28,7 +28,7 @@ export function ConversationLine({
     ? 'No messages yet.'
     : last.deletedAt
       ? `${who}This message was deleted.`
-      : `${who}${last.kind === 'text' ? (last.text ?? '') : 'Not supported here.'}`;
+      : `${who}${last.kind === 'text' ? textOf(last) : 'Not supported here.'}`;
   const [other] = others;
   const avatars =
     kind === 'direct' && other ? (
@@ -53,4 +53,11 @@ export function ConversationLine({
       onSelect={onSelect}
     />
   );
+}
+
+/** The text, or the files of a message without text. */
+function textOf({ text, attachments = [] }: ChatMessage) {
+  return text || attachments.length === 0
+    ? (text ?? '')
+    : filesText(attachments.map(({ name }) => name));
 }

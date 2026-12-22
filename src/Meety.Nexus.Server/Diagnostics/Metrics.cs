@@ -26,6 +26,14 @@ public static class Metrics
 
     public static Counter<long> MessagesSent { get; } = Nexus.CreateCounter<long>("nexus.messages.sent", "{message}", "Messages written in conversations");
 
+    public static Counter<long> AttachmentsStored { get; } = Nexus.CreateCounter<long>("nexus.attachments.stored", "{file}", "Files uploaded and stored");
+
+    public static Counter<long> AttachmentBytesStored { get; } = Nexus.CreateCounter<long>("nexus.attachments.stored.size", "By", "Bytes of files uploaded and stored");
+
+    public static Counter<long> AttachmentsDeleted { get; } = Nexus.CreateCounter<long>("nexus.attachments.deleted", "{file}", "Files removed from the file store");
+
+    public static Counter<long> AttachmentsLost { get; } = Nexus.CreateCounter<long>("nexus.attachments.lost", "{file}", "Files that the file store did not have any more");
+
     public static UpDownCounter<long> StreamsOpen { get; } = Nexus.CreateUpDownCounter<long>("nexus.streams.open", "{stream}", "Event streams that are open now");
 
     /// <summary>Label: <c>reason</c>.</summary>

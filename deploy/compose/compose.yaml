@@ -29,6 +29,10 @@ services:
       Nexus__Accounts__Presence: ${NEXUS_PRESENCE:-true}
       Nexus__Meetings__OnRequest: ${NEXUS_MEETINGS:-true}
       Nexus__Messages__Enabled: ${NEXUS_MESSAGES:-true}
+      # Files in messages, kept in the volume "files".
+      Nexus__Attachments__Enabled: ${NEXUS_ATTACHMENTS:-true}
+      Nexus__Attachments__MaxFileBytes: ${NEXUS_ATTACHMENT_MAX_BYTES:-26214400}
+      Nexus__Attachments__QuotaPerUserBytes: ${NEXUS_ATTACHMENT_QUOTA_BYTES:-2147483648}
       # Planned meetings mailed to others than the user: off until switched on, needs mail.
       Nexus__Meetings__InviteOthers: ${NEXUS_INVITATIONS:-false}
       Nexus__Meetings__InvitationsPerDay: ${NEXUS_INVITATIONS_PER_DAY:-50}
@@ -56,6 +60,8 @@ services:
       # Keep it on 127.0.0.1: from elsewhere use "ssh -L 8091:127.0.0.1:8091 <server>".
       - "${NEXUS_ADMIN_BIND:-127.0.0.1}:${NEXUS_ADMIN_PORT:-8091}:8091"
     networks: [internal, edge]
+    volumes:
+      - files:/var/lib/nexus/files
     read_only: true
     tmpfs:
       - /tmp
@@ -73,6 +79,9 @@ services:
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}.tls.certresolver=${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}.service=${COMPOSE_PROJECT_NAME:-meety-nexus}"
       - "traefik.http.services.${COMPOSE_PROJECT_NAME:-meety-nexus}.loadbalancer.server.port=8090"
+
+volumes:
+  files:
 
 # Docker finds services by name in every network that a container has, also in the one that is shared with
 # other installations. So the names used inside begin with the name of this one.

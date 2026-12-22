@@ -4,15 +4,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Meety.Nexus.Server.Messaging;
 
-/// <summary>What a change of a conversation works with: the change, the locked conversation, the own membership and the IDs of
-/// all members, the own user among them.</summary>
-public sealed record MemberScope(Change Change, Conversation Conversation, ConversationMember Me, IReadOnlyList<Guid> Members)
+/// <summary>What a change of a conversation works with: the change, the locked conversation and the IDs of all members.</summary>
+public record ConversationScope(Change Change, Conversation Conversation, IReadOnlyList<Guid> Members)
 {
     public NexusDbContext Database => Change.Database;
-
-    /// <summary>Messages of the conversation that the own user can see.</summary>
-    public IQueryable<Message> VisibleMessages =>
-        Database.Messages.Where(message => message.ConversationId == Conversation.Id && message.Sequence > Me.VisibleAfter);
 
     /// <summary>One more change: the conversation gets its next version, and every member hears of it after the commit.</summary>
     /// <returns>The new version.</returns>
@@ -22,6 +17,15 @@ public sealed record MemberScope(Change Change, Conversation Conversation, Conve
         Change.TellAboutConversations(Members);
         return Conversation.Version;
     }
+}
+
+/// <summary>A change by a member: also the own membership, which is among the members.</summary>
+public sealed record MemberScope(Change Change, Conversation Conversation, ConversationMember Me, IReadOnlyList<Guid> Members)
+    : ConversationScope(Change, Conversation, Members)
+{
+    /// <summary>Messages of the conversation that the own user can see.</summary>
+    public IQueryable<Message> VisibleMessages =>
+        Database.Messages.Where(message => message.ConversationId == Conversation.Id && message.Sequence > Me.VisibleAfter);
 }
 
 /// <summary>Membership and locking for changes of conversations, and reading database contexts, shared by
@@ -40,9 +44,7 @@ public sealed partial class ConversationAccess(Changes changes, IDbContextFactor
         ConversationOutcome outcome = await changes.RunAsync([me, .. alsoLocked], async change =>
         {
             await change.RequireSignedInAsync(device).ConfigureAwait(false);
-            Conversation? conversation = await change.Database.Conversations
-                .FromSql($"SELECT * FROM conversations WHERE id = {id} FOR UPDATE").AsTracking()
-                .FirstOrDefaultAsync(CancellationToken.None).ConfigureAwait(false);
+            Conversation? conversation = await LockAsync(change, id).ConfigureAwait(false);
             if (conversation is null)
             {
                 return ConversationOutcome.NotFound;
@@ -64,6 +66,23 @@ public sealed partial class ConversationAccess(Changes changes, IDbContextFactor
         return outcome;
     }
 
+    /// <summary>Runs work that no member asked for, such as housekeeping, with the conversation locked as for a member.</summary>
+    /// <returns><c>false</c> if there is no such conversation.</returns>
+    public Task<bool> AsSystemAsync(Guid id, Func<ConversationScope, Task> work, CancellationToken cancellationToken) =>
+        changes.RunAsync([], async change =>
+        {
+            Conversation? conversation = await LockAsync(change, id).ConfigureAwait(false);
+            if (conversation is null)
+            {
+                return false;
+            }
+
+            List<Guid> members = await change.Database.ConversationMembers.Where(row => row.ConversationId == id).Select(row => row.UserId)
+                .ToListAsync(CancellationToken.None).ConfigureAwait(false);
+            await work(new ConversationScope(change, conversation, members)).ConfigureAwait(false);
+            return true;
+        }, cancellationToken);
+
     /// <summary>Reads with a context of its own, without a change.</summary>
     public async Task<T> ReadAsync<T>(Func<NexusDbContext, Task<T>> read, CancellationToken cancellationToken)
     {
@@ -81,55 +100,14 @@ public sealed partial class ConversationAccess(Changes changes, IDbContextFactor
         {
             MessageView? message = await MessageViews.Of(database, database.Messages.Where(row => row.Id == id))
                 .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-            return message is null ? null : (await MessageViews.WithReactionsAsync(database, me, [message], cancellationToken).ConfigureAwait(false))[0];
+            return message is null ? null : (await MessageViews.CompleteAsync(database, me, [message], cancellationToken).ConfigureAwait(false))[0];
         }, cancellationToken);
+
+    /// <summary>The row of the conversation is the lock for everything in it, taken after the rows of users.</summary>
+    private static Task<Conversation?> LockAsync(Change change, Guid id) =>
+        change.Database.Conversations.FromSql($"SELECT * FROM conversations WHERE id = {id} FOR UPDATE").AsTracking()
+            .FirstOrDefaultAsync(CancellationToken.None);
 
     [LoggerMessage(EventId = 2020, Level = LogLevel.Information, Message = "A change to a conversation was refused: {Outcome}")]
     private static partial void Refused(ILogger logger, ConversationOutcome outcome);
-}
-
-/// <summary>Messages as members see them.</summary>
-internal static class MessageViews
-{
-    /// <summary>Users named with each emoji of a message; the count covers all.</summary>
-    public const int ReactionUsers = 10;
-
-    public static IQueryable<MessageView> Of(NexusDbContext database, IQueryable<Message> messages) =>
-        from message in messages
-        join user in database.Users on message.AuthorId equals user.Id into authors
-        from author in authors.DefaultIfEmpty()
-        select new MessageView(
-            message.Id, message.Sequence,
-            author == null ? null : new Person(author.Id, author.LoginName, author.DisplayName, author.Picture),
-            message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt, message.ChangedIn, message.ThreadId,
-            message.Replies, message.LastReplyAt);
-
-    /// <summary>The messages with their reactions, as <paramref name="me"/> sees them, in one query for all.</summary>
-    public static async Task<IReadOnlyList<MessageView>> WithReactionsAsync(
-        NexusDbContext database, Guid me, IReadOnlyList<MessageView> messages, CancellationToken cancellationToken)
-    {
-        Guid[] ids = [.. messages.Where(message => message.DeletedAt is null).Select(message => message.Id)];
-        if (ids.Length == 0)
-        {
-            return messages;
-        }
-
-        var rows = await database.Reactions.Where(row => ids.Contains(row.MessageId))
-            .OrderBy(row => row.CreatedAt).ThenBy(row => row.UserId)
-            .Select(row => new { row.MessageId, row.UserId, row.Emoji })
-            .ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (rows.Count == 0)
-        {
-            return messages;
-        }
-
-        // GroupBy keeps the order of the first row of each group: the emoji come in the order they were first put there.
-        ILookup<Guid, ReactionView> reactions = rows
-            .GroupBy(row => (row.MessageId, row.Emoji))
-            .ToLookup(
-                group => group.Key.MessageId,
-                group => new ReactionView(
-                    group.Key.Emoji, group.Count(), group.Any(row => row.UserId == me), [.. group.Take(ReactionUsers).Select(row => row.UserId)]));
-        return [.. messages.Select(message => reactions.Contains(message.Id) ? message with { Reactions = [.. reactions[message.Id]] } : message)];
-    }
 }

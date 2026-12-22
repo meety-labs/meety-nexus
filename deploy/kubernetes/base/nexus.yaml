@@ -1,4 +1,5 @@
-# The server with both web applications. It keeps nothing itself; everything is in PostgreSQL.
+# The server with both web applications. Everything is in PostgreSQL, except the bytes of files in messages, which
+# are in the claim meety-nexus-files.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,6 +26,8 @@ spec:
         runAsNonRoot: true
         runAsUser: 1654
         runAsGroup: 1654
+        fsGroup: 1654
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -62,6 +65,8 @@ spec:
               mountPath: /run/nexus
             - name: tmp
               mountPath: /tmp
+            - name: files
+              mountPath: /var/lib/nexus/files
           # The start includes updating the tables.
           startupProbe:
             httpGet: { path: /health/ready, port: http }
@@ -90,6 +95,21 @@ spec:
           emptyDir: { medium: Memory, sizeLimit: 1Mi }
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }
+        - name: files
+          persistentVolumeClaim: { claimName: meety-nexus-files }
+---
+# Files in messages. Back it up together with the database.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: meety-nexus-files
+  labels:
+    app.kubernetes.io/name: meety-nexus
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
 ---
 apiVersion: v1
 kind: Service

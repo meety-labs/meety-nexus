@@ -1,10 +1,20 @@
-import { ApiError, waitAfter, type Api, type ChatMessage } from '../protocol';
+import {
+  ApiError,
+  waitAfter,
+  type Api,
+  type Attachment,
+  type AttachmentLimits,
+  type ChatMessage,
+} from '../protocol';
+import { DraftFiles, type DraftFile } from './draftFiles';
 import { pause, repeat } from './work';
 
 /** A message that the server has not confirmed yet. */
 export interface Outgoing {
   requestId: string;
   text: string;
+  /** Uploaded already. */
+  attachments: readonly Attachment[];
   /** The problem type of a refusal. It waits for `resend` or `discard`; the ones after it wait, too. */
   refused: string | null;
 }
@@ -22,6 +32,8 @@ export interface TimelineState {
   gone: boolean;
   /** The IDs of members who are typing here now. */
   typing: readonly string[];
+  /** For the next message. */
+  files: readonly DraftFile[];
 }
 
 const emptyTimeline: TimelineState = {
@@ -31,6 +43,7 @@ const emptyTimeline: TimelineState = {
   outbox: [],
   gone: false,
   typing: [],
+  files: [],
 };
 
 /** How often the own typing is told. */
@@ -53,6 +66,7 @@ export class Timeline {
   /** Messages not shown before; `first` for the first page. */
   readonly #heard: (messages: readonly ChatMessage[], first: boolean) => void;
   readonly #life = new AbortController();
+  readonly #draft: DraftFiles;
   #loading = new AbortController();
   #state: TimelineState;
   #version: number | null = null;
@@ -74,6 +88,9 @@ export class Timeline {
     this.#changed = changed;
     this.#heard = heard;
     this.#state = emptyTimeline;
+    this.#draft = new DraftFiles(api, id, () =>
+      this.#set({ ...this.#state, files: this.#draft.files }),
+    );
   }
 
   get state() {
@@ -157,8 +174,21 @@ export class Timeline {
     });
   }
 
+  /** Files for the next message: uploaded at once. */
+  attach(files: readonly File[], limits: AttachmentLimits) {
+    this.#draft.add(files, limits);
+  }
+
+  detach(key: string) {
+    this.#draft.remove(key);
+  }
+
+  /** With the uploaded files; not while some still upload. */
   send(text: string) {
-    const outgoing: Outgoing = { requestId: crypto.randomUUID(), text, refused: null };
+    if (this.#draft.uploading) return;
+    const attachments = this.#draft.take();
+    if (!text.trim() && attachments.length === 0) return;
+    const outgoing: Outgoing = { requestId: crypto.randomUUID(), text, attachments, refused: null };
     this.#set({ ...this.#state, outbox: [...this.#state.outbox, outgoing] });
     this.#toldTyping = -Infinity; // The next typing is new.
     void this.#drain();
@@ -202,6 +232,7 @@ export class Timeline {
   close() {
     this.#life.abort();
     this.#loading.abort();
+    this.#draft.close();
   }
 
   async #drain() {
@@ -235,6 +266,7 @@ export class Timeline {
           item.text,
           this.#thread,
           signal,
+          item.attachments.map(({ id }) => id),
         );
       } catch (error) {
         if (signal.aborted) return null;

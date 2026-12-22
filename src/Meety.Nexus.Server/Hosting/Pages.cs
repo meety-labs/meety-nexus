@@ -17,7 +17,11 @@ internal static class Pages
 
     private const string PermissionsPolicy = "camera=(), microphone=(), display-capture=(), geolocation=(), payment=(), usb=()";
 
+    /// <summary>Files of users: shown, never run, whatever they contain, and only on own pages.</summary>
+    private const string FilePolicy = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'";
+
     private static readonly object s_caching = new();
+    private static readonly object s_file = new();
 
     /// <summary>For every answer, also errors.</summary>
     public static void UseResponseHeaders(this WebApplication app)
@@ -35,7 +39,16 @@ internal static class Pages
 
                 // It can contain a code, a token or somebody's name, unless it is a file or a picture.
                 headers.CacheControl = context.Items[s_caching] as string ?? "no-store";
-                headers.ContentSecurityPolicy = ContentSecurityPolicy;
+                if (context.Items.ContainsKey(s_file))
+                {
+                    headers.ContentSecurityPolicy = FilePolicy;
+                    headers["Cross-Origin-Resource-Policy"] = "same-origin";
+                }
+                else
+                {
+                    headers.ContentSecurityPolicy = ContentSecurityPolicy;
+                }
+
                 headers["Permissions-Policy"] = PermissionsPolicy;
                 headers["Referrer-Policy"] = "no-referrer";
                 headers["Cross-Origin-Opener-Policy"] = "same-origin";
@@ -54,6 +67,9 @@ internal static class Pages
 
     /// <summary>For an answer whose address changes with its content. Only the browser of this person may keep it.</summary>
     public static void Keep(HttpContext context) => context.Items[s_caching] = "private, max-age=604800, immutable";
+
+    /// <summary>For an answer with a file that a user uploaded.</summary>
+    public static void File(HttpContext context) => context.Items[s_file] = true;
 
     public static void UsePages(this WebApplication app)
     {

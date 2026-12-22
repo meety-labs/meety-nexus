@@ -9,7 +9,8 @@ namespace Meety.Nexus.Server.Messaging;
 /// <summary>The messages of conversations, their threads and reactions, and notices of typing. Only members read and write
 /// them; to everybody else the conversation does not exist. Every change raises the version of the conversation and sets
 /// <see cref="Message.ChangedIn"/> of what it changed, so clients catch up with <c>since</c>.</summary>
-public sealed partial class ConversationMessages(ConversationAccess access, IEnumerable<ITypingNotices> typing, ILogger<ConversationMessages> logger)
+public sealed partial class ConversationMessages(
+    ConversationAccess access, Attachments attachments, IEnumerable<ITypingNotices> typing, ILogger<ConversationMessages> logger)
 {
     public const int PageSize = 50;
     public const int MaxPageSize = 100;
@@ -66,7 +67,7 @@ public sealed partial class ConversationMessages(ConversationAccess access, IEnu
                 return changed.Count > MaxChanges
                     ? (ConversationOutcome.Done, new MessagePage([], found.Version, Complete: false))
                     : (ConversationOutcome.Done, new MessagePage(
-                        await MessageViews.WithReactionsAsync(database, me, [.. changed.OrderBy(message => message.Sequence)], cancellationToken)
+                        await MessageViews.CompleteAsync(database, me, [.. changed.OrderBy(message => message.Sequence)], cancellationToken)
                             .ConfigureAwait(false),
                         found.Version, Complete: true));
             }
@@ -80,7 +81,7 @@ public sealed partial class ConversationMessages(ConversationAccess access, IEnu
             List<MessageView> page = await MessageViews.Of(database, visible.OrderByDescending(message => message.Sequence).Take(limit + 1))
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             return (ConversationOutcome.Done, new MessagePage(
-                await MessageViews.WithReactionsAsync(database, me, [.. page.Take(limit).OrderBy(message => message.Sequence)], cancellationToken)
+                await MessageViews.CompleteAsync(database, me, [.. page.Take(limit).OrderBy(message => message.Sequence)], cancellationToken)
                     .ConfigureAwait(false),
                 found.Version, Complete: page.Count <= limit));
         }, cancellationToken);
@@ -88,11 +89,14 @@ public sealed partial class ConversationMessages(ConversationAccess access, IEnu
 
     /// <summary>Repeating the request ID with the same text returns the same message. With <paramref name="thread"/> it is a
     /// reply to that message: it does not move the conversation up and does not count as unread, and the message shows how
-    /// many replies it has.</summary>
+    /// many replies it has. The files are own uploads in this conversation that were not sent yet; with files the text may be
+    /// empty.</summary>
     public async Task<(ConversationOutcome Outcome, MessageView? Message)> SendAsync(
-        SignedInDevice device, Guid id, Guid? thread, Guid requestId, string text, CancellationToken cancellationToken)
+        SignedInDevice device, Guid id, Guid? thread, Guid requestId, string text, IReadOnlyCollection<Guid> files,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(files);
         Guid me = device.User.Id;
         Guid? sent = null;
         ConversationOutcome outcome = await access.AsMemberAsync(device, id, [], async scope =>
@@ -122,6 +126,14 @@ public sealed partial class ConversationMessages(ConversationAccess access, IEnu
                 }
             }
 
+            // Changes are saved whatever the outcome: the files are checked before anything else changes.
+            Guid messageId = Guid.CreateVersion7();
+            ConversationOutcome attached = await attachments.AttachAsync(scope, messageId, files).ConfigureAwait(false);
+            if (attached != ConversationOutcome.Done)
+            {
+                return attached;
+            }
+
             Conversation conversation = scope.Conversation;
             conversation.LastSequence++;
             long version = scope.Advance();
@@ -138,7 +150,7 @@ public sealed partial class ConversationMessages(ConversationAccess access, IEnu
 
             Message message = new()
             {
-                Id = Guid.CreateVersion7(),
+                Id = messageId,
                 ConversationId = id,
                 Sequence = conversation.LastSequence,
                 AuthorId = me,
@@ -195,8 +207,8 @@ public sealed partial class ConversationMessages(ConversationAccess access, IEnu
             : (outcome, null);
     }
 
-    /// <summary>The message keeps its place without its text and its reactions; a reply no longer counts in its thread.
-    /// Repeating it changes nothing.</summary>
+    /// <summary>The message keeps its place without its text, its reactions and its files; a reply no longer counts in its
+    /// thread. Repeating it changes nothing.</summary>
     public Task<ConversationOutcome> DeleteAsync(SignedInDevice device, Guid id, Guid messageId, CancellationToken cancellationToken) =>
         OwnMessageAsync(device, id, messageId, async (scope, message) =>
         {
@@ -210,6 +222,7 @@ public sealed partial class ConversationMessages(ConversationAccess access, IEnu
             message.DeletedAt = scope.Change.Now;
             message.ChangedIn = scope.Advance();
             await scope.Database.Reactions.Where(row => row.MessageId == message.Id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await Attachments.DetachAllAsync(scope, message.Id).ConfigureAwait(false);
             if (message.ThreadId is { } rootId)
             {
                 Message root = await scope.Database.Messages.AsTracking().FirstAsync(row => row.Id == rootId, CancellationToken.None)

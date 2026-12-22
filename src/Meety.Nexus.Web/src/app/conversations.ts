@@ -1,5 +1,6 @@
 import type {
   Api,
+  AttachmentLimits,
   ChatMessage,
   ConversationDetails,
   ConversationSummary,
@@ -195,6 +196,15 @@ export class Conversations {
   /** Sends in order, and again after a failure, with the same request ID: nothing is sent twice. */
   send(text: string, inThread = false) {
     this.#timeline(inThread)?.send(text);
+  }
+
+  /** Files for the next message in the conversation or its thread. */
+  attach(files: readonly File[], limits: AttachmentLimits, inThread = false) {
+    this.#timeline(inThread)?.attach(files, limits);
+  }
+
+  detach(key: string, inThread = false) {
+    this.#timeline(inThread)?.detach(key);
   }
 
   /** After a refusal. */

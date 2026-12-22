@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Meetings;
@@ -86,6 +88,7 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
                 ["Nexus:Admin:SocketPath"] = socketPath,
                 ["Nexus:Admin:PublicBaseUrl"] = AdminOrigin,
                 ["Nexus:Admin:ListenUrl"] = $"http://127.0.0.1:{FreePort()}", // The server tells its entrances apart by the port.
+                ["Nexus:Files:Folder"] = FilesFolder(connectionString),
             });
             builder.Services.AddSingleton(times ?? ShortTimes);
             configure?.Invoke(builder);
@@ -110,6 +113,10 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
         await server.UntilAsync(() => server.Owner.Current is not null);
         return server;
     }
+
+    /// <summary>One file store for each database, as in an installation: servers of the same database share it.</summary>
+    public static string FilesFolder(string connectionString) => Path.Combine(
+        Path.GetTempPath(), "nexus-files", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(connectionString)))[..16]);
 
     /// <summary>Never the same twice, and below those that the system gives to others by itself.</summary>
     private static int FreePort()

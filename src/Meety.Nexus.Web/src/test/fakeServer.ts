@@ -1,4 +1,5 @@
 import type {
+  Attachment,
   CallData,
   CallState,
   ChatMessage,
@@ -19,6 +20,8 @@ export interface FakeChats {
   changes: string[];
   /** Grows with every message. */
   version: number;
+  /** Uploaded files, by ID: sent ones too. */
+  uploads?: Record<string, Attachment>;
 }
 
 /** A server in memory: each opened stream and each request waits until the test answers it. */
@@ -167,6 +170,7 @@ export const ownAccount = (rest: Partial<OwnAccount> = {}): OwnAccount => ({
     meetings: true,
     invitations: false,
     messages: false,
+    attachments: null,
   },
   ...rest,
 });
@@ -276,6 +280,22 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
     message.changedIn = chats.version;
     return json(message);
   }
+  if (part === 'attachments' && method === 'POST') {
+    const uploads = (chats.uploads ??= {});
+    const id = `u${Object.keys(uploads).length + 1}`;
+    const name = decodeURIComponent(/[?&]name=([^&]+)/.exec(path)?.[1] ?? '');
+    const size = body instanceof Blob ? body.size : 0;
+    uploads[id] = {
+      id,
+      name,
+      contentType: 'text/plain',
+      size,
+      width: null,
+      height: null,
+      available: true,
+    };
+    return json(uploads[id], 201);
+  }
   if (part === 'messages' && method === 'POST') {
     const sequence = messages.length + 1;
     const [own] = found.members;
@@ -295,6 +315,10 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
       replies: 0,
       lastReplyAt: null,
       reactions: [],
+      attachments: ((content.attachments as string[] | undefined) ?? []).flatMap((upload) => {
+        const file = chats.uploads?.[upload];
+        return file ? [file] : [];
+      }),
     };
     messages.push(sent);
     const root = messages.find(({ id: message }) => message === threadId);

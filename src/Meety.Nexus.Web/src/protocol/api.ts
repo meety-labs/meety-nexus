@@ -1,5 +1,7 @@
+import { uploader, type Progress, type Uploader } from './upload';
 import {
   isAccount,
+  isAttachment,
   isAction,
   isCall,
   isChatMessage,
@@ -47,6 +49,7 @@ import type {
 } from './generated';
 import type {
   ActionResult,
+  Attachment,
   Call,
   CallAction,
   CallData,
@@ -96,6 +99,8 @@ export interface ApiOptions {
   /** For programs. A browser uses its cookie. */
   token?: string;
   fetch?: typeof fetch;
+  /** For files, with their progress. By default with `fetch` if it is given. */
+  upload?: Uploader;
 }
 
 const answerTimeout = 10_000;
@@ -119,11 +124,13 @@ export class Api {
   readonly #baseUrl: string;
   readonly #token: string | undefined;
   readonly #fetch: typeof fetch;
+  readonly #upload: Uploader;
 
   constructor(options: ApiOptions = {}) {
     this.#baseUrl = options.baseUrl ?? '';
     this.#token = options.token;
     this.#fetch = options.fetch ?? ((...request) => fetch(...request));
+    this.#upload = options.upload ?? uploader(options.fetch);
   }
 
   /** A browser keeps the token in a cookie that this code cannot read. */
@@ -399,8 +406,11 @@ export class Api {
     text: string,
     threadId: string | null = null,
     signal?: AbortSignal,
+    attachments: readonly string[] = [],
   ): Promise<ChatMessage> {
-    const content: SendRequest = threadId ? { requestId, text, threadId } : { requestId, text };
+    const content: SendRequest = { requestId, text };
+    if (threadId) content.threadId = threadId;
+    if (attachments.length > 0) content.attachments = [...attachments];
     return valid(
       (await this.#json('POST', `${conversationPath(id)}/messages`, { content, signal })).body,
       isChatMessage,
@@ -426,6 +436,48 @@ export class Api {
       `${conversationPath(id)}/messages/${encodeURIComponent(messageId)}`,
       {},
     );
+  }
+
+  /** A file to send with a message. Until then only the own user sees it. No time limit: `signal` stops it. */
+  async uploadAttachment(
+    id: string,
+    file: Blob,
+    name: string,
+    progress?: Progress,
+    signal?: AbortSignal,
+  ): Promise<Attachment> {
+    const answer = await this.#upload({
+      url: `${this.#baseUrl}/api/v1${conversationPath(id)}/attachments?name=${encodeURIComponent(name)}`,
+      headers: {
+        ...this.#authorization(),
+        'Content-Type': file.type || 'application/octet-stream',
+      },
+      body: file,
+      signal: signal ?? new AbortController().signal,
+      progress,
+    }).catch(() => {
+      throw new ApiError(0, 'unreachable');
+    });
+    if (answer.status >= 200 && answer.status < 300) return valid(parse(answer.text), isAttachment);
+    const body = (() => {
+      try {
+        return JSON.parse(answer.text) as { type?: string };
+      } catch {
+        return {};
+      }
+    })();
+    throw new ApiError(answer.status, body.type ?? 'unknown', retryAfter(answer.retryAfter));
+  }
+
+  /** Takes back an own upload that was not sent. */
+  async removeAttachment(id: string, attachmentId: string): Promise<void> {
+    await this.#json('DELETE', attachmentPath(id, attachmentId), {});
+  }
+
+  /** For a link or a picture on the own page: the browser sends its cookie. `inline` shows a picture instead of
+   * downloading it. */
+  attachmentUrl(id: string, attachmentId: string, inline = false): string {
+    return `${this.#baseUrl}/api/v1${attachmentPath(id, attachmentId)}${inline ? '?inline=true' : ''}`;
   }
 
   /** The other members see for a few seconds that the user is typing. Nothing is saved. */
@@ -584,11 +636,12 @@ export class Api {
     }
   }
 
+  #authorization(): Record<string, string> {
+    return this.#token ? { Authorization: `Bearer ${this.#token}` } : {};
+  }
+
   #send(method: string, path: string, request: ApiRequest) {
-    const headers: Record<string, string> = {};
-    if (this.#token) {
-      headers.Authorization = `Bearer ${this.#token}`;
-    }
+    const headers = this.#authorization();
     if (request.file) {
       headers['Content-Type'] = request.file.type;
     } else if (request.content !== undefined) {
@@ -643,13 +696,13 @@ export async function problem(response: Response) {
 }
 
 function errorFrom(response: Response, type = 'unknown') {
-  const seconds = Number(response.headers.get('Retry-After') ?? 0);
-  return new ApiError(
-    response.status,
-    type,
-    // A longer wait would make the timer fire at once, and the client ask again and again.
-    Number.isFinite(seconds) ? Math.min(Math.max(0, seconds) * 1000, longestTimer) : 0,
-  );
+  return new ApiError(response.status, type, retryAfter(response.headers.get('Retry-After')));
+}
+
+/** In milliseconds. A longer wait would make the timer fire at once, and the client ask again and again. */
+function retryAfter(header: string | null) {
+  const seconds = Number(header ?? 0);
+  return Number.isFinite(seconds) ? Math.min(Math.max(0, seconds) * 1000, longestTimer) : 0;
 }
 
 /** Counts from the moment of sending, so that the client is never later than the server. */
@@ -664,3 +717,6 @@ function withDeadline(call: CallData | null, sentAt: number): Call | null {
 }
 
 const conversationPath = (id: string) => `/conversations/${encodeURIComponent(id)}`;
+
+const attachmentPath = (id: string, attachmentId: string) =>
+  `${conversationPath(id)}/attachments/${encodeURIComponent(attachmentId)}`;

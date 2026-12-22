@@ -25,6 +25,7 @@ flowchart LR
         I[Ingress controller<br>HTTPS] -- "8090" --> N[Nexus]
         I -- "8091" --> N
         N --> D[("PostgreSQL<br>volume")]
+        N --> F[("Files<br>volume")]
     end
     N -- "asks for a meeting" --> M[Meety]
 ```
@@ -37,7 +38,7 @@ flowchart LR
 | [verify.sh](verify.sh) | Checks an installation from outside |
 
 - **Nexus runs once.** A second server on the same database stops with exit code 4, so an update takes it away for some seconds.
-- **Everything is in the volume of PostgreSQL.** Nexus itself keeps nothing.
+- **Everything is in the volume of PostgreSQL**, except the files in messages: they are in the claim `meety-nexus-files`.
 - Both run without root and with a read-only file system, and fit the profile `restricted` of Pod Security.
 - Only the ingress controller reaches Nexus, and only Nexus reaches the database.
 
@@ -47,7 +48,7 @@ flowchart LR
 |---|---|
 | An ingress controller. The example is for Traefik, as in k3s | HTTPS, and the event stream |
 | cert-manager with a ClusterIssuer, here `letsencrypt`, or certificates of your own | Browsers need HTTPS |
-| A default StorageClass | The volume of PostgreSQL, 2 GB |
+| A default StorageClass | The volume of PostgreSQL, 2 GB, and the one for files, 10 GB |
 | A network that enforces NetworkPolicy (k3s does) | Otherwise every pod can reach Nexus and the database |
 | The controller sees the real addresses of the callers: `externalTrafficPolicy: Local` at its Service | Nexus limits attempts to sign in for each address. Otherwise all people share one limit, and the filter for Nexus Admin does not work |
 | Two names in the DNS that lead to the cluster | Nexus and Nexus Admin |
@@ -234,6 +235,10 @@ kubectl -n meety-nexus scale deploy/meety-nexus --replicas 1
 kubectl -n meety-nexus rollout status deploy/meety-nexus
 nexus cleanup --yes              # the function from "Install"
 ```
+
+**Files:** the image has no shell and no `tar`, so back up the claim `meety-nexus-files` with the tools of the cluster,
+for example snapshots of the StorageClass, after the database. Restore it with Nexus scaled to 0, together with the
+database of the same time; a database without its files shows them as lost.
 
 What to think of afterwards: [Operations](../../doc/operations.md#restore).
 

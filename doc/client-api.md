@@ -642,12 +642,15 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `PATCH /conversations/{id}/members/{user}` | `role` `owner` or `member` → `204`. Owners; the last owner stays one | `user-not-found`, `owners-only` |
 | `DELETE /conversations/{id}/members/{user}` | → `204`. Owners remove others, everybody can leave | `owners-only`, `direct-conversation` |
 | `GET /conversations/{id}/messages` | → `messages` (oldest first), `version`, `complete`. The newest page; `before={sequence}` for older ones, `since={version}` for changes; `limit` up to 100. Messages of the conversation; with `thread={message}` that message and its replies | `invalid-conversation`, `message-not-found` |
-| `POST /conversations/{id}/messages` | `requestId`, `text`, optional `threadId` (a reply) → `201` the message | `invalid-message`, `message-not-found`, `nested-thread`, `request-id-reused`, `too-many-requests` |
+| `POST /conversations/{id}/messages` | `requestId`, `text`, optional `threadId` (a reply), optional `attachments` (IDs of uploads) → `201` the message | `invalid-message`, `message-not-found`, `nested-thread`, `request-id-reused`, `attachment-not-found`, `too-many-attachments`, `files-unavailable`, `too-many-requests` |
 | `PATCH /conversations/{id}/messages/{message}` | `text` → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author` |
-| `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text | `message-not-found`, `not-the-author` |
+| `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text and files | `message-not-found`, `not-the-author` |
 | `PUT /conversations/{id}/messages/{message}/reactions` | `emoji`, `on` (`true` or `false`) → the message. Every member; repeating it changes nothing | `invalid-reaction`, `message-not-found`, `too-many-reactions`, `too-many-requests` |
 | `POST /conversations/{id}/typing` | optional `threadId` → `204`. Nothing is saved; the other members get the event `typing` | `message-not-found`, `too-many-requests` |
 | `PUT /conversations/{id}/read` | `upTo` (a sequence) → `204`, on all devices of the user | `invalid-conversation` |
+| `POST /conversations/{id}/attachments?name={name}` | the file as the body, its type as `Content-Type` → `201` the file | `invalid-attachment`, `file-too-large`, `quota-exceeded`, `attachment-refused`, `storage-full`, `files-unavailable`, `switched-off`, `too-many-requests` |
+| `GET /conversations/{id}/attachments/{attachment}` | → the bytes, as a download; `inline=true` shows a picture. Ranges work | `attachment-not-found`, `attachment-lost`, `files-unavailable`, `switched-off` |
+| `DELETE /conversations/{id}/attachments/{attachment}` | → `204`. Takes back an own upload that was not sent | `attachment-not-found`, `switched-off` |
 
 ```json
 {
@@ -656,7 +659,8 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   "kind": "text", "text": "See you at ten.", "createdAt": "2026-12-21T09:58:02.114+00:00",
   "editedAt": null, "deletedAt": null, "changedIn": 57,
   "threadId": null, "replies": 2, "lastReplyAt": "2026-12-21T10:03:40.551+00:00",
-  "reactions": [{ "emoji": "👍", "count": 2, "mine": true, "users": ["4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "9d1c5e70-3a8b-4f0e-b7a2-6c2f1e8d4b13"] }]
+  "reactions": [{ "emoji": "👍", "count": 2, "mine": true, "users": ["4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "9d1c5e70-3a8b-4f0e-b7a2-6c2f1e8d4b13"] }],
+  "attachments": [{ "id": "0193f1c2-6a01-7b22-8c11-2f4e5d6a7b8c", "name": "plan.png", "contentType": "image/png", "size": 48213, "width": 800, "height": 600, "available": true }]
 }
 ```
 
@@ -692,6 +696,31 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 - **Typing:** while the user types, send `POST /typing` at most every 3 seconds, with `threadId` in a thread. Show
   "… is typing" for about 6 seconds after the last `typing` event of a member, and stop when their message arrives.
 - `author` is `null` when that account was deleted.
+
+#### Files
+
+Servers with `features.attachments` in `GET /account` take files with messages; it gives `maxFileBytes`,
+`maxPerMessage` and `quotaBytes`. Without it, hide everything about files.
+
+1. **Upload** each file: `POST /conversations/{id}/attachments?name={file name}` with the bytes as the body and the
+   type of the file as `Content-Type`. The answer is the file with its `id`. Until it is sent only the own user sees
+   it; files not sent within a day are removed, and `DELETE` takes one back at once.
+2. **Send** the message with `attachments`: the IDs, at most `maxPerMessage`. With files `text` may be empty. A file
+   belongs to one message; deleting the message deletes its files.
+
+- **Showing:** `attachments` of a message come in the order of their upload. Pictures have `width` and `height`
+  when the server could read them, so the space can be kept before they load. Show `name` and `size`, never trust the
+  name for anything else.
+- **Downloading:** `GET …/attachments/{attachment}` with the token or the cookie of the browser, so a plain link or an
+  `<img>` works on the own page. It comes as a download; with `inline=true` PNG, JPEG, GIF and WebP pictures come to be
+  shown. Other types always come as a download, with rules that keep the page from running anything in them.
+- **Lost files:** if the server lost the bytes of a file, it stays in the message with `available: false`, and
+  downloading answers `410 attachment-lost`. Show it greyed, without a link. A message whose file is found lost
+  changes, so `since` brings it again.
+- **Quota:** all files of a user, sent or not, count towards `quotaBytes`, from the start of an upload. Files of
+  deleted messages and conversations stop counting.
+- **Unavailable:** `503 files-unavailable` means the operator's file store cannot be used at the moment; messages
+  still work. Try again later.
 
 ### History
 
@@ -838,6 +867,15 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `owners-only` | 409 | Only owners can do this, and the last owner stays one |
 | `direct-conversation` | 409 | A direct conversation has always the same two members and no name |
 | `too-many-members` | 409 | The group would have more members than the server allows (100 by default) |
+| `invalid-attachment` | 400 | `name` is missing or has no visible characters |
+| `attachment-not-found` | 404 | No such file that the own user can see, or one to send that is not an own upload, not finished, or sent already |
+| `attachment-lost` | 410 | The server does not have the bytes of the file any more |
+| `attachment-refused` | 422 | The operator does not accept this file; `title` says why |
+| `too-many-attachments` | 409 | More files than a message may have |
+| `file-too-large` | 413 | Larger than `maxFileBytes` |
+| `quota-exceeded` | 409 | The files of the user would take more than `quotaBytes` |
+| `storage-full` | 507 | The server has no room for the file |
+| `files-unavailable` | 503 | The file store cannot be used at the moment; messages still work |
 
 **`409` about a call is no error.** Somebody else was first. The answer
 contains the same fields as a success, so continue with them:
@@ -871,6 +909,7 @@ of Nexus, and malformed JSON gets a plain `400`.
 | Conversations created | 30 an hour | User |
 | Notices of typing | 40 a minute, not adjustable | User |
 | Reactions | 60 a minute, not adjustable | User |
+| Uploads of files | 30 a minute | User |
 | Media credentials | 30 a minute, not adjustable | User |
 | Event streams | 10 at the same time | Device |
 

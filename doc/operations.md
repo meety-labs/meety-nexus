@@ -87,15 +87,16 @@ tables and stops.
 
 ## Back up
 
-Two things belong to a backup: **the database and `.env`**. Without the
+Three things belong to a backup: **the database, the files of messages and `.env`**. Without the
 passwords and keys in `.env` you can restore, but have to repair it by hand.
 
 ```bash
 ./backup.sh
 ```
 
-It saves both to `backups/` while Nexus goes on, and keeps the last 14. For
-every night, in `crontab -e`:
+It saves them to `backups/` while Nexus goes on, and keeps the last 14, of the files the last 3:
+they can take much room. The files come after the database, so every file that the database knows is in the
+same backup, or was deleted meanwhile. For every night, in `crontab -e`:
 
 ```
 20 3 * * * /opt/meety-nexus/deploy/compose/backup.sh >>/var/log/nexus-backup.log 2>&1
@@ -144,6 +145,18 @@ docker compose up -d --wait
 # 6. When everything is right
 docker compose exec -T database dropdb -U nexus nexus_before_restore
 ```
+
+**The files** go back after step 2, while Nexus is stopped. The volume is the one
+that `docker volume ls` shows as `<installation>_files`:
+
+```bash
+# The image of Nexus has no shell, so a small one does it.
+docker run --rm -v meety-nexus_files:/restore -v "$PWD/backups:/backups:ro" busybox sh -c \
+  'rm -rf /restore/* && tar -xf /backups/2026-12-11-0320.files.tar -C /tmp && cp -a /tmp/files/. /restore/ && chown -R 1654:1654 /restore'
+```
+
+A database restored without its files shows the files as lost; files without the database are removed by Nexus
+only if the database knows them. Keep the two from the same backup.
 
 **On a new server:** copy the folder with its `.env`, start only the database
 with `docker compose up -d --wait database`, and begin with step 1. The empty
@@ -204,7 +217,7 @@ If somebody may have had a copy of **the server, the database or `.env`**:
 | Address | Meaning |
 |---|---|
 | `/health/live` | The process answers |
-| `/health/ready` | It can work: the database answers, and this server owns it. Checked every 5 seconds |
+| `/health/ready` | It can work: the database answers, and this server owns it. Checked every 5 seconds. `Degraded` while files are switched on but their store cannot be used; messages still work |
 | `/version` | Product, version and commit |
 
 They need no sign-in. Use `https://<your address>/health/ready` for monitoring.
