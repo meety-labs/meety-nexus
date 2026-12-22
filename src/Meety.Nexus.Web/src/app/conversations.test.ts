@@ -75,6 +75,8 @@ function fakeApi() {
     pages: [] as (MessagePage | ApiError)[],
     sends: [] as (ApiError | null)[],
     details: details() as ConversationDetails | ApiError,
+    /** Holds the answer to marking as read until it resolves. */
+    readGate: null as Promise<void> | null,
   };
   const api = {
     conversations: () => {
@@ -99,7 +101,7 @@ function fakeApi() {
     },
     markRead: (_id: string, upTo: number) => {
       calls.read.push(upTo);
-      return Promise.resolve();
+      return answers.readGate ?? Promise.resolve();
     },
   } as unknown as Api;
   return { api, calls, answers };
@@ -237,6 +239,27 @@ test('what was on a visible screen counts as read, once', async () => {
   conversations.follow(2);
   await settle();
   expect(calls.read).toEqual([2]);
+});
+
+test('what comes while it is marking as read is marked right afterwards', async () => {
+  const { conversations, calls, answers } = start();
+  let answer: () => void = () => undefined;
+  answers.readGate = new Promise<void>((resolve) => (answer = resolve));
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(1)], version: 1, complete: true });
+  conversations.open('c');
+  await settle();
+  expect(calls.read).toEqual([1]);
+
+  answers.details = details(0);
+  answers.pages.push({ messages: [message(2)], version: 2, complete: true });
+  conversations.follow(2);
+  await settle();
+  expect(calls.read).toEqual([1]); // Still waiting for the answer.
+  answers.readGate = null;
+  answer();
+  await settle();
+  expect(calls.read).toEqual([1, 2]);
 });
 
 test('a conversation without the user is gone, and closing forgets it', async () => {

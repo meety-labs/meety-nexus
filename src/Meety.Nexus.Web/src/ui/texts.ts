@@ -135,6 +135,18 @@ export const toneNames: Record<RingTone, string> = {
 };
 
 /** The name, or the other people: "Bob, Carol +2". */
+/** The title of a conversation on the screen, named as in the list: up to three others. */
+export function chatTitle(
+  details: {
+    name?: string | null;
+    members: readonly { user: { id: string; displayName: string } }[];
+  },
+  me: string,
+) {
+  const others = details.members.filter(({ user }) => user.id !== me).map(({ user }) => user);
+  return conversationTitle(details.name ?? null, others.slice(0, 3), details.members.length);
+}
+
 export function conversationTitle(
   name: string | null,
   others: readonly { displayName: string }[],

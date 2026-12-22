@@ -9,17 +9,21 @@ export function PersonAvatar({
   person: { id, displayName, picture },
   online,
   size,
+  shape,
 }: {
   person: { id: string; displayName: string; picture?: string | null };
   /** Known to be connected. Say it in a text, too. */
   online?: boolean;
-  size?: 'compact' | 'large';
+  size?: 'compact' | 'small' | 'large';
+  /** Round in a stack of several people. */
+  shape?: 'round';
 }) {
   return (
     <Avatar
       name={displayName}
       toneKey={id}
       size={size}
+      shape={shape}
       online={online}
       picture={pictureAddress(id, picture)}
     />

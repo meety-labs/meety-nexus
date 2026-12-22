@@ -1,37 +1,16 @@
-import {
-  ApiError,
-  waitAfter,
-  type Api,
-  type ChatMessage,
-  type ConversationDetails,
-  type ConversationSummary,
-  type Typing,
+import type {
+  Api,
+  ChatMessage,
+  ConversationDetails,
+  ConversationSummary,
+  Typing,
 } from '../protocol';
 import type { Platform } from './platform';
-import { pause, repeat, untilVisible } from './work';
+import { Timeline, type TimelineState } from './timeline';
+import { placeOf, TypingBoard } from './typing';
+import { repeat, untilVisible } from './work';
 
-/** A message that the server has not confirmed yet. */
-export interface Outgoing {
-  requestId: string;
-  text: string;
-  /** The problem type of a refusal. It waits for `resend` or `discard`; the ones after it wait, too. */
-  refused: string | null;
-}
-
-/** Messages on the screen: of a conversation, or of one thread in it. */
-export interface TimelineState {
-  /** Oldest first, also deleted ones, which have no text. In a thread the first one is the message it answers. */
-  messages: readonly ChatMessage[];
-  loaded: boolean;
-  /** There are older messages that the user may read. */
-  older: boolean;
-  /** In the order in which they are sent. */
-  outbox: readonly Outgoing[];
-  /** It does not exist, or the user may not see it (any more). */
-  gone: boolean;
-  /** The IDs of members who are typing here now. */
-  typing: readonly string[];
-}
+export type { Outgoing, TimelineState } from './timeline';
 
 export interface ThreadState extends TimelineState {
   /** The message of the conversation that the thread answers. */
@@ -64,246 +43,6 @@ export const noConversations: ConversationsState = {
   open: null,
 };
 
-const emptyTimeline: TimelineState = {
-  messages: [],
-  loaded: false,
-  older: false,
-  outbox: [],
-  gone: false,
-  typing: [],
-};
-
-/** How long a notice of typing counts; members repeat it while they type. */
-export const typingShown = 6_000;
-/** How long after a message a notice of typing from its writer is taken as late. */
-const typingLate = 2_000;
-/** How often the own typing is told. */
-export const typingTold = 3_000;
-
-/** Statuses after which another attempt may succeed. */
-const passing = (error: ApiError) =>
-  error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500;
-
-/**
- * The messages of the conversation, or of one thread: fetched, caught up with the changes since the
- * version on the screen, and sent in order from an outbox.
- */
-class Timeline {
-  readonly #api: Api;
-  readonly #random: () => number;
-  readonly #id: string;
-  readonly #thread: string | null;
-  readonly #changed: (state: TimelineState) => void;
-  /** Messages not shown before; `first` for the first page. */
-  readonly #heard: (messages: readonly ChatMessage[], first: boolean) => void;
-  readonly #life = new AbortController();
-  #loading = new AbortController();
-  #state: TimelineState;
-  #version: number | null = null;
-  #sending = false;
-  #toldTyping = -Infinity;
-
-  constructor(
-    api: Api,
-    random: () => number,
-    id: string,
-    thread: string | null,
-    changed: (state: TimelineState) => void,
-    heard: (messages: readonly ChatMessage[], first: boolean) => void,
-  ) {
-    this.#api = api;
-    this.#random = random;
-    this.#id = id;
-    this.#thread = thread;
-    this.#changed = changed;
-    this.#heard = heard;
-    this.#state = emptyTimeline;
-  }
-
-  get state() {
-    return this.#state;
-  }
-
-  get id() {
-    return this.#id;
-  }
-
-  /** The message whose thread it is; `null` for the conversation. */
-  get thread() {
-    return this.#thread;
-  }
-
-  /** Ends when it is closed. */
-  get signal() {
-    return this.#life.signal;
-  }
-
-  /** The changes since what is on the screen. `before` runs first in the same attempt. */
-  async fetch(before?: (signal: AbortSignal) => Promise<void>) {
-    this.#loading.abort();
-    const loading = (this.#loading = new AbortController());
-    const signal = AbortSignal.any([loading.signal, this.#life.signal]);
-    await repeat(signal, this.#random, async () => {
-      try {
-        await before?.(signal);
-        const since = this.#version;
-        const thread = this.#thread;
-        let page = await this.#api.messages(
-          this.#id,
-          since === null ? { thread } : { since, thread },
-          signal,
-        );
-        // Too many changes: the newest page again, without the older ones.
-        const fresh = since === null || !page.complete;
-        if (since !== null && !page.complete) {
-          page = await this.#api.messages(this.#id, { thread }, signal);
-        }
-        if (signal.aborted) return;
-        this.#version = page.version;
-        const known = new Set(this.#state.messages.map(({ id }) => id));
-        const news = page.messages.filter(({ id }) => !known.has(id));
-        const messages = fresh ? page.messages : merged(this.#state.messages, page.messages);
-        this.#set({
-          ...this.#state,
-          messages,
-          older: fresh ? !page.complete && page.messages.length > 0 : this.#state.older,
-          loaded: true,
-          gone: false,
-        });
-        if (news.length > 0) this.#heard(news, fresh);
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 404 && !signal.aborted) {
-          this.#set({ ...this.#state, loaded: true, gone: true, outbox: [] });
-        }
-        throw error;
-      }
-    });
-  }
-
-  async older() {
-    const first = this.#state.messages[0];
-    if (!first || !this.#state.older) return;
-    const page = await this.#api.messages(
-      this.#id,
-      { before: first.sequence, thread: this.#thread },
-      this.#life.signal,
-    );
-    if (this.#life.signal.aborted) return;
-    this.#set({
-      ...this.#state,
-      messages: merged(this.#state.messages, page.messages),
-      older: !page.complete,
-    });
-  }
-
-  send(text: string) {
-    const outgoing: Outgoing = { requestId: crypto.randomUUID(), text, refused: null };
-    this.#set({ ...this.#state, outbox: [...this.#state.outbox, outgoing] });
-    this.#toldTyping = -Infinity; // The next typing is new.
-    void this.#drain();
-  }
-
-  resend(requestId: string) {
-    this.#changeOutbox(requestId, (item) => ({ ...item, refused: null }));
-    void this.#drain();
-  }
-
-  discard(requestId: string) {
-    this.#set({
-      ...this.#state,
-      outbox: this.#state.outbox.filter((item) => item.requestId !== requestId),
-    });
-    void this.#drain();
-  }
-
-  /** A message changed by the user. */
-  show(message: ChatMessage) {
-    if (this.#state.messages.some(({ id }) => id === message.id)) {
-      this.#set({ ...this.#state, messages: merged(this.#state.messages, [message]) });
-    }
-  }
-
-  /** The own user types: told at most every few seconds. */
-  typed(now: number) {
-    if (now - this.#toldTyping < typingTold) return;
-    this.#toldTyping = now;
-    this.#api.typing(this.#id, this.#thread).catch(() => undefined); // Only a notice.
-  }
-
-  /** Who of the others types here now. */
-  showTyping(users: readonly string[]) {
-    const same =
-      users.length === this.#state.typing.length &&
-      users.every((user, index) => this.#state.typing[index] === user);
-    if (!same) this.#set({ ...this.#state, typing: users });
-  }
-
-  close() {
-    this.#life.abort();
-    this.#loading.abort();
-  }
-
-  async #drain() {
-    if (this.#sending) return;
-    this.#sending = true;
-    try {
-      for (;;) {
-        const item = this.#state.outbox[0];
-        if (!item || item.refused !== null || this.#life.signal.aborted) return;
-        const message = await this.#deliver(item);
-        if (this.#life.signal.aborted || !message) return;
-        this.#set({
-          ...this.#state,
-          messages: merged(this.#state.messages, [message]),
-          outbox: this.#state.outbox.filter(({ requestId }) => requestId !== item.requestId),
-        });
-      }
-    } finally {
-      this.#sending = false;
-    }
-  }
-
-  /** @returns `null` when it was refused or stopped. */
-  async #deliver(item: Outgoing) {
-    const signal = this.#life.signal;
-    for (let failures = 1; !signal.aborted; failures++) {
-      try {
-        return await this.#api.sendMessage(
-          this.#id,
-          item.requestId,
-          item.text,
-          this.#thread,
-          signal,
-        );
-      } catch (error) {
-        if (signal.aborted) return null;
-        if (!(error instanceof ApiError)) throw error;
-        if (!passing(error)) {
-          this.#changeOutbox(item.requestId, (it) => ({ ...it, refused: error.type }));
-          return null;
-        }
-        await pause(Math.max(waitAfter(failures, this.#random), error.retryAfter), signal);
-      }
-    }
-    return null;
-  }
-
-  #changeOutbox(requestId: string, change: (item: Outgoing) => Outgoing) {
-    this.#set({
-      ...this.#state,
-      outbox: this.#state.outbox.map((item) =>
-        item.requestId === requestId ? change(item) : item,
-      ),
-    });
-  }
-
-  #set(state: TimelineState) {
-    if (this.#life.signal.aborted) return;
-    this.#state = state;
-    this.#changed(state);
-  }
-}
-
 /** The conversations of the user. The server says only that something has changed: then the list,
  * the conversation on the screen and its open thread are fetched again. */
 export class Conversations {
@@ -328,11 +67,9 @@ export class Conversations {
   #thread: Timeline | null = null;
   #details: ConversationDetails | null = null;
   #reading = false;
-  /** Who types where, until when: by conversation and thread (`''` for the conversation). */
-  #typing = new Map<string, Map<string, number>>();
-  #typingTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Until when notices of typing are late: by conversation, thread and writer. */
-  #written = new Map<string, number>();
+  /** Asked to mark as read while it was marking: once more afterwards. */
+  #readAgain = false;
+  readonly #typing: TypingBoard;
 
   constructor(
     api: Api,
@@ -352,6 +89,7 @@ export class Conversations {
     this.#now = now;
     this.#me = me;
     this.#incoming = incoming;
+    this.#typing = new TypingBoard(now, () => this.#showTyping());
   }
 
   /** The list is on the screen. @returns what ends the watching. */
@@ -451,26 +189,26 @@ export class Conversations {
 
   /** Older messages of the open conversation, or of its thread. */
   older(inThread = false) {
-    return (inThread ? this.#thread : this.#chat)?.older() ?? Promise.resolve();
+    return this.#timeline(inThread)?.older() ?? Promise.resolve();
   }
 
   /** Sends in order, and again after a failure, with the same request ID: nothing is sent twice. */
   send(text: string, inThread = false) {
-    (inThread ? this.#thread : this.#chat)?.send(text);
+    this.#timeline(inThread)?.send(text);
   }
 
   /** After a refusal. */
   resend(requestId: string, inThread = false) {
-    (inThread ? this.#thread : this.#chat)?.resend(requestId);
+    this.#timeline(inThread)?.resend(requestId);
   }
 
   discard(requestId: string, inThread = false) {
-    (inThread ? this.#thread : this.#chat)?.discard(requestId);
+    this.#timeline(inThread)?.discard(requestId);
   }
 
   /** The own user types in the conversation or its thread. */
   typed(inThread = false) {
-    (inThread ? this.#thread : this.#chat)?.typed(this.#now());
+    this.#timeline(inThread)?.typed(this.#now());
   }
 
   async edit(messageId: string, text: string) {
@@ -499,13 +237,7 @@ export class Conversations {
 
   /** From the event stream. */
   typing({ conversation, user, thread }: Typing) {
-    const key = `${conversation}|${thread ?? ''}`;
-    // A notice can come just after the message it was for.
-    if ((this.#written.get(`${key}|${user}`) ?? -Infinity) > this.#now()) return;
-    const users = this.#typing.get(key) ?? new Map<string, number>();
-    users.set(user, this.#now() + typingShown);
-    this.#typing.set(key, users);
-    this.#showTyping();
+    this.#typing.notice(placeOf(conversation, thread), user);
   }
 
   /** What the user has changed is fetched at once; the event stream would say it, too. */
@@ -562,8 +294,13 @@ export class Conversations {
   /** What somebody has seen on the screen counts as read, on all devices of the user. */
   async #markRead() {
     const chat = this.#chat;
-    if (this.#reading || !chat) return;
+    if (!chat) return;
+    if (this.#reading) {
+      this.#readAgain = true; // Messages may have come since it began.
+      return;
+    }
     this.#reading = true;
+    this.#readAgain = false;
     try {
       await untilVisible(this.#platform, chat.signal);
       const last = chat.state.messages.at(-1)?.sequence ?? 0;
@@ -583,6 +320,7 @@ export class Conversations {
       // The next change tries again.
     } finally {
       this.#reading = false;
+      if (this.#readAgain) void this.#markRead();
     }
   }
 
@@ -613,38 +351,21 @@ export class Conversations {
   /** Whoever has written has stopped typing. On the first page: whoever wrote last;
    * somebody who types on tells it again soon. */
   #wrote(timeline: Timeline, messages: readonly ChatMessage[], first: boolean) {
-    const key = `${timeline.id}|${timeline.thread ?? ''}`;
-    const until = this.#now() + typingLate;
-    for (const { author } of first ? messages.slice(-1) : messages) {
-      if (!author) continue;
-      this.#typing.get(key)?.delete(author.id);
-      if (!first) this.#written.set(`${key}|${author.id}`, until);
-    }
-    for (const [writer, quiet] of this.#written) {
-      if (quiet <= this.#now()) this.#written.delete(writer);
-    }
-    this.#showTyping();
+    const writers = (first ? messages.slice(-1) : messages).flatMap(({ author }) =>
+      author ? [author.id] : [],
+    );
+    this.#typing.wrote(placeOf(timeline.id, timeline.thread), writers, !first);
   }
 
   #showTyping() {
-    clearTimeout(this.#typingTimer);
-    const now = this.#now();
-    let next = Infinity;
-    for (const [key, users] of this.#typing) {
-      for (const [user, until] of users) {
-        if (until <= now) users.delete(user);
-        else next = Math.min(next, until);
-      }
-      if (users.size === 0) this.#typing.delete(key);
+    for (const timeline of [this.#chat, this.#thread]) {
+      timeline?.showTyping(this.#typing.at(placeOf(timeline.id, timeline.thread)));
     }
-    const here = (timeline: Timeline) => [
-      ...(this.#typing.get(`${timeline.id}|${timeline.thread ?? ''}`)?.keys() ?? []),
-    ];
-    if (this.#chat) this.#chat.showTyping(here(this.#chat));
-    if (this.#thread) this.#thread.showTyping(here(this.#thread));
-    if (next !== Infinity) {
-      this.#typingTimer = setTimeout(() => this.#showTyping(), next - now);
-    }
+  }
+
+  /** The conversation, or its open thread. */
+  #timeline(inThread: boolean) {
+    return inThread ? this.#thread : this.#chat;
   }
 
   #closeChat() {
@@ -653,9 +374,7 @@ export class Conversations {
     this.#chat = this.#thread = null;
     this.#details = null;
     this.#openFetched = null;
-    clearTimeout(this.#typingTimer);
     this.#typing.clear();
-    this.#written.clear();
   }
 
   /** The open conversation as its timelines have it now. */
@@ -678,16 +397,6 @@ export class Conversations {
     this.#state = state;
     this.#changed(state);
   }
-}
-
-/** By sequence; a newer state of a message replaces the older one. */
-function merged(known: readonly ChatMessage[], fresh: readonly ChatMessage[]): ChatMessage[] {
-  const byId = new Map(known.map((message) => [message.id, message]));
-  for (const message of fresh) {
-    const old = byId.get(message.id);
-    if (!old || old.changedIn <= message.changedIn) byId.set(message.id, message);
-  }
-  return [...byId.values()].sort((a, b) => a.sequence - b.sequence);
 }
 
 const unreadIn = (list: readonly ConversationSummary[]) =>
