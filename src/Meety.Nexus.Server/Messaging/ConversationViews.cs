@@ -95,5 +95,7 @@ public sealed record ConversationDetails(
     long VisibleAfter, long ReadUpTo, long LastSequence, long Version, DateTimeOffset CreatedAt);
 
 /// <summary>Messages, oldest first, and the version up to which they are complete. <c>Complete</c> is <c>false</c> for history
-/// when there are older messages, and for changes when there were too many.</summary>
-public sealed record MessagePage(IReadOnlyList<MessageView> Messages, long Version, bool Complete);
+/// when there are older messages, and for changes when there were too many. For a thread, <c>Root</c> is the message it answers,
+/// as it is now, with its count of replies, whatever page it is; the root is also among the messages of the oldest page and of the
+/// changes, as before.</summary>
+public sealed record MessagePage(IReadOnlyList<MessageView> Messages, long Version, bool Complete, MessageView? Root = null);

@@ -147,7 +147,8 @@ export function TimelineView({
       />,
     );
     if (thread && index === 0) {
-      const count = messages.length - 1 + outbox.length;
+      // The count of the server: older replies may not be loaded. Sent ones count before it knows them.
+      const count = Math.max(message.replies, messages.length - 1) + outbox.length;
       rows.push(
         <DayDivider key="replies">{count > 0 ? repliesText(count) : 'No replies yet'}</DayDivider>,
       );

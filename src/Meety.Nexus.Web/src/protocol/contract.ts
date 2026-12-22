@@ -317,10 +317,13 @@ export function isConversationDetails(value: unknown): value is ConversationDeta
   );
 }
 
+/** `root` is missing in answers of servers before 0.4.9. */
 export const isMessagePage = (value: unknown): value is MessagePage =>
   isListOf('messages', isChatMessage)(value) &&
   isCounter((value as Record<string, unknown>).version) &&
-  typeof (value as Record<string, unknown>).complete === 'boolean';
+  typeof (value as Record<string, unknown>).complete === 'boolean' &&
+  ((value as Record<string, unknown>).root == null ||
+    isChatMessage((value as Record<string, unknown>).root));
 
 /** Who is typing where: from the event stream. */
 export interface Typing {

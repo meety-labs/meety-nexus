@@ -54,10 +54,19 @@ public sealed partial class ConversationMessages(
 
                 visible = visible.Where(message => message.Id == root || message.ThreadId == root);
             }
+
             else
             {
                 visible = visible.Where(message => message.ThreadId == null);
             }
+
+            // The root of a thread with its count of replies now, apart from the page: it is in no page but the oldest.
+            MessageView? rootView = thread is { } shown
+                ? (await MessageViews.CompleteAsync(
+                    database, me,
+                    await MessageViews.Of(database, database.Messages.Where(message => message.Id == shown)).ToListAsync(cancellationToken).ConfigureAwait(false),
+                    cancellationToken).ConfigureAwait(false)).Single()
+                : null;
 
             if (since is { } version)
             {
@@ -65,11 +74,11 @@ public sealed partial class ConversationMessages(
                     .OrderBy(message => message.ChangedIn).Take(MaxChanges + 1))
                     .ToListAsync(cancellationToken).ConfigureAwait(false);
                 return changed.Count > MaxChanges
-                    ? (ConversationOutcome.Done, new MessagePage([], found.Version, Complete: false))
+                    ? (ConversationOutcome.Done, new MessagePage([], found.Version, Complete: false, rootView))
                     : (ConversationOutcome.Done, new MessagePage(
                         await MessageViews.CompleteAsync(database, me, [.. changed.OrderBy(message => message.Sequence)], cancellationToken)
                             .ConfigureAwait(false),
-                        found.Version, Complete: true));
+                        found.Version, Complete: true, rootView));
             }
 
             if (before is { } sequence)
@@ -83,7 +92,7 @@ public sealed partial class ConversationMessages(
             return (ConversationOutcome.Done, new MessagePage(
                 await MessageViews.CompleteAsync(database, me, [.. page.Take(limit).OrderBy(message => message.Sequence)], cancellationToken)
                     .ConfigureAwait(false),
-                found.Version, Complete: page.Count <= limit));
+                found.Version, Complete: page.Count <= limit, rootView));
         }, cancellationToken);
     }
 

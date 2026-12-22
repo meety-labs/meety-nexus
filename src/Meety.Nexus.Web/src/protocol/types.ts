@@ -108,4 +108,6 @@ export interface MessagePage {
   messages: ChatMessage[];
   version: number;
   complete: boolean;
+  /** For a thread: the message it answers, as it is now, in every answer; missing from servers before 0.4.9. */
+  root?: ChatMessage | null;
 }

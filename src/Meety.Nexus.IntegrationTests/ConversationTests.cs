@@ -198,6 +198,40 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Contains(messages[2], (await MessagesAsync(scene.Bob, id)).Select(message => message.GetProperty("id").GetGuid()));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(49)]
+    [InlineData(50)]
+    [InlineData(101)]
+    public async Task Thread_ComesWithItsRoot_WhateverThePage(int replies)
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
+        Guid root = (await SendAsync(scene.Alice, id, "Root")).Body.GetProperty("id").GetGuid();
+        await PostgresServer.ExecuteAsync(scene.Connection, $"""
+            INSERT INTO messages (id, conversation_id, sequence, author_id, request_id, kind, text, created_at, changed_in, replies, thread_id)
+            SELECT gen_random_uuid(), '{id}', n + 1, '{scene.Bob.User}', gen_random_uuid(), 'text', 'Reply ' || n, now(), n + 2, 0, '{root}'
+            FROM generate_series(1, {replies}) AS n;
+            UPDATE messages SET replies = {replies}, changed_in = {replies + 2} WHERE id = '{root}';
+            UPDATE conversations SET last_sequence = {replies + 1}, version = {replies + 2} WHERE id = '{id}';
+            """);
+        string at = $"/api/v1/conversations/{id}/messages?thread={root}";
+
+        JsonElement newest = (await scene.Bob.GetAsync(at)).Body;
+        Assert.Equal((root, replies), (newest.GetProperty("root").GetProperty("id").GetGuid(), newest.GetProperty("root").GetProperty("replies").GetInt32()));
+        Guid[] shown = [.. newest.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("id").GetGuid())];
+        Assert.Equal(replies < 50, shown.Contains(root)); // As before: in the oldest page only.
+        Assert.Equal(replies < 50, newest.GetProperty("complete").GetBoolean());
+
+        JsonElement changes = (await scene.Bob.GetAsync($"{at}&since={replies + 2}")).Body;
+        Assert.Equal((root, 0), (changes.GetProperty("root").GetProperty("id").GetGuid(), changes.GetProperty("messages").GetArrayLength()));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{root}")).Status);
+        JsonElement deleted = (await scene.Bob.GetAsync(at)).Body.GetProperty("root");
+        Assert.Equal((JsonValueKind.Null, false), (deleted.GetProperty("text").ValueKind, deleted.GetProperty("deletedAt").ValueKind == JsonValueKind.Null));
+        Assert.Equal(JsonValueKind.Null, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("root").ValueKind);
+    }
+
     [Fact]
     public async Task LongHistory_ComesInPages_AndTooManyChangesSayStartAgain()
     {

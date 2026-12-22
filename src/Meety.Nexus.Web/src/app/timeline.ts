@@ -16,7 +16,8 @@ export type { Outgoing } from './outbox';
 
 /** Messages on the screen: of a conversation, or of one thread in it. */
 export interface TimelineState {
-  /** Oldest first, also deleted ones, which have no text. In a thread the first one is the message it answers. */
+  /** Oldest first, also deleted ones, which have no text. In a thread the first one is the message it answers, once it is
+   * known, whatever page of replies is loaded. */
   messages: readonly ChatMessage[];
   loaded: boolean;
   /** There are older messages that the user may read. */
@@ -63,6 +64,8 @@ export class Timeline {
   readonly #draft: DraftFiles;
   readonly #editDraft: DraftFiles;
   readonly #typing: OwnTyping;
+  /** In a thread: the message it answers, as the server last told it. */
+  #root: ChatMessage | null = null;
   #loading = new AbortController();
   #paging = new AbortController();
   #state: TimelineState;
@@ -92,7 +95,7 @@ export class Timeline {
       () => this.#set({ outbox: this.#outbox.items }),
       (message) => {
         this.#pages.add(message);
-        this.#set({ messages: this.#pages.rows, outbox: this.#outbox.items });
+        this.#set({ messages: this.#shown(), outbox: this.#outbox.items });
       },
     );
     this.#draft = new DraftFiles(api, id, () => this.#set({ files: this.#draft.files }), thumbnail);
@@ -139,7 +142,7 @@ export class Timeline {
         if (error instanceof ApiError && error.status === 404 && !signal.aborted) {
           this.#beginAgain();
           this.#outbox.clear();
-          this.#set({ messages: this.#pages.rows, loaded: true, gone: true });
+          this.#set({ messages: this.#shown(), loaded: true, gone: true });
         }
         throw error;
       }
@@ -165,8 +168,11 @@ export class Timeline {
     }
     if (signal.aborted) return true;
     const known = new Set(pages.rows.map(({ id }) => id));
-    if (!(first ? pages.newest(page, generation) : pages.changes(page, generation))) return false;
-    this.#set({ messages: pages.rows, older: pages.older, loaded: true, gone: false });
+    const replies = this.#replies(page);
+    if (!(first ? pages.newest(replies, generation) : pages.changes(replies, generation)))
+      return false;
+    this.#took(page);
+    this.#set({ messages: this.#shown(), older: pages.older, loaded: true, gone: false });
     const news = pages.rows.filter(({ id }) => !known.has(id));
     if (news.length > 0) this.#heard(news, first);
     return true;
@@ -178,7 +184,7 @@ export class Timeline {
    */
   restart(floor?: number) {
     this.#beginAgain(floor);
-    this.#set({ messages: this.#pages.rows, older: this.#pages.older });
+    this.#set({ messages: this.#shown(), older: this.#pages.older });
   }
 
   async older() {
@@ -188,8 +194,9 @@ export class Timeline {
     const { generation } = pages;
     const signal = AbortSignal.any([this.#paging.signal, this.#life.signal]);
     const page = await this.#api.messages(this.#id, { before, thread: this.#thread }, signal);
-    if (signal.aborted || !pages.olderPage(page, generation, before)) return;
-    this.#set({ messages: pages.rows, older: pages.older });
+    if (signal.aborted || !pages.olderPage(this.#replies(page), generation, before)) return;
+    this.#took(page);
+    this.#set({ messages: this.#shown(), older: pages.older });
   }
 
   /** Files for the next message: uploaded at once. */
@@ -245,8 +252,9 @@ export class Timeline {
 
   /** A message changed by the user. */
   show(message: ChatMessage) {
+    if (message.id === this.#root?.id) this.#root = newer(this.#root, message);
     this.#pages.update(message);
-    this.#set({ messages: this.#pages.rows });
+    this.#set({ messages: this.#shown() });
   }
 
   /** The own user types: told at most every few seconds. */
@@ -270,6 +278,27 @@ export class Timeline {
     this.#editDraft.close();
   }
 
+  /** In a thread: the replies of a page; the root is kept apart. */
+  #replies(page: MessagePage): MessagePage {
+    const root = this.#thread;
+    return root === null
+      ? page
+      : { ...page, messages: page.messages.filter(({ id }) => id !== root) };
+  }
+
+  /** In a thread: the root as the page has it, if it is newer. Servers before 0.4.9 send it only among the messages. */
+  #took(page: MessagePage) {
+    if (this.#thread === null) return;
+    const root = page.root ?? page.messages.find(({ id }) => id === this.#thread);
+    if (root) this.#root = this.#root ? newer(this.#root, root) : root;
+  }
+
+  /** The rows for the screen: in a thread its root first. */
+  #shown() {
+    const rows = this.#pages.rows;
+    return this.#root ? [this.#root, ...rows] : rows;
+  }
+
   /** A new generation of pages; an older page on its way is no longer wanted. */
   #beginAgain(floor?: number) {
     this.#paging.abort();
@@ -283,3 +312,6 @@ export class Timeline {
     this.#changed(this.#state);
   }
 }
+
+const newer = (known: ChatMessage, fresh: ChatMessage) =>
+  fresh.changedIn >= known.changedIn ? fresh : known;

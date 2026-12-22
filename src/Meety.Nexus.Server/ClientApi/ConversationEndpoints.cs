@@ -59,7 +59,9 @@ public static class ConversationEndpoints
     /// <param name="Version">Ask for the changes since it with `since`.</param>
     /// <param name="Complete">A page of history: `false` if there are older messages. Changes: `false` if there were too many; then
     /// load the newest page again.</param>
-    public sealed record MessagesAnswer(IReadOnlyList<MessageItem> Messages, long Version, bool Complete);
+    /// <param name="Root">For a thread: the message it answers as it is now, with its count of replies, in every answer. It is also
+    /// among the messages of the oldest page and of the changes. `null` for a conversation.</param>
+    public sealed record MessagesAnswer(IReadOnlyList<MessageItem> Messages, long Version, bool Complete, MessageItem? Root);
 
     /// <param name="User">Who.</param>
     /// <param name="Role">`owner` or `member`.</param>
@@ -310,7 +312,8 @@ public static class ConversationEndpoints
 
         (ConversationOutcome outcome, MessagePage? page) = await messages
             .MessagesAsync(context.Device(), id, thread, before, since, limit ?? ConversationMessages.PageSize, context.RequestAborted).ConfigureAwait(false);
-        return page is null ? Refused(outcome) : TypedResults.Ok(new MessagesAnswer([.. page.Messages.Select(Item)], page.Version, page.Complete));
+        return page is null ? Refused(outcome) : TypedResults.Ok(new MessagesAnswer(
+            [.. page.Messages.Select(Item)], page.Version, page.Complete, page.Root is { } root ? Item(root) : null));
     }
 
     private static async Task<IResult> SendAsync(Guid id, SendRequest? request, ConversationMessages messages, HttpContext context)

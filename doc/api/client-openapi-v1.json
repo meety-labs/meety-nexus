@@ -6225,7 +6225,8 @@
         "required": [
           "messages",
           "version",
-          "complete"
+          "complete",
+          "root"
         ],
         "type": "object",
         "properties": {
@@ -6244,6 +6245,17 @@
           "complete": {
             "type": "boolean",
             "description": "A page of history: `false` if there are older messages. Changes: `false` if there were too many; then load the newest page again."
+          },
+          "root": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "For a thread: the message it answers as it is now, with its count of replies, in every answer. It is also\n    among the messages of the oldest page and of the changes. `null` for a conversation.",
+                "$ref": "#/components/schemas/MessageItem"
+              }
+            ]
           }
         }
       },

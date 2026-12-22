@@ -641,7 +641,7 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `POST /conversations/{id}/members` | `users` → `204`. Owners of a group | `user-not-found`, `too-many-members`, `owners-only`, `direct-conversation` |
 | `PATCH /conversations/{id}/members/{user}` | `role` `owner` or `member` → `204`. Owners; the last owner stays one | `user-not-found`, `owners-only` |
 | `DELETE /conversations/{id}/members/{user}` | → `204`. Owners remove others, everybody can leave | `owners-only`, `direct-conversation` |
-| `GET /conversations/{id}/messages` | → `messages` (oldest first), `version`, `complete`. The newest page; `before={sequence}` for older ones, `since={version}` for changes; `limit` up to 100. Messages of the conversation; with `thread={message}` that message and its replies | `invalid-conversation`, `message-not-found` |
+| `GET /conversations/{id}/messages` | → `messages` (oldest first), `version`, `complete`, `root` (for a thread). The newest page; `before={sequence}` for older ones, `since={version}` for changes; `limit` up to 100. Messages of the conversation; with `thread={message}` that message and its replies | `invalid-conversation`, `message-not-found` |
 | `POST /conversations/{id}/messages` | `requestId`, `text`, optional `threadId` (a reply), optional `attachments` (IDs of uploads) → `201` the message | `invalid-message`, `message-not-found`, `nested-thread`, `request-id-reused`, `attachment-not-found`, `too-many-attachments`, `files-unavailable`, `too-many-requests` |
 | `PATCH /conversations/{id}/messages/{message}` | `text`, optional `attachments` (all files afterwards) → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author`, `attachment-not-found`, `too-many-attachments`, `files-unavailable` |
 | `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text and files | `message-not-found`, `not-the-author` |
@@ -689,7 +689,9 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 - **Threads:** a reply has `threadId`, the message of the conversation it answers; threads have one level. The
   conversation (`messages` without `thread`) has no replies; its messages show `replies` and `lastReplyAt`, and a new
   reply changes them, so `since` brings the message again. `messages?thread={id}` has the message and its replies, with
-  `before` and `since` as above. Replies neither move the conversation up in the list nor count as unread.
+  `before` and `since` as above. Every answer for a thread also has `root`, the message it answers as it is now, with
+  its `replies`: show it from there. Among `messages` it comes only in the oldest page and in changes. Replies neither
+  move the conversation up in the list nor count as unread.
 - **Reactions:** each member puts each emoji once on a message; `reactions` lists them in the order they were first
   put there, with `count`, whether the own user did (`mine`) and the IDs of the first 10 who did. One emoji per
   request, with its modifiers (skin tone, flag, keycap); at most 20 different ones on a message. A change of reactions

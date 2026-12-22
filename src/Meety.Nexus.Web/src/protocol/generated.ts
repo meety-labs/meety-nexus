@@ -399,6 +399,9 @@ export interface MessagesAnswer {
   version: number;
   /** A page of history: `false` if there are older messages. Changes: `false` if there were too many; then load the newest page again. */
   complete: boolean;
+  /** For a thread: the message it answers as it is now, with its count of replies, in every answer. It is also
+    among the messages of the oldest page and of the changes. `null` for a conversation. */
+  root: null | MessageItem;
 }
 
 export interface NotificationProviderAnswer {

@@ -14,8 +14,14 @@ All notable changes are recorded here. The format follows
   incomplete, changed or mixed set before a restore. Backups of earlier versions stay where they are; delete them by
   hand. The [restore](doc/operations.md#restore) uses the new names.
 
+### Added
+
+- Answers for a thread have `root`: the message it answers as it is now, with its count of replies, on every page.
+
 ### Fixed
 
+- A thread with more than 50 replies opened on a reply instead of the message it answers, and counted only the loaded
+  replies. The web client now shows the root from `root` once and first, with the count of the server.
 - In the web client, an edit to an older message made the next older page skip messages, and an older page that
   arrived after the history was cleared brought cleared messages back. The history now reads back from where its pages
   end, an older edit waits for its page, and answers from before a clear are dropped, also in an open thread.

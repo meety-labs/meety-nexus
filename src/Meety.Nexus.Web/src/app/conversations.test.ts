@@ -216,6 +216,38 @@ test('an edit to an older message leaves no gap in the history', async () => {
   expect(state()?.open?.messages[9]?.text).toBe('better');
 });
 
+test('a long thread shows its root once and first, whatever page of replies is loaded', async () => {
+  const { conversations, answers, state } = start();
+  const shown = () => state()?.open?.thread?.messages.map(({ sequence }) => sequence);
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(1)], version: 1, complete: true });
+  conversations.open('c');
+  await settle();
+
+  const root = message(1, { replies: 101, changedIn: 103 });
+  const reply = (sequence: number) => message(sequence, { threadId: root.id });
+  const replies = (from: number, to: number) =>
+    range(from, to).map(({ sequence }) => reply(sequence));
+  answers.pages.push({ messages: replies(53, 102), version: 103, complete: false, root });
+  conversations.openThread(root.id);
+  await settle();
+  expect(shown()?.slice(0, 2)).toEqual([1, 53]);
+  expect(state()?.open?.thread?.messages[0]?.replies).toBe(101);
+
+  answers.pages.push({ messages: replies(3, 52), version: 103, complete: false, root });
+  await conversations.older(true);
+  answers.pages.push({ messages: [root, reply(2)], version: 103, complete: true, root });
+  await conversations.older(true);
+  expect(shown()).toEqual([1, ...range(2, 102).map(({ sequence }) => sequence)]);
+
+  const edited = { ...root, text: 'better', changedIn: 104 };
+  answers.pages.push({ messages: [edited], version: 104, complete: true, root: edited });
+  conversations.follow(2);
+  await settle();
+  expect(shown()?.filter((sequence) => sequence === 1)).toHaveLength(1);
+  expect(state()?.open?.thread?.messages[0]?.text).toBe('better');
+});
+
 test('an open conversation catches up with what has changed, also with old messages', async () => {
   const { conversations, calls, answers, state } = start();
   conversations.follow(1);
