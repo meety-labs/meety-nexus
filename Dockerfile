@@ -33,6 +33,8 @@ ARG SOURCE_REVISION_ID=""
 ARG SOURCE_BRANCH=""
 ARG REPOSITORY_URL=""
 WORKDIR /src
+# The same analyzer settings as in CI: its paths start at src/, as they do from here.
+COPY .editorconfig /.editorconfig
 COPY src/global.json src/nuget.config src/Directory.Build.props src/Directory.Build.targets src/Directory.Packages.props ./
 COPY src/Meety.Nexus.Server/Meety.Nexus.Server.csproj src/Meety.Nexus.Server/packages.lock.json Meety.Nexus.Server/
 RUN dotnet restore Meety.Nexus.Server/Meety.Nexus.Server.csproj --locked-mode
