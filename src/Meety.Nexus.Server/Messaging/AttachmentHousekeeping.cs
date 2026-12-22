@@ -7,13 +7,22 @@ namespace Meety.Nexus.Server.Messaging;
 
 /// <summary>Keeps the file store in step with the database, once a minute: uploads that were cut off or never sent, and files
 /// whose message, conversation or uploader went, become <see cref="AttachmentState.Deleting"/>; then their bytes are deleted
-/// and after them their rows. Every step can be repeated, so a crash anywhere is repaired by the next round. Nothing is
-/// written to the store while it does not belong to this database.</summary>
+/// and after them their rows. Every step can be repeated, so a crash anywhere is repaired by the next round. Every hour a
+/// share of the files is verified, and once a day the store is swept and old quarantine emptied (<see cref="FileChecks"/>).
+/// Nothing is written to the store while it does not belong to this database.</summary>
 public sealed partial class AttachmentHousekeeping(
-    AttachmentStore store, Changes changes, DatabaseOwner owner, IOptions<AttachmentOptions> options, ILogger<AttachmentHousekeeping> logger)
-    : BackgroundService
+    AttachmentStore store, Changes changes, FileChecks checks, DatabaseOwner owner, IOptions<AttachmentOptions> options, TimeProvider time,
+    ILogger<AttachmentHousekeeping> logger) : BackgroundService
 {
     private static readonly TimeSpan Round = TimeSpan.FromMinutes(1);
+
+    private static readonly TimeSpan VerifyEvery = TimeSpan.FromHours(1);
+
+    private static readonly TimeSpan SweepEvery = TimeSpan.FromDays(1);
+
+    private DateTimeOffset _verifiedAt = DateTimeOffset.MinValue;
+
+    private DateTimeOffset _sweepLookedAt = DateTimeOffset.MinValue;
 
     /// <summary>An upload that took longer than this was cut off.</summary>
     private static readonly TimeSpan UploadTime = TimeSpan.FromHours(1);
@@ -31,6 +40,34 @@ public sealed partial class AttachmentHousekeeping(
         if (store.Available)
         {
             await DeleteAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The checks that are due: verification every hour, the sweep once a day (looked at every hour, as the last sweep
+    /// is in the database), each skipped while the store cannot be used.</summary>
+    private async Task CheckAsync(CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = time.GetUtcNow();
+        if (!store.Available)
+        {
+            return;
+        }
+
+        if (now - _verifiedAt >= VerifyEvery)
+        {
+            _verifiedAt = now;
+            await checks.VerifyAsync(await checks.HourlyShareAsync(cancellationToken).ConfigureAwait(false), lostOnly: false, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (now - _sweepLookedAt >= VerifyEvery)
+        {
+            _sweepLookedAt = now;
+            SweepRecord last = await checks.ReadSweepAsync(cancellationToken).ConfigureAwait(false);
+            if (last.SweptAt is null || now - last.SweptAt >= SweepEvery)
+            {
+                await checks.SweepAsync(dryRun: false, force: false, scheduled: true, cancellationToken).ConfigureAwait(false);
+                await checks.EmptyExpiredQuarantineAsync(now, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -52,6 +89,7 @@ public sealed partial class AttachmentHousekeeping(
                     if (owner.Current is not null)
                     {
                         await CleanAsync(stoppingToken).ConfigureAwait(false);
+                        await CheckAsync(stoppingToken).ConfigureAwait(false);
                     }
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)

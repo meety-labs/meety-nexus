@@ -21,8 +21,8 @@ public sealed record AttachmentLimits(long MaxFileBytes, int MaxPerMessage, long
 /// the two short changes never wrap the transfer. What a crash leaves behind is cleared by
 /// <see cref="AttachmentHousekeeping"/>.</summary>
 public sealed partial class Attachments(
-    ConversationAccess access, Changes changes, AttachmentStore store, IAttachmentPolicy policy, IUploadTransform transform,
-    IOptions<AttachmentOptions> options, ILogger<Attachments> logger)
+    ConversationAccess access, Changes changes, AttachmentStore store, FileStates states, IAttachmentPolicy policy,
+    IUploadTransform transform, IOptions<AttachmentOptions> options, ILogger<Attachments> logger)
 {
     private AttachmentOptions Settings => options.Value;
 
@@ -129,7 +129,7 @@ public sealed partial class Attachments(
         Stream? content = await store.Files.OpenReadAsync(found.StorageKey, cancellationToken).ConfigureAwait(false);
         if (content is null)
         {
-            await MarkLostAsync(found, cancellationToken).ConfigureAwait(false);
+            await states.MarkLostAsync(found, cancellationToken).ConfigureAwait(false);
             return (ConversationOutcome.AttachmentLost, null);
         }
 
@@ -194,31 +194,6 @@ public sealed partial class Attachments(
             .Where(file => file.MessageId == messageId && (file.State == AttachmentState.Ready || file.State == AttachmentState.Lost))
             .ExecuteUpdateAsync(set => set.SetProperty(file => file.State, AttachmentState.Deleting).SetProperty(file => file.StateSince, scope.Change.Now),
                 CancellationToken.None);
-
-    /// <summary>The store does not have the bytes any more: the file stays, as lost, and the members hear of it as a change
-    /// of its message.</summary>
-    internal async Task MarkLostAsync(Attachment file, CancellationToken cancellationToken)
-    {
-        if (file.ConversationId is not { } conversation)
-        {
-            return; // Without its conversation it goes anyway.
-        }
-
-        await access.AsSystemAsync(conversation, async scope =>
-        {
-            int marked = await scope.Database.Attachments.Where(row => row.Id == file.Id && row.State == AttachmentState.Ready)
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AttachmentState.Lost).SetProperty(row => row.StateSince, scope.Change.Now),
-                    CancellationToken.None).ConfigureAwait(false);
-            if (marked == 1 && file.MessageId is { } messageId)
-            {
-                long version = scope.Advance();
-                await scope.Database.Messages.Where(row => row.Id == messageId)
-                    .ExecuteUpdateAsync(set => set.SetProperty(row => row.ChangedIn, version), CancellationToken.None).ConfigureAwait(false);
-            }
-        }, cancellationToken).ConfigureAwait(false);
-        Metrics.AttachmentsLost.Add(1);
-        Lost(logger, file.Id);
-    }
 
     /// <summary>The file if the user sees it: an own one not sent yet, or one of a message that is not deleted and, with its
     /// thread, not cleared away for the user.</summary>
@@ -319,9 +294,6 @@ public sealed partial class Attachments(
         }
 #pragma warning restore CA1031
     }
-
-    [LoggerMessage(EventId = 2032, Level = LogLevel.Warning, Message = "The file {Id} is lost: the file store does not have it")]
-    private static partial void Lost(ILogger logger, Guid id);
 
     [LoggerMessage(EventId = 2033, Level = LogLevel.Warning, Message = "A failed upload of {Id} is left to housekeeping")]
     private static partial void NotCleanedUp(ILogger logger, Guid id, Exception exception);

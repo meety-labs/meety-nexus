@@ -224,6 +224,10 @@ namespace Meety.Nexus.Server.Storage.Migrations
 
                     NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("UploaderId"), new[] { "Size", "State" });
 
+                    b.HasIndex("VerifiedAt")
+                        .HasDatabaseName("ix_attachments_verification")
+                        .HasFilter("state IN ('ready', 'lost')");
+
                     b.ToTable("attachments", null, t =>
                         {
                             t.HasCheckConstraint("ck_attachments_key", "(key_id IS NULL) = (wrapped_key IS NULL)");
@@ -648,6 +652,54 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.ToTable("file_store", null, t =>
                         {
                             t.HasCheckConstraint("ck_file_store_one_row", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.FileSweep", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Listed")
+                        .HasColumnType("integer")
+                        .HasColumnName("listed");
+
+                    b.Property<int>("Moved")
+                        .HasColumnType("integer")
+                        .HasColumnName("moved");
+
+                    b.Property<int>("Orphans")
+                        .HasColumnType("integer")
+                        .HasColumnName("orphans");
+
+                    b.Property<DateTimeOffset?>("PausedSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paused_since");
+
+                    b.Property<DateTimeOffset?>("SweptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("swept_at");
+
+                    b.Property<bool>("Tripped")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tripped");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("file_sweep", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_file_sweep_one_row", "id = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = (short)1,
+                            Listed = 0,
+                            Moved = 0,
+                            Orphans = 0,
+                            Tripped = false
                         });
                 });
 

@@ -237,6 +237,18 @@ administrator that it is about.
 
 When to use them: [After an incident](operations.md#after-an-incident).
 
+### Files in messages
+
+| Request | Answer | Problems |
+|---|---|---|
+| `GET /files` | `enabled`, `available`, `problem`, `space` (`freeBytes`, `totalBytes`), `states` (`state`, `count`, `bytes`), `unchecked` and `oldestCheckAt` (verification), `quarantine` (`count`, `bytes`, `oldestAt`), `sweep` (`pausedSince`, `sweptAt`, `last`: `listed`, `orphans`, `moved`, `tripped`), `topUsers` (`userId`, `loginName`, `displayName`, `files`, `bytes`), `settings`. Never names or content of files | |
+| `POST /files/verify` | `lostOnly` → `checked`, `lost`, `found`. Missing bytes make a file lost, bytes that are back make it ready | `files-unavailable` |
+| `POST /files/sweep` | `dryRun`, `force` → `listed`, `orphans`, `moved`, `tripped`. Sets aside objects without a record, older than `graceHours`; with more than 1,000 or 5% of the store nothing moves without `force` | `confirmation-required` (not for a dry run), `files-unavailable` |
+| `POST /files/quarantine/restore` | `restored`, `found`: objects put back, and lost files ready again | `files-unavailable` |
+| `POST /files/quarantine/empty` | `deleted`. Otherwise objects go after `quarantineDays` | `confirmation-required`, `files-unavailable` |
+
+How they work together: [Files](operations.md#files-in-messages).
+
 Creating, resetting and removing administrators, and new encryption keys, exist
 only on the command line. They are not part of this API.
 
@@ -260,6 +272,7 @@ The format is the one of the [Client API](client-api.md#problems). Decide by
 | `email-taken` | 409 | Another user has this address |
 | `picture-not-found` | 404 | None, or not this version any more |
 | `switched-off` | 403 | No mail server is set, so nothing can be sent |
+| `files-unavailable` | 503 | The file store cannot be used; `GET /files` says why |
 | `user-disabled` | 409 | Enable the user first |
 | `invalid-expiry` | 400 | An invitation ends between 15 minutes and 30 days from now |
 | `invitation-not-found` | 404 | No such invitation, or housekeeping has deleted it |

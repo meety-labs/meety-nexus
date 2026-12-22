@@ -1577,6 +1577,271 @@
           }
         ]
       }
+    },
+    "/admin/v1/files": {
+      "get": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "Files in messages and their store",
+        "description": "Counts and bytes by state, the room of the store, what is set aside, the last sweep, and the users with the most bytes.",
+        "operationId": "Files",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/files/verify": {
+      "post": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "Check the files in the store now",
+        "description": "Missing bytes make a file lost; bytes that are back make a lost file ready again. Every file is also checked by itself within `VerifyDays`.",
+        "operationId": "VerifyFiles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyOutcome"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/files/sweep": {
+      "post": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "Set aside the objects that no file has",
+        "description": "Objects older than `GraceHours` without a record are set aside, to be put back or deleted after `QuarantineDays`. If there are more than 1,000, or more than 5% of the store, nothing moves (`tripped`) without `force`. A sweep that finishes lets the daily sweep run again after a restore or a tripped breaker. Needs a confirmation, unless it is a dry run.",
+        "operationId": "SweepFiles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SweepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SweepOutcome"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/files/quarantine/restore": {
+      "post": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "Put back what is set aside",
+        "description": "Lost files among it are ready again. Objects that still have no record are set aside again by a sweep after `GraceHours`.",
+        "operationId": "RestoreFiles",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoredFiles"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/files/quarantine/empty": {
+      "post": {
+        "tags": [
+          "FileEndpoints"
+        ],
+        "summary": "Delete what is set aside, now",
+        "description": "Otherwise it goes after `QuarantineDays`. Needs a confirmation.",
+        "operationId": "EmptyQuarantine",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptiedAnswer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1627,6 +1892,16 @@
           }
         }
       },
+      "AttachmentState": {
+        "enum": [
+          "uploading",
+          "ready",
+          "deleting",
+          "lost"
+        ],
+        "type": "string",
+        "description": "Where the bytes of an attachment are in their life. Stored as words."
+      },
       "AuditAction": {
         "enum": [
           "signIn",
@@ -1652,7 +1927,11 @@
           "removePicture",
           "createInvitation",
           "withdrawInvitation",
-          "register"
+          "register",
+          "verifyFiles",
+          "sweepFiles",
+          "restoreFiles",
+          "emptyQuarantine"
         ],
         "type": "string",
         "description": "What was done. Stored and shown as words, so existing names stay as they are."
@@ -2058,6 +2337,205 @@
           }
         }
       },
+      "EmptiedAnswer": {
+        "required": [
+          "deleted"
+        ],
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "description": "Objects deleted.",
+            "format": "int32"
+          }
+        }
+      },
+      "FileSettings": {
+        "required": [
+          "maxFileBytes",
+          "quotaPerUserBytes",
+          "graceHours",
+          "quarantineDays",
+          "verifyDays"
+        ],
+        "type": "object",
+        "properties": {
+          "maxFileBytes": {
+            "type": "integer",
+            "description": "The largest file.",
+            "format": "int64"
+          },
+          "quotaPerUserBytes": {
+            "type": "integer",
+            "description": "All files of one user.",
+            "format": "int64"
+          },
+          "graceHours": {
+            "type": "integer",
+            "description": "An object without a record is set aside when it is older.",
+            "format": "int32"
+          },
+          "quarantineDays": {
+            "type": "integer",
+            "description": "What is set aside is deleted after so many days.",
+            "format": "int32"
+          },
+          "verifyDays": {
+            "type": "integer",
+            "description": "Every file is checked within so many days.",
+            "format": "int32"
+          }
+        }
+      },
+      "FileStateCount": {
+        "required": [
+          "state",
+          "count",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "description": "Where the files are in their life.",
+            "$ref": "#/components/schemas/AttachmentState"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many.",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Together.",
+            "format": "int64"
+          }
+        }
+      },
+      "FileStatus": {
+        "required": [
+          "enabled",
+          "available",
+          "problem",
+          "space",
+          "states",
+          "unchecked",
+          "oldestCheckAt",
+          "quarantine",
+          "sweep",
+          "topUsers",
+          "settings"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Files in messages are switched on."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "The store can be used: files can be uploaded and downloaded, and the checks run."
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the store cannot be used."
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Of the store, if it can tell.",
+                "$ref": "#/components/schemas/StoreSpace"
+              }
+            ]
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileStateCount"
+            },
+            "description": "Files by state; the bytes of uploads are those announced."
+          },
+          "unchecked": {
+            "type": "integer",
+            "description": "Ready and lost files not checked within `VerifyDays`: they are next.",
+            "format": "int32"
+          },
+          "oldestCheckAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The file checked longest ago was checked then; `null` if none was.",
+            "format": "date-time"
+          },
+          "quarantine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "What is set aside; `null` while the store cannot be used.",
+                "$ref": "#/components/schemas/QuarantineContent"
+              }
+            ]
+          },
+          "sweep": {
+            "description": "The last sweep, and whether the sweep waits for an administrator.",
+            "$ref": "#/components/schemas/SweepRecord"
+          },
+          "topUsers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileUser"
+            },
+            "description": "The 10 users with the most bytes."
+          },
+          "settings": {
+            "description": "The settings that apply.",
+            "$ref": "#/components/schemas/FileSettings"
+          }
+        }
+      },
+      "FileUser": {
+        "required": [
+          "userId",
+          "loginName",
+          "displayName",
+          "files",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "Whose files.",
+            "format": "uuid"
+          },
+          "loginName": {
+            "type": "string",
+            "description": "Of the user."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "Of the user."
+          },
+          "files": {
+            "type": "integer",
+            "description": "Ready or uploading: what counts towards the quota.",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Together.",
+            "format": "int64"
+          }
+        }
+      },
       "InvitationInfo": {
         "required": [
           "id",
@@ -2459,6 +2937,34 @@
           }
         }
       },
+      "QuarantineContent": {
+        "required": [
+          "count",
+          "bytes",
+          "oldestAt"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "Objects set aside.",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Together.",
+            "format": "int64"
+          },
+          "oldestAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the oldest of them was set aside; `null` if there are none.",
+            "format": "date-time"
+          }
+        }
+      },
       "RemovedAnswer": {
         "required": [
           "removed"
@@ -2468,6 +2974,25 @@
           "removed": {
             "type": "integer",
             "description": "How many devices there were.",
+            "format": "int32"
+          }
+        }
+      },
+      "RestoredFiles": {
+        "required": [
+          "restored",
+          "found"
+        ],
+        "type": "object",
+        "properties": {
+          "restored": {
+            "type": "integer",
+            "description": "Objects put back.",
+            "format": "int32"
+          },
+          "found": {
+            "type": "integer",
+            "description": "Lost files that are ready again.",
             "format": "int32"
           }
         }
@@ -2653,6 +3178,109 @@
         },
         "description": "How the installation is doing. A part that cannot be determined is `null`, never zero, and does not hide the others."
       },
+      "StoreSpace": {
+        "required": [
+          "freeBytes",
+          "totalBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "freeBytes": {
+            "type": "integer",
+            "description": "What can still be written.",
+            "format": "int64"
+          },
+          "totalBytes": {
+            "type": "integer",
+            "description": "Of the volume or service.",
+            "format": "int64"
+          }
+        }
+      },
+      "SweepOutcome": {
+        "required": [
+          "listed",
+          "orphans",
+          "moved",
+          "tripped"
+        ],
+        "type": "object",
+        "properties": {
+          "listed": {
+            "type": "integer",
+            "description": "Objects in the store.",
+            "format": "int32"
+          },
+          "orphans": {
+            "type": "integer",
+            "description": "Objects without a row, older than the grace period.",
+            "format": "int32"
+          },
+          "moved": {
+            "type": "integer",
+            "description": "Of them, set aside.",
+            "format": "int32"
+          },
+          "tripped": {
+            "type": "boolean",
+            "description": "There were too many to set aside without asking: nothing was moved."
+          }
+        }
+      },
+      "SweepRecord": {
+        "required": [
+          "pausedSince",
+          "sweptAt",
+          "last"
+        ],
+        "type": "object",
+        "properties": {
+          "pausedSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The sweep waits for an administrator since then: after a restore, or since the breaker tripped.",
+            "format": "date-time"
+          },
+          "sweptAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The last sweep that was not a dry run.",
+            "format": "date-time"
+          },
+          "last": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "What it found and did.",
+                "$ref": "#/components/schemas/SweepOutcome"
+              }
+            ]
+          }
+        }
+      },
+      "SweepRequest": {
+        "required": [
+          "dryRun",
+          "force"
+        ],
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "description": "Only count."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Set them aside also when there are many. Look at a dry run first."
+          }
+        }
+      },
       "TestMailAnswer": {
         "required": [
           "failure"
@@ -2790,6 +3418,43 @@
             "description": "There are more. Ask again with the last login name as `after`."
           }
         }
+      },
+      "VerifyOutcome": {
+        "required": [
+          "checked",
+          "lost",
+          "found"
+        ],
+        "type": "object",
+        "properties": {
+          "checked": {
+            "type": "integer",
+            "description": "Files whose bytes were looked for.",
+            "format": "int32"
+          },
+          "lost": {
+            "type": "integer",
+            "description": "Of them, ready files whose bytes are missing or of another size.",
+            "format": "int32"
+          },
+          "found": {
+            "type": "integer",
+            "description": "Of them, lost files whose bytes are there again.",
+            "format": "int32"
+          }
+        }
+      },
+      "VerifyRequest": {
+        "required": [
+          "lostOnly"
+        ],
+        "type": "object",
+        "properties": {
+          "lostOnly": {
+            "type": "boolean",
+            "description": "Only the lost files, for example after objects were put back."
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -2816,6 +3481,9 @@
     },
     {
       "name": "OperationEndpoints"
+    },
+    {
+      "name": "FileEndpoints"
     }
   ]
 }

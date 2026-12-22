@@ -29,6 +29,18 @@ public enum AuditAction
 
     /// <summary>Somebody has made an account with an invitation. There is no administrator.</summary>
     Register,
+
+    /// <summary>Files checked in the store by hand.</summary>
+    VerifyFiles,
+
+    /// <summary>Objects without records set aside in the file store by hand.</summary>
+    SweepFiles,
+
+    /// <summary>Objects set aside put back by hand.</summary>
+    RestoreFiles,
+
+    /// <summary>Objects set aside deleted by hand.</summary>
+    EmptyQuarantine,
 }
 
 /// <summary>Who did what, when, and about whom. Contains IDs instead of names, and never a code, a token

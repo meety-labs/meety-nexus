@@ -19,7 +19,9 @@ public static class MessagingRegistration
         services.AddSingleton<IAttachmentPolicy, AcceptAllAttachments>();
         services.AddSingleton<IUploadTransform, KeepAsUploaded>();
         services.AddSingleton<AttachmentStore>();
+        services.AddSingleton<FileStates>();
         services.AddSingleton<Attachments>();
+        services.AddSingleton<FileChecks>();
         services.AddHostedService<AttachmentHousekeeping>();
         services.AddHealthChecks().AddCheck<AttachmentStoreHealthCheck>("files", tags: [DiagnosticsEndpoints.ReadyTag]);
     }

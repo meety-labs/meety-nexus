@@ -294,6 +294,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         await PostgresServer.ExecuteAsync(scene.Connection, $"INSERT INTO pictures (user_id, type, content) VALUES ('{scene.Alice.User}', 'image/png', 'x')");
         Assert.Equal(0, (await scene.Server.CommandAsync("invitation", "create")).ExitCode);
         Guid invitation = await PostgresServer.ReadAsync<Guid>(scene.Connection, "SELECT id FROM invitations");
+        await scene.Server.Services.GetRequiredService<Meety.Nexus.Server.Messaging.AttachmentStore>().CheckAsync(TestContext.Current.CancellationToken);
         (HttpMethod Method, string Path, object? Content)[] changes =
         [
             (HttpMethod.Post, "invitations", new { note = "Dave" }),
@@ -309,6 +310,10 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
             (HttpMethod.Delete, $"{alice}/picture", null),
             (HttpMethod.Post, "recovery/revoke-all", null),
             (HttpMethod.Post, "recovery/cleanup", null),
+            (HttpMethod.Post, "files/verify", new { lostOnly = false }),
+            (HttpMethod.Post, "files/sweep", new { dryRun = false, force = true }),
+            (HttpMethod.Post, "files/quarantine/restore", null),
+            (HttpMethod.Post, "files/quarantine/empty", null),
             (HttpMethod.Post, "session/confirmation", new { password = AdminPage.Password }),
             (HttpMethod.Put, "me/password", new { password = "another long password" }),
             (HttpMethod.Post, "session", new { name = "root", password = AdminPage.Password }),

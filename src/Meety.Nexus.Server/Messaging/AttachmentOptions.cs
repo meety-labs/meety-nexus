@@ -27,6 +27,18 @@ public sealed class AttachmentOptions
     [Range(1, 24 * 30)]
     public int UnsentHours { get; set; } = 24;
 
+    /// <summary>An object in the store without a row is set aside only when it is older than this: an upload may be on its way.</summary>
+    [Range(1, 24 * 30)]
+    public int GraceHours { get; set; } = 24;
+
+    /// <summary>What is set aside is deleted after this many days.</summary>
+    [Range(1, 365)]
+    public int QuarantineDays { get; set; } = 30;
+
+    /// <summary>Every file is checked in the store within this many days.</summary>
+    [Range(1, 90)]
+    public int VerifyDays { get; set; } = 7;
+
     /// <summary>Uploads that one user can begin in a minute.</summary>
     [Range(1, 10_000)]
     public int UploadsPerMinute { get; set; } = 30;

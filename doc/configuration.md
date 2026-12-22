@@ -208,6 +208,9 @@ services:
 | `Nexus:Attachments:MaxPerMessage` | `10` | Files in one message. 1 to 50 |
 | `Nexus:Attachments:QuotaPerUserBytes` | `2147483648` | All files of one user together, sent or not |
 | `Nexus:Attachments:UnsentHours` | `24` | Files not sent with a message within this time are removed |
+| `Nexus:Attachments:GraceHours` | `24` | An object in the store that no file has is set aside only when it is older |
+| `Nexus:Attachments:QuarantineDays` | `30` | What is set aside is deleted after so many days |
+| `Nexus:Attachments:VerifyDays` | `7` | Every file is checked in the store within so many days |
 | `Nexus:Attachments:UploadsPerMinute` | `30` | Uploads that a user can begin |
 | `Nexus:Files:Folder` | `/var/lib/nexus/files` | Where the bytes of files are kept. An absolute path, on a volume of its own |
 | `Nexus:Files:MinFreeBytes` | `2147483648` | Uploads stop when less than this would stay free on the volume |

@@ -31,4 +31,42 @@ public interface IFileStore
 
     /// <summary>Removes the parts of writes that were cut off, for example by a crash.</summary>
     Task RemoveLeftoversAsync(CancellationToken cancellationToken);
+
+    /// <summary>The size of an object, to check that it is there and whole.</summary>
+    /// <returns><c>null</c> if there is no such object.</returns>
+    Task<long?> SizeOfAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>Every object, in no particular order, without the marker, cut-off writes and quarantine.</summary>
+    IAsyncEnumerable<StoredObject> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>How much room the store has, if it can tell.</summary>
+    StoreSpace? Space();
+
+    /// <summary>Sets an object aside, under the same key, instead of deleting it: it can be put back.</summary>
+    Task QuarantineAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>What is set aside.</summary>
+    Task<QuarantineContent> MeasureQuarantineAsync(CancellationToken cancellationToken);
+
+    /// <summary>Puts back what is set aside, unless an object with its key is there again.</summary>
+    /// <returns>How many were put back.</returns>
+    Task<int> RestoreQuarantineAsync(CancellationToken cancellationToken);
+
+    /// <summary>Deletes what was set aside before a time.</summary>
+    /// <returns>How many were deleted.</returns>
+    Task<int> EmptyQuarantineAsync(DateTimeOffset setAsideBefore, CancellationToken cancellationToken);
 }
+
+/// <param name="Key">As written.</param>
+/// <param name="Size">In bytes.</param>
+/// <param name="WrittenAt">By the store's own clock.</param>
+public sealed record StoredObject(string Key, long Size, DateTimeOffset WrittenAt);
+
+/// <param name="FreeBytes">What can still be written.</param>
+/// <param name="TotalBytes">Of the volume or service.</param>
+public sealed record StoreSpace(long FreeBytes, long TotalBytes);
+
+/// <param name="Count">Objects set aside.</param>
+/// <param name="Bytes">Together.</param>
+/// <param name="OldestAt">When the oldest of them was set aside; <c>null</c> if there are none.</param>
+public sealed record QuarantineContent(int Count, long Bytes, DateTimeOffset? OldestAt);

@@ -33,7 +33,19 @@ All notable changes are recorded here. The format follows
   message or conversation, and files never sent are removed after a day. A lost file stays in its message, greyed.
   Limits of 25 MB per file and 2 GB per user, adjustable; `NEXUS_ATTACHMENTS=false` switches files off. The bytes are
   kept in a new volume `files` (`Nexus:Files:Folder`), which belongs in the backup; `backup.sh` saves it. `GET
-  /account` tells clients the limits in `features.attachments`.
+  /account` tells clients the limits in `features.attachments`. Pictures, sound and video open in a viewer in the
+  web client and play there; every file has buttons to download it and, if the browser shows it, to open it in a tab.
+- Files: upkeep of the store. Every hour a share of the files is checked in the store (all within 7 days): a file
+  without its bytes becomes lost, bytes that are back make it ready again. Once a day objects that no file has, for
+  example after a restore of an older database, are set aside for 30 days instead of deleted; a sweep of more than
+  1,000 objects or 5% of the store stops and waits for an administrator, and so does the sweep after `cleanup`. Nexus
+  Admin has a **Files** page, the Admin API `/files`, and the commands `files`, `files verify`, `files sweep` and
+  `files quarantine`. New settings `GraceHours`, `QuarantineDays` and `VerifyDays` under `Nexus:Attachments`.
+
+### Changed
+
+- .NET 10.0.16, and newer MailKit, OpenTelemetry and, for the development stack, Aspire. The development stack no
+  longer uses a YamlDotNet with a known vulnerability.
 
 ## [0.4.7] - 2026-12-21
 

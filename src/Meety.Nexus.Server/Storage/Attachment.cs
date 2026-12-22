@@ -66,7 +66,8 @@ public sealed class Attachment
     /// <summary>When it was sent with a message; tells "never sent" from "its message is gone".</summary>
     public DateTimeOffset? AttachedAt { get; set; }
 
-    /// <summary>When the file store last confirmed the bytes.</summary>
+    /// <summary>When verification last asked the file store for the bytes: confirmed for a ready file, still missing for a lost
+    /// one.</summary>
     public DateTimeOffset? VerifiedAt { get; set; }
 
     /// <summary>Of the key that encrypts the file in the store; null when it is stored as uploaded.</summary>
@@ -87,4 +88,30 @@ public sealed class FileStoreIdentity
     public required Guid Installation { get; init; }
 
     public required DateTimeOffset CreatedAt { get; init; }
+}
+
+/// <summary>The only row of its table: the last sweep of the file store, which looks for objects without rows, and whether
+/// sweeping waits for an administrator.</summary>
+public sealed class FileSweep
+{
+    public const short OnlyId = 1;
+
+    public short Id { get; init; } = OnlyId;
+
+    /// <summary>Set after a restore and when the breaker trips: the sweep waits until an administrator runs it.</summary>
+    public DateTimeOffset? PausedSince { get; set; }
+
+    public DateTimeOffset? SweptAt { get; set; }
+
+    /// <summary>Objects that the last sweep looked at.</summary>
+    public int Listed { get; set; }
+
+    /// <summary>Objects without rows, older than the grace period.</summary>
+    public int Orphans { get; set; }
+
+    /// <summary>Of them, set aside.</summary>
+    public int Moved { get; set; }
+
+    /// <summary>The breaker tripped: there were too many to set aside without asking.</summary>
+    public bool Tripped { get; set; }
 }

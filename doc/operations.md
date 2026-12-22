@@ -22,7 +22,8 @@ folder of the installation, `deploy/compose`.
 | Every night | [Back up](#back-up), by itself, with a copy on another machine |
 | After every change | `./verify.sh` |
 | Every month | Look for a new version, and [update](deployment.md#update) |
-| Twice a year | [Restore](#restore) a backup on another machine, to see that it works |
+| Twice a year | [Restore](#restore) a backup on another machine, to see that it works, and open a file in a message |
+| When Nexus Admin shows files lost or set aside | [Files in messages](#files-in-messages) |
 | When somebody leaves | Disable or delete the user |
 
 ## Commands
@@ -76,6 +77,16 @@ Mail      last sent 2026-12-11 06:30 UTC
 | `cleanup [--yes]` | After restoring a backup: shows, or removes, temporary data from before the last start |
 | `keys renew --yes` | New encryption keys. Ends the present calls |
 | `help` | This list |
+
+**Files in messages** ([how the checks work](#files-in-messages))
+
+| Command | Effect |
+|---|---|
+| `files` | The store and its room, files by state, the checks, the quarantine, and the users with the most bytes |
+| `files verify [--lost]` | Checks every file in the store now, or only the lost ones |
+| `files sweep [--yes [--force]]` | Shows, or with `--yes` sets aside, objects in the store that no file has. `--force` when there are many |
+| `files quarantine restore` | Puts back what is set aside |
+| `files quarantine empty --yes` | Deletes what is set aside, now |
 
 They ask the running server, so the same rules and records apply as in Nexus
 Admin. They end with 0, or with 1 and a message. Anybody who may use Docker on the server
@@ -156,7 +167,8 @@ docker run --rm -v meety-nexus_files:/restore -v "$PWD/backups:/backups:ro" busy
 ```
 
 A database restored without its files shows the files as lost; files without the database are removed by Nexus
-only if the database knows them. Keep the two from the same backup.
+only if the database knows them. Keep the two from the same backup. `cleanup` makes the daily sweep of the files wait:
+run `./nexus files sweep` and, if what it counts is right, `./nexus files sweep --yes` (see below).
 
 **On a new server:** copy the folder with its `.env`, start only the database
 with `docker compose up -d --wait database`, and begin with step 1. The empty
@@ -176,6 +188,32 @@ any time.
 
 Was the backup made with an older version? Nexus updates the tables at the start.
 A backup of a newer version needs that version.
+
+## Files in messages
+
+The bytes of files are in the volume `files`; the database knows each of them. Nexus keeps the two in step by itself:
+
+| When | What | What it does |
+|---|---|---|
+| Every minute | Housekeeping | Removes files of deleted messages and conversations, and uploads not sent within a day |
+| Every hour | Verification, a share of the files | A file without its bytes becomes **lost**: the message shows it greyed. Bytes that are back make it ready again. Every file is checked within 7 days |
+| Once a day | The sweep | Objects in the store that no file has, older than a day, are **set aside** (quarantine). After 30 days they are deleted |
+
+Objects without a file come from a restore of an older database, or from copying files by hand. They are set aside,
+not deleted, because the database may be the wrong one. Two brakes stop the sweep and leave the decision to you:
+
+- **Many at once:** more than 1,000 objects, or more than 5% of the store, are not moved. `./nexus files` says
+  `STOPPED: too many`. Check that Nexus uses the right database; then `./nexus files sweep --yes --force`.
+- **After a restore:** `cleanup` makes the sweep wait (`WAITING`). Look with `./nexus files sweep`, then
+  `./nexus files sweep --yes`.
+
+Put back with `./nexus files quarantine restore`; lost files among them are ready again at once. Nexus Admin shows the
+same under **Files**. Nothing there shows names or content of files. If the store belongs to another installation
+(`nexus-store.json` in the volume has another ID than the database), files are unavailable and nothing is checked or
+moved: give Nexus its own volume.
+
+`GraceHours`, `QuarantineDays` and `VerifyDays` under `Nexus:Attachments` change the times
+([settings](configuration.md)).
 
 ## After an incident
 

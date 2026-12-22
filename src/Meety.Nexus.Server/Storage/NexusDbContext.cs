@@ -34,6 +34,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<FileStoreIdentity> FileStoreIdentities => Set<FileStoreIdentity>();
 
+    public DbSet<FileSweep> FileSweeps => Set<FileSweep>();
+
     public DbSet<Picture> Pictures => Set<Picture>();
 
     public DbSet<DirectoryEntry> Directory => Set<DirectoryEntry>();
@@ -220,6 +222,10 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             attachment.HasIndex(row => row.StateSince).HasDatabaseName("ix_attachments_housekeeping")
                 .HasFilter("state <> 'ready' OR message_id IS NULL OR conversation_id IS NULL");
 
+            // What verification looks at next: the files whose bytes were confirmed longest ago.
+            attachment.HasIndex(row => row.VerifiedAt).HasDatabaseName("ix_attachments_verification")
+                .HasFilter("state IN ('ready', 'lost')");
+
             // Deleting the message, the conversation or the account leaves the row to housekeeping, which removes the bytes.
             attachment.HasOne<Message>().WithMany().HasForeignKey(row => row.MessageId).OnDelete(DeleteBehavior.SetNull);
             attachment.HasOne<Conversation>().WithMany().HasForeignKey(row => row.ConversationId).OnDelete(DeleteBehavior.SetNull);
@@ -230,6 +236,13 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
         {
             identity.ToTable("file_store", table => table.HasCheckConstraint("ck_file_store_one_row", "id = 1"));
             identity.Property(row => row.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<FileSweep>(sweep =>
+        {
+            sweep.ToTable("file_sweep", table => table.HasCheckConstraint("ck_file_sweep_one_row", "id = 1"));
+            sweep.Property(row => row.Id).ValueGeneratedNever();
+            sweep.HasData(new FileSweep());
         });
 
         modelBuilder.Entity<Picture>(picture =>

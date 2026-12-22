@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 
@@ -9,6 +10,9 @@ public sealed class FolderFileStore(IOptions<FileStoreOptions> options, TimeProv
 {
     private const string MarkerName = "nexus-store.json";
     private const string TemporaryFolder = "tmp";
+
+    /// <summary>Quarantine: objects set aside under their keys, with the time they were set aside as their time of writing.</summary>
+    private const string QuarantineFolder = "trash";
     private const int BufferSize = 81_920;
 
     /// <summary>Writes that were cut off longer ago than this are removed.</summary>
@@ -42,7 +46,7 @@ public sealed class FolderFileStore(IOptions<FileStoreOptions> options, TimeProv
         }
 
         bool empty = !Directory.EnumerateDirectories(Root)
-            .Where(folder => Path.GetFileName(folder) != TemporaryFolder)
+            .Where(folder => Path.GetFileName(folder) is not (TemporaryFolder or QuarantineFolder))
             .Any(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any());
         return Task.FromResult(empty);
     }
@@ -99,6 +103,107 @@ public sealed class FolderFileStore(IOptions<FileStoreOptions> options, TimeProv
         return Task.CompletedTask;
     }
 
+    public Task<long?> SizeOfAsync(string key, CancellationToken cancellationToken)
+    {
+        FileInfo file = new(PathOf(key));
+        return Task.FromResult(file.Exists ? file.Length : (long?)null);
+    }
+
+    public async IAsyncEnumerable<StoredObject> ListAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(Root))
+        {
+            yield break;
+        }
+
+        foreach (DirectoryInfo folder in new DirectoryInfo(Root).EnumerateDirectories()
+            .Where(folder => folder.Name is not (TemporaryFolder or QuarantineFolder)))
+        {
+            foreach (FileInfo file in folder.EnumerateFiles("*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return new StoredObject(Path.GetRelativePath(Root, file.FullName).Replace('\\', '/'), file.Length,
+                    new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero));
+            }
+
+            await Task.Yield();
+        }
+    }
+
+    public StoreSpace? Space()
+    {
+        if (!Directory.Exists(Root))
+        {
+            return null;
+        }
+
+        DriveInfo drive = new(Path.GetFullPath(Root));
+        return new StoreSpace(drive.AvailableFreeSpace, drive.TotalSize);
+    }
+
+    public Task QuarantineAsync(string key, CancellationToken cancellationToken)
+    {
+        string from = PathOf(key);
+        string to = Path.Combine([Root, QuarantineFolder, .. key.Split('/')]);
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Move(from, to, overwrite: true);
+        File.SetLastWriteTimeUtc(to, time.GetUtcNow().UtcDateTime);
+        return Task.CompletedTask;
+    }
+
+    public Task<QuarantineContent> MeasureQuarantineAsync(CancellationToken cancellationToken)
+    {
+        (int count, long bytes, DateTime? oldest) = (0, 0, null);
+        foreach (FileInfo file in Quarantined())
+        {
+            count++;
+            bytes += file.Length;
+            oldest = oldest is { } before && before <= file.LastWriteTimeUtc ? before : file.LastWriteTimeUtc;
+        }
+
+        return Task.FromResult(new QuarantineContent(count, bytes, oldest is { } at ? new DateTimeOffset(at, TimeSpan.Zero) : null));
+    }
+
+    public Task<int> RestoreQuarantineAsync(CancellationToken cancellationToken)
+    {
+        string trash = Path.Combine(Root, QuarantineFolder);
+        int restored = 0;
+        foreach (FileInfo file in Quarantined().ToList())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string target = PathOf(Path.GetRelativePath(trash, file.FullName).Replace('\\', '/'));
+            if (File.Exists(target))
+            {
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Move(file.FullName, target, overwrite: false);
+            restored++;
+        }
+
+        return Task.FromResult(restored);
+    }
+
+    public Task<int> EmptyQuarantineAsync(DateTimeOffset setAsideBefore, CancellationToken cancellationToken)
+    {
+        int deleted = 0;
+        foreach (FileInfo file in Quarantined().Where(file => file.LastWriteTimeUtc < setAsideBefore.UtcDateTime).ToList())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            file.Delete();
+            deleted++;
+        }
+
+        return Task.FromResult(deleted);
+    }
+
+    private IEnumerable<FileInfo> Quarantined()
+    {
+        DirectoryInfo trash = new(Path.Combine(Root, QuarantineFolder));
+        return trash.Exists ? trash.EnumerateFiles("*", SearchOption.AllDirectories) : [];
+    }
+
     private async Task<long> WriteFileAsync(string target, Stream content, CancellationToken cancellationToken)
     {
         string temporary = Path.Combine(Root, TemporaryFolder, Guid.NewGuid().ToString("N"));
@@ -144,7 +249,7 @@ public sealed class FolderFileStore(IOptions<FileStoreOptions> options, TimeProv
     private string PathOf(string key)
     {
         string[] parts = key.Split('/');
-        if (parts.Length < 2 || parts[0] == TemporaryFolder || parts.Any(part => part.Length == 0 || part.All(c => c == '.')
+        if (parts.Length < 2 || parts[0] is TemporaryFolder or QuarantineFolder || parts.Any(part => part.Length == 0 || part.All(c => c == '.')
             || !part.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-')))
         {
             throw new ArgumentException("This is not a key of the store.", nameof(key));

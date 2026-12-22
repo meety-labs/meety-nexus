@@ -25,6 +25,7 @@ public static class AdminEndpoints
         api.MapUserEndpoints();
         api.MapInvitationEndpoints();
         api.MapOperationEndpoints();
+        api.MapFileEndpoints();
         api.MapAdministratorEndpoints();
     }
 

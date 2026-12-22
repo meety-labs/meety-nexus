@@ -7,6 +7,7 @@ using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Administration;
 using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Mail;
+using Meety.Nexus.Server.Messaging;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Meety.Nexus.Server.AdminApi;
@@ -41,6 +42,12 @@ public static class CommandLine
           revoke-all --yes
           cleanup [--yes]
           keys renew --yes
+          files            files in messages, their store and its checks
+          files verify [--lost]
+          files sweep [--yes [--force]]
+                           without --yes only counts what would be set aside
+          files quarantine restore
+          files quarantine empty --yes
           migrate          updates the tables; no server may be running
         """;
 
@@ -101,6 +108,15 @@ public static class CommandLine
         ["cleanup", "--yes"] => CleanUpAsync(server, output),
         ["keys", "renew"] => throw new CommandException("This makes new encryption keys and ends the present calls. Their meetings go on, and everybody stays signed in. Repeat it with --yes."),
         ["keys", "renew", "--yes"] => RenewKeysAsync(server, output),
+        ["files"] => ShowFilesAsync(server, output),
+        ["files", "verify"] => VerifyFilesAsync(server, false, output),
+        ["files", "verify", "--lost"] => VerifyFilesAsync(server, true, output),
+        ["files", "sweep"] => SweepFilesAsync(server, dryRun: true, force: false, output),
+        ["files", "sweep", "--yes"] => SweepFilesAsync(server, dryRun: false, force: false, output),
+        ["files", "sweep", "--yes", "--force"] => SweepFilesAsync(server, dryRun: false, force: true, output),
+        ["files", "quarantine", "restore"] => RestoreFilesAsync(server, output),
+        ["files", "quarantine", "empty"] => throw new CommandException("This deletes everything that is set aside, at once. Repeat it with --yes."),
+        ["files", "quarantine", "empty", "--yes"] => EmptyQuarantineAsync(server, output),
         ["help"] => output.WriteLineAsync(Usage),
         _ => throw new CommandException(Usage),
     };
@@ -314,6 +330,76 @@ public static class CommandLine
             Mail      {mail}
             """).ConfigureAwait(false);
     }
+
+    private static async Task ShowFilesAsync(Server server, TextWriter output)
+    {
+        FileStatus files = await server.SendAsync<FileStatus>(HttpMethod.Get, "files").ConfigureAwait(false);
+        string store = !files.Enabled ? "switched off"
+            : files.Available ? $"in use{(files.Space is { } space ? $", {Size(space.FreeBytes)} free of {Size(space.TotalBytes)}" : null)}"
+            : $"NOT AVAILABLE: {files.Problem}";
+        string states = files.States.Count == 0 ? "none"
+            : string.Join(", ", files.States.Select(state => $"{state.Count} {state.State.ToString().ToLowerInvariant()} ({Size(state.Bytes)})"));
+        SweepRecord sweep = files.Sweep;
+        string swept = sweep.Last is not { } last || sweep.SweptAt is not { } at ? "never"
+            : $"{Text(at)}: {last.Listed} objects, {last.Orphans} without a record, {last.Moved} set aside{(last.Tripped ? ", STOPPED: too many" : null)}";
+        string? waiting = sweep.PausedSince is { } paused
+            ? $"{Environment.NewLine}            WAITING since {Text(paused)}: look with 'files sweep', then 'files sweep --yes'"
+            : null;
+        string quarantine = files.Quarantine is { } aside
+            ? $"{aside.Count} objects ({Size(aside.Bytes)}){(aside.OldestAt is { } oldest ? $", oldest set aside {Text(oldest)}" : null)}"
+            : "not known";
+        await output.WriteLineAsync($"""
+            Store       {store}
+            Files       {states}
+            Checked     {files.Unchecked} not within {files.Settings.VerifyDays} days{(files.OldestCheckAt is { } checkedAt ? $", oldest check {Text(checkedAt)}" : null)}
+            Sweep       {swept}{waiting}
+            Quarantine  {quarantine}, deleted after {files.Settings.QuarantineDays} days
+            """).ConfigureAwait(false);
+        foreach (FileUser user in files.TopUsers)
+        {
+            await output.WriteLineAsync($"  {user.LoginName,-24} {user.Files,6} files {Size(user.Bytes),10}").ConfigureAwait(false);
+        }
+    }
+
+    private static async Task VerifyFilesAsync(Server server, bool lostOnly, TextWriter output)
+    {
+        VerifyOutcome outcome = await server.SendAsync<VerifyOutcome>(HttpMethod.Post, "files/verify", new FileEndpoints.VerifyRequest(lostOnly))
+            .ConfigureAwait(false);
+        await output.WriteLineAsync($"Checked {outcome.Checked} files: {outcome.Lost} lost, {outcome.Found} found again.").ConfigureAwait(false);
+    }
+
+    private static async Task SweepFilesAsync(Server server, bool dryRun, bool force, TextWriter output)
+    {
+        SweepOutcome outcome = await server.SendAsync<SweepOutcome>(HttpMethod.Post, "files/sweep", new FileEndpoints.SweepRequest(dryRun, force))
+            .ConfigureAwait(false);
+        string found = $"{outcome.Listed} objects, {outcome.Orphans} without a record and older than the grace period.";
+        await output.WriteLineAsync(dryRun
+            ? $"{found}{Environment.NewLine}To set them aside: files sweep --yes"
+            : outcome.Tripped
+                ? $"{found}{Environment.NewLine}Nothing was moved: that is many. Check that this is the right database, then: files sweep --yes --force"
+                : $"{found}{Environment.NewLine}Set aside {outcome.Moved}. To put them back: files quarantine restore").ConfigureAwait(false);
+    }
+
+    private static async Task RestoreFilesAsync(Server server, TextWriter output)
+    {
+        RestoredFiles restored = await server.SendAsync<RestoredFiles>(HttpMethod.Post, "files/quarantine/restore").ConfigureAwait(false);
+        await output.WriteLineAsync($"Put back {restored.Restored} objects; {restored.Found} lost files are ready again.").ConfigureAwait(false);
+    }
+
+    private static async Task EmptyQuarantineAsync(Server server, TextWriter output)
+    {
+        FileEndpoints.EmptiedAnswer emptied = await server.SendAsync<FileEndpoints.EmptiedAnswer>(HttpMethod.Post, "files/quarantine/empty")
+            .ConfigureAwait(false);
+        await output.WriteLineAsync($"Deleted {emptied.Deleted} objects.").ConfigureAwait(false);
+    }
+
+    private static string Size(long bytes) => bytes switch
+    {
+        >= 1_000_000_000 => $"{bytes / 1e9:0.0} GB",
+        >= 1_000_000 => $"{bytes / 1e6:0.0} MB",
+        >= 1_000 => $"{bytes / 1e3:0} KB",
+        _ => $"{bytes} bytes",
+    };
 
     private static async Task TestMailAsync(Server server, string address, TextWriter output)
     {

@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Meety.Nexus.Server.Calls;
+using Meety.Nexus.Server.Messaging;
 using Meety.Nexus.Server.Storage;
 using Microsoft.EntityFrameworkCore;
 
@@ -69,7 +70,8 @@ public sealed class Recovery(
             await LeftRequests(database, before).CountAsync(cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Checks everything again while it is locked, and leaves alone what somebody has used since the start.</summary>
+    /// <summary>Checks everything again while it is locked, and leaves alone what somebody has used since the start. The sweep of
+    /// the file store waits for an administrator afterwards.</summary>
     /// <param name="actor">Who does it. This session stays.</param>
     /// <param name="cancellationToken">Counts until the first change.</param>
     /// <returns>What was really removed.</returns>
@@ -119,6 +121,9 @@ public sealed class Recovery(
             int endedSessions = await change.Database.AdminSessions.Where(LeftSessions(before, actor)).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             int forgotten = await LeftRequests(change.Database, before).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             await change.RecordAsync(actor, AuditAction.Cleanup, count: endedSessions).ConfigureAwait(false);
+
+            // After a restore the store may hold files that the database does not know yet: an administrator decides.
+            await FileChecks.PauseSweepAsync(change).ConfigureAwait(false);
             return (endedSessions, forgotten);
         }, CancellationToken.None, ownership).ConfigureAwait(false);
         return new Leftovers(before, ended, ready, codes, sessions, requests);

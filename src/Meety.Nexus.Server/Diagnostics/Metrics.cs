@@ -34,6 +34,8 @@ public static class Metrics
 
     public static Counter<long> AttachmentsLost { get; } = Nexus.CreateCounter<long>("nexus.attachments.lost", "{file}", "Files that the file store did not have any more");
 
+    public static Counter<long> AttachmentsQuarantined { get; } = Nexus.CreateCounter<long>("nexus.attachments.quarantined", "{file}", "Objects without records set aside in the file store");
+
     public static UpDownCounter<long> StreamsOpen { get; } = Nexus.CreateUpDownCounter<long>("nexus.streams.open", "{stream}", "Event streams that are open now");
 
     /// <summary>Label: <c>reason</c>.</summary>
