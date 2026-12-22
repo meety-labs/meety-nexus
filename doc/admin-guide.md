@@ -139,6 +139,8 @@ not know who is in a meeting, or how good sound and picture are.
 
 ## Files
 
+<img src="images/admin-files.png" width="700" alt="Files: the store, how many files are in each state, the checks, and who takes the most room">
+
 The store of the files that people send in messages: its room, how many files it has and in which state, when they
 were checked, and who takes the most room. Every hour Nexus checks a share of the files, so that all are checked within
 a week; a file whose bytes are gone is shown greyed in its message.

@@ -185,6 +185,8 @@ If planning is not possible, Nexus says so when you press **Plan**.
 
 Under **Messages** you write to other people. Only the members of a conversation see it.
 
+<img src="images/messages.png" width="640" alt="A conversation with Bob: a picture sent with a message, and his answer">
+
 - **Message** on a contact opens your conversation with that person; there is one per pair.
 - **New** starts one with the people you choose. With more than one person, or with a name, it is a group.
 - **Enter** sends; **Shift+Enter** starts a new line. A message that could not be sent yet is marked, and goes out

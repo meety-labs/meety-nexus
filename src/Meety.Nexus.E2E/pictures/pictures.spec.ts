@@ -215,6 +215,32 @@ test('Pictures', async ({ browser }) => {
   await computer.getByRole('navigation').getByRole('button', { name: /^History/ }).click();
   await expect(computer.getByText('Bob Lindqvist').first()).toBeVisible();
   await take(computer, 'history');
+
+  // A conversation with a picture, and an answer from the phone.
+  await computer.getByRole('navigation').getByRole('button', { name: 'Contacts' }).click();
+  await computer.getByRole('button', { name: /^Bob/ }).first().click();
+  await computer.getByRole('button', { name: 'Message', exact: true }).click();
+  const chat = computer.getByRole('region', { name: 'Bob Lindqvist' });
+  await chat.locator('input[type="file"]').setInputFiles({
+    name: 'garden.png',
+    mimeType: 'image/png',
+    buffer: await portrait(computer, '#e8f3d9', '#4d7c0f', '#d4a373', '#5b3a29'),
+  });
+  await expect(chat.getByLabel('Uploading garden.png')).toHaveCount(0);
+  await chat.getByLabel('New message').fill('The picture for Friday');
+  await chat.getByLabel('New message').press('Enter');
+  await expect(chat.getByRole('img', { name: 'garden.png' })).toBeVisible();
+  await phone.getByRole('navigation').getByRole('button', { name: /^Messages/ }).click();
+  await phone.getByRole('button', { name: /^Alice/ }).first().click();
+  await phone.getByLabel('New message').fill('Lovely. See you there!');
+  await phone.getByLabel('New message').press('Enter');
+  await expect(chat.getByText('Lovely. See you there!')).toBeVisible();
+  await computer.waitForTimeout(500);
+  await take(computer, 'messages');
+  await pages.getByRole('link', { name: 'Files', exact: true }).click();
+  await expect(admin.getByRole('heading', { name: 'Most space' })).toBeVisible();
+  await take(admin, 'admin-files');
+
   await computer.getByRole('navigation').getByRole('button', { name: 'Devices' }).click();
   const devices = computer.getByRole('region', { name: 'My devices' });
   await devices.getByRole('button', { name: 'Add a device' }).click();
