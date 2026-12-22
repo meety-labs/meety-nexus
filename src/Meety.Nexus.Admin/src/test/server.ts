@@ -54,6 +54,7 @@ export const status: Status = {
     lastRequest: null,
   },
   mail: { on: true, lastSentAt: '2026-12-11T08:30:00Z', lastFailure: null },
+  conversations: { groups: 3, direct: 5, groupsWithoutOwner: 0, withoutMembers: 0 },
 };
 
 export const alice: UserInfo = {
