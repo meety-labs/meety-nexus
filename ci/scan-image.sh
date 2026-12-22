@@ -16,5 +16,6 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
 docker save "$image" -o "$work/image.tar"
+chmod 644 "$work/image.tar" # The scanner is not root in its container. The image holds no secrets.
 docker run --rm --cap-drop ALL --security-opt no-new-privileges -e GRYPE_CHECK_FOR_APP_UPDATE=false \
   -v "$work/image.tar:/image.tar:ro" "$scanner" docker-archive:/image.tar --only-fixed --fail-on high
