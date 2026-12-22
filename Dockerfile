@@ -8,8 +8,8 @@
 #   docker build -t meety-nexus:local --build-arg SOURCE_REVISION_ID=$(git rev-parse HEAD) .
 
 ARG NODE_IMAGE=node:24.19.0-slim
-ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.404-noble
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled
+ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.405-noble
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled
 
 # ---- the web client --------------------------------------------------------------------------
 FROM --platform=${BUILDPLATFORM:-linux} ${NODE_IMAGE} AS client

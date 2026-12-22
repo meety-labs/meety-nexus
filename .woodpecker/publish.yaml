@@ -21,14 +21,14 @@ depends_on: [ci]
 
 steps:
   version:
-    image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
+    image: mcr.microsoft.com/dotnet/sdk:10.0.405-noble
     when:
       - event: tag
     commands:
       - bash ci/check-version.sh "$${CI_COMMIT_TAG}"
 
   tags:
-    image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
+    image: mcr.microsoft.com/dotnet/sdk:10.0.405-noble
     when:
       - event: [push, tag]
     commands:
