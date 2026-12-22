@@ -7,6 +7,7 @@ import {
   type ChatMessage,
 } from '../protocol';
 import { DraftFiles, type DraftFile } from './draftFiles';
+import type { Thumbnailer } from './platform';
 import { pause, repeat } from './work';
 
 /** A message that the server has not confirmed yet. */
@@ -34,6 +35,8 @@ export interface TimelineState {
   typing: readonly string[];
   /** For the next message. */
   files: readonly DraftFile[];
+  /** New files for the message being edited. */
+  editFiles: readonly DraftFile[];
 }
 
 const emptyTimeline: TimelineState = {
@@ -44,6 +47,7 @@ const emptyTimeline: TimelineState = {
   gone: false,
   typing: [],
   files: [],
+  editFiles: [],
 };
 
 /** How often the own typing is told. */
@@ -67,6 +71,7 @@ export class Timeline {
   readonly #heard: (messages: readonly ChatMessage[], first: boolean) => void;
   readonly #life = new AbortController();
   readonly #draft: DraftFiles;
+  readonly #editDraft: DraftFiles;
   #loading = new AbortController();
   #state: TimelineState;
   #version: number | null = null;
@@ -80,6 +85,7 @@ export class Timeline {
     thread: string | null,
     changed: (state: TimelineState) => void,
     heard: (messages: readonly ChatMessage[], first: boolean) => void,
+    thumbnail?: Thumbnailer,
   ) {
     this.#api = api;
     this.#random = random;
@@ -88,8 +94,17 @@ export class Timeline {
     this.#changed = changed;
     this.#heard = heard;
     this.#state = emptyTimeline;
-    this.#draft = new DraftFiles(api, id, () =>
-      this.#set({ ...this.#state, files: this.#draft.files }),
+    this.#draft = new DraftFiles(
+      api,
+      id,
+      () => this.#set({ ...this.#state, files: this.#draft.files }),
+      thumbnail,
+    );
+    this.#editDraft = new DraftFiles(
+      api,
+      id,
+      () => this.#set({ ...this.#state, editFiles: this.#editDraft.files }),
+      thumbnail,
     );
   }
 
@@ -183,6 +198,31 @@ export class Timeline {
     this.#draft.remove(key);
   }
 
+  /** New files for the message being edited: uploaded at once, too. */
+  attachToEdit(files: readonly File[], limits: AttachmentLimits) {
+    this.#editDraft.add(files, limits);
+  }
+
+  detachFromEdit(key: string) {
+    this.#editDraft.remove(key);
+  }
+
+  /** The IDs of the new files of the edit; `null` while some still upload. */
+  get editUploads(): string[] | null {
+    if (this.#editDraft.uploading) return null;
+    return this.#editDraft.files.flatMap((file) => (file.uploaded ? [file.uploaded.id] : []));
+  }
+
+  /** The edit is saved: its new files belong to the message now. */
+  editSaved() {
+    this.#editDraft.take();
+  }
+
+  /** The edit ends without saving: its new files go. */
+  endEdit() {
+    this.#editDraft.clear();
+  }
+
   /** With the uploaded files; not while some still upload. */
   send(text: string) {
     if (this.#draft.uploading) return;
@@ -233,6 +273,7 @@ export class Timeline {
     this.#life.abort();
     this.#loading.abort();
     this.#draft.close();
+    this.#editDraft.close();
   }
 
   async #drain() {

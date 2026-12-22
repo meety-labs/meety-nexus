@@ -262,6 +262,23 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
       : messages.filter(({ threadId }) => threadId === null);
     return json({ messages: shown, version: chats.version, complete: true });
   }
+  const edited = /\/messages\/([^/?]+)$/.exec(path)?.[1];
+  if (edited && method === 'PATCH') {
+    const message = messages.find(({ id: known }) => known === edited);
+    if (!message) return json({ type: 'urn:meety-nexus:message-not-found' }, 404);
+    chats.version++;
+    message.text = String(content.text);
+    message.editedAt = '2026-12-21T10:05:00Z';
+    message.changedIn = chats.version;
+    if (Array.isArray(content.attachments)) {
+      const before = message.attachments ?? [];
+      message.attachments = (content.attachments as string[]).flatMap((wanted) => {
+        const file = before.find(({ id: known }) => known === wanted) ?? chats.uploads?.[wanted];
+        return file ? [file] : [];
+      });
+    }
+    return json(message);
+  }
   const reacted = /\/messages\/([^/?]+)\/reactions$/.exec(path)?.[1];
   if (reacted && method === 'PUT') {
     const message = messages.find(({ id: known }) => known === reacted);

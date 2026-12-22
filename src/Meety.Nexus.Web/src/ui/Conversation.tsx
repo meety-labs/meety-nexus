@@ -27,7 +27,13 @@ export interface TimelineActions {
   onResend: (requestId: string) => void;
   onDiscard: (requestId: string) => void;
   onTyped: () => void;
-  onEdit: (messageId: string, text: string) => Promise<void>;
+  /** With the IDs of the files the message keeps; new files of the edit join them. */
+  onEdit: (messageId: string, text: string, keep: readonly string[]) => Promise<void>;
+  /** Missing where the server takes no files. */
+  onAttachToEdit?: ((files: File[]) => void) | undefined;
+  onDetachFromEdit: (key: string) => void;
+  /** The edit is left: its new files go. */
+  onEndEdit: () => void;
   onDelete: (messageId: string) => Promise<void>;
   onReact: (messageId: string, emoji: string, on: boolean) => Promise<void>;
   /** Where the files of the conversation are. */
@@ -69,8 +75,13 @@ export function TimelineView({
   thread?: boolean;
   actions: TimelineActions;
 }) {
-  const { messages, outbox, loaded, gone, older, typing, files } = timeline;
-  const [open, setOpen] = useState<{ id: string; mode: MessageMode } | null>(null);
+  const { messages, outbox, loaded, gone, older, typing, files, editFiles } = timeline;
+  const [open, setOpenState] = useState<{ id: string; mode: MessageMode } | null>(null);
+  const setOpen = (next: { id: string; mode: MessageMode } | null) => {
+    if (open?.mode === 'edit' && (next?.mode !== 'edit' || next.id !== open.id))
+      actions.onEndEdit();
+    setOpenState(next);
+  };
   const reacting = useAction();
   const [reactedOn, setReactedOn] = useState<string | null>(null);
   const loading = useAction();
@@ -102,9 +113,16 @@ export function TimelineView({
         open={open?.id === message.id ? open.mode : null}
         onOpen={(mode) => setOpen(mode ? { id: message.id, mode } : null)}
         canChange={connected && !changing.busy}
-        onEdit={(text) =>
+        editFiles={
+          actions.onAttachToEdit && {
+            added: editFiles,
+            onAttach: actions.onAttachToEdit,
+            onDetach: actions.onDetachFromEdit,
+          }
+        }
+        onEdit={(text, keep) =>
           void changing.run(async () => {
-            await actions.onEdit(message.id, text);
+            await actions.onEdit(message.id, text, keep);
             setOpen(null);
           })
         }

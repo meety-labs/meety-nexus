@@ -417,8 +417,14 @@ export class Api {
     );
   }
 
-  async editMessage(id: string, messageId: string, text: string): Promise<ChatMessage> {
-    const content: EditRequest = { text };
+  /** With `attachments`, all files of the message afterwards; without it they stay. */
+  async editMessage(
+    id: string,
+    messageId: string,
+    text: string,
+    attachments?: readonly string[],
+  ): Promise<ChatMessage> {
+    const content: EditRequest = attachments ? { text, attachments: [...attachments] } : { text };
     const path = `${conversationPath(id)}/messages/${encodeURIComponent(messageId)}`;
     return valid((await this.#json('PATCH', path, { content })).body, isChatMessage);
   }

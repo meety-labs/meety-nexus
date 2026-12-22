@@ -1,4 +1,4 @@
-import { kindOf, showsInline } from './fileKinds';
+import { kindOf, viewedAs } from './fileKinds';
 import { filesText, sizeText } from './texts';
 
 test('sizes read as people say them', () => {
@@ -12,7 +12,7 @@ test('a message with files only shows them in the list', () => {
   expect(filesText(['a', 'b', 'c'])).toBe('📎 3 files');
 });
 
-test('files get the icon of their kind, and only safe pictures are shown', () => {
+test('files get the icon of their kind', () => {
   expect(
     [
       'image/png',
@@ -24,9 +24,29 @@ test('files get the icon of their kind, and only safe pictures are shown', () =>
       'application/x-msdownload',
     ].map(kindOf),
   ).toEqual(['image', 'video', 'audio', 'document', 'document', 'archive', 'file']);
+});
+
+test('the viewer shows what the server lets the browser show, and nothing lost', () => {
+  const file = (contentType: string, inline = true, available = true) => ({
+    id: 'f',
+    name: 'f',
+    contentType,
+    size: 1,
+    width: null,
+    height: null,
+    available,
+    inline,
+  });
   expect(
-    ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml', 'text/html'].map(
-      showsInline,
-    ),
-  ).toEqual([true, true, true, true, false, false]);
+    [
+      file('image/png'),
+      file('video/mp4'),
+      file('audio/mpeg'),
+      file('image/svg+xml', false),
+      file('application/pdf', false),
+      file('image/png', true, false),
+      // The server decides; an unexpected type is no reason to show it.
+      file('application/octet-stream'),
+    ].map(viewedAs),
+  ).toEqual(['image', 'video', 'audio', null, null, null, null]);
 });

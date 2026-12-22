@@ -34,7 +34,12 @@ const history = (calls: PastCall[] | null, rest: Partial<HistoryState> = {}): Hi
 });
 const noop = () => undefined;
 
-const display = { text: 'default', zoom: 'default', messageButtons: false } as const;
+const display = {
+  text: 'default',
+  messages: 'default',
+  zoom: 'default',
+  messageButtons: false,
+} as const;
 
 test('history: rows, filters and the question before clearing', () => {
   const onCall = vi.fn();
@@ -176,6 +181,10 @@ test('settings: text and display size, and the message buttons with messages', (
     target: { value: 'larger' },
   });
   expect(onDisplay).toHaveBeenCalledWith({ text: 'larger' });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Message text size' }), {
+    target: { value: 'large' },
+  });
+  expect(onDisplay).toHaveBeenCalledWith({ messages: 'large' });
   fireEvent.click(screen.getByRole('switch', { name: 'Always show message buttons' }));
   expect(onDisplay).toHaveBeenCalledWith({ messageButtons: true });
 });

@@ -565,6 +565,7 @@ form.callpanel {
   background: var(--bg);
   color: var(--fg);
   font: inherit;
+  font-size: calc(1em * var(--mn-message-scale, 1));
   resize: vertical;
 }
 

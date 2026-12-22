@@ -1,6 +1,7 @@
 import {
   CalendarPlus,
   ChevronLeft,
+  Download,
   History,
   Info,
   MessageSquare,
@@ -23,6 +24,7 @@ import {
   Video,
   X,
   type LucideIcon,
+  Paperclip,
 } from 'lucide-react';
 
 /** The icons of the client, from Lucide. The style sheet sets their size and line. */
@@ -50,6 +52,8 @@ const icons = {
   reply: MessageSquareReply,
   edit: Pencil,
   delete: Trash2,
+  download: Download,
+  attach: Paperclip,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

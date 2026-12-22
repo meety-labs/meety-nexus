@@ -244,8 +244,10 @@ export interface DirectoryAnswer {
 }
 
 export interface EditRequest {
-  /** Plain text, 1 to 4000 characters after trimming. */
+  /** Plain text, 1 to 4000 characters after trimming; may be empty while the message has files. */
   text: string;
+  /** All files of the message afterwards: those left out go, new IDs are own uploads in this conversation that were not sent yet. Omit it to keep the files. */
+  attachments?: null | string[];
 }
 
 export interface EmailRequest {

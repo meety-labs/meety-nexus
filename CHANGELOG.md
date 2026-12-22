@@ -22,7 +22,7 @@ All notable changes are recorded here. The format follows
 - Messages: reactions. Members put emoji on messages (`PUT /conversations/{id}/messages/{message}/reactions`); a
   message lists them with counts and who put them there. Web addresses in messages can be clicked and open in a tab
   of their own.
-- Web client: **Text size** and **Display size** under **Settings**, **Appearance**, for this browser. On touch
+- Web client: **Text size**, **Message text size** and **Display size** under **Settings**, **Appearance**, for this browser. On touch
   screens a tap on a message shows its buttons below it; **Always show message buttons** keeps them there. Messages
   in Arabic, Hebrew and other such languages read from the right.
 - Messages: **Clear history** hides the messages of a conversation for the own user only, on all devices
@@ -35,6 +35,8 @@ All notable changes are recorded here. The format follows
   kept in a new volume `files` (`Nexus:Files:Folder`), which belongs in the backup; `backup.sh` saves it. `GET
   /account` tells clients the limits in `features.attachments`. Pictures, sound and video open in a viewer in the
   web client and play there; every file has buttons to download it and, if the browser shows it, to open it in a tab.
+  An edit can add files to a message and remove them (`attachments` in `PATCH …/messages/{message}`). Pictures show
+  a small preview before they are sent.
 - Files: upkeep of the store. Every hour a share of the files is checked in the store (all within 7 days): a file
   without its bytes becomes lost, bytes that are back make it ready again. Once a day objects that no file has, for
   example after a restore of an older database, are set aside for 30 days instead of deleted; a sweep of more than

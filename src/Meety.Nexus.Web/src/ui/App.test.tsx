@@ -405,6 +405,18 @@ test('text and display size stay in this browser and keep the page as it is', as
   expect(localStorage.getItem('nexus.textsize')).toBeNull();
 });
 
+test('the text of messages has a size of its own, where there are messages', async () => {
+  await withChats();
+  await goTo('Settings');
+  const size = () => screen.getByRole('combobox', { name: 'Message text size' });
+  await act(() => fireEvent.change(size(), { target: { value: 'larger' } }));
+  expect(document.documentElement.style.getPropertyValue('--mn-message-scale')).toBe('1.4');
+  expect(localStorage.getItem('nexus.messagesize')).toBe('larger');
+  await act(() => fireEvent.change(size(), { target: { value: 'default' } }));
+  expect(document.documentElement.style.getPropertyValue('--mn-message-scale')).toBe('');
+  expect(localStorage.getItem('nexus.messagesize')).toBeNull();
+});
+
 test('turning on notifications', async () => {
   await connect();
   await goTo('Settings');
@@ -1059,6 +1071,40 @@ test('messages: files are shown, downloaded, and sent', async () => {
   expect(within(chat).queryByRole('link', { name: /old\.zip/ })).toBeNull();
   expect(within(chat).getByText('Not available')).toBeInTheDocument();
 
+  // A picture opens in the viewer, with buttons to open it in a tab and download it.
+  await act(async () => {
+    fireEvent.click(within(chat).getByRole('link', { name: 'Open plan.png' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  const viewer = screen.getByRole('dialog', { name: 'Files: plan.png' });
+  expect(within(viewer).getByRole('link', { name: 'Open in new tab: plan.png' })).toHaveAttribute(
+    'href',
+    '/api/v1/conversations/k/attachments/f1?inline=true',
+  );
+  expect(within(viewer).getByRole('link', { name: 'Download: plan.png' })).toHaveAttribute(
+    'download',
+    'plan.png',
+  );
+  await press('Close');
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  // The message downloads all its files that are there.
+  const saved: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push(`${this.download} ${this.getAttribute('href')}`);
+  });
+  await act(async () => {
+    fireEvent.click(within(chat).getByRole('button', { name: 'Download all' }));
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  click.mockRestore();
+  expect(saved).toEqual([
+    'plan.png /api/v1/conversations/k/attachments/f1',
+    'report.pdf /api/v1/conversations/k/attachments/f2',
+  ]);
+
   const picker = chat.querySelector<HTMLInputElement>('input[type="file"]');
   await act(async () => {
     if (picker) {
@@ -1077,6 +1123,47 @@ test('messages: files are shown, downloaded, and sent', async () => {
     within(chat).getByRole('link', { name: 'Download note.txt, 5 bytes' }),
   ).toBeInTheDocument();
   expect(screen.queryByText('Files to send')).toBeNull();
+});
+
+test('messages: an edit removes files of a message and attaches new ones', async () => {
+  const chats = await withChats(0, true);
+  const [first] = chats.messages.k ?? [];
+  if (first) {
+    first.author = chats.details[0]?.members[0]?.user ?? null;
+    first.attachments = [
+      {
+        id: 'f1',
+        name: 'old.txt',
+        contentType: 'text/plain',
+        size: 3,
+        width: null,
+        height: null,
+        available: true,
+        inline: false,
+      },
+    ];
+  }
+  await goTo('Messages');
+  await press('Carol');
+  const chat = screen.getByRole('region', { name: 'Carol' });
+  await act(async () => {
+    fireEvent.click(within(chat).getByRole('button', { name: 'Edit' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await press('Remove old.txt');
+  const picker = chat.querySelector<HTMLInputElement>('form.edit input[type="file"]');
+  await act(async () => {
+    if (picker) {
+      fireEvent.change(picker, {
+        target: { files: [new File(['new!'], 'new.txt', { type: 'text/plain' })] },
+      });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await press('Save');
+  expect(chats.changes).toContain('PATCH /conversations/k/messages/m1');
+  expect(first?.attachments?.map(({ name }) => name)).toEqual(['new.txt']);
+  expect(within(chat).getByRole('link', { name: 'Download new.txt, 4 bytes' })).toBeInTheDocument();
 });
 
 test('messages: no files where the server takes none', async () => {

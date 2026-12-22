@@ -2,6 +2,7 @@ import type { Platform } from '../app';
 import { BrowserNotifications } from './notifications';
 import { browserPush, closeShown } from './push';
 import { BrowserSound } from './sound';
+import { thumbnail } from './thumbnail';
 
 /** Marks the page that waits for a meeting. */
 const meetingPage = '#meeting';
@@ -73,6 +74,7 @@ export const browser: Platform = {
     location.replace('/'); // For a page that the browser does not let close itself.
   },
   sound: new BrowserSound(),
+  thumbnail,
   notifications: new BrowserNotifications(),
   push: browserPush(),
   badge: (count) => {

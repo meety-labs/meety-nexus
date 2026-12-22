@@ -1,5 +1,5 @@
 import { ApiError, type Api, type Attachment, type ChatMessage, type Progress } from '../protocol';
-import { fileTooLarge, tooManyFiles } from './draftFiles';
+import { DraftFiles, fileTooLarge, tooManyFiles } from './draftFiles';
 import { Timeline } from './timeline';
 
 const limits = { maxFileBytes: 100, maxPerMessage: 2, quotaBytes: 1000 };
@@ -143,4 +143,28 @@ test('a refused upload says why and waits to be removed', async () => {
   await settle();
   expect(sent).toEqual([]); // Nothing to send: no text and no uploaded file.
   chat.close();
+});
+
+test('a picture gets a small preview while it uploads; other files keep their icon', async () => {
+  const { api } = fakeApi();
+  const made: string[] = [];
+  const draft = new DraftFiles(
+    api as unknown as Api,
+    'k',
+    () => undefined,
+    (chosen) => {
+      made.push(chosen.name);
+      return Promise.resolve(
+        chosen.type.startsWith('image/') ? `data:image/webp;base64,${chosen.name}` : null,
+      );
+    },
+  );
+  draft.add([new File(['x'], 'beach.png', { type: 'image/png' }), file('notes.txt')], limits);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(made).toEqual(['beach.png', 'notes.txt']);
+  expect(draft.files.map((it) => [it.name, it.preview])).toEqual([
+    ['beach.png', 'data:image/webp;base64,beach.png'],
+    ['notes.txt', null],
+  ]);
 });

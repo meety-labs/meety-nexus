@@ -196,9 +196,13 @@ Under **Messages** you write to other people. Only the members of a conversation
   away; point at it to see who put it there.
 - Web addresses in messages can be clicked. They open in a tab of their own, or in your browser in the app.
 - **Attach files** beside the field adds files; you can also drop or paste them there. They upload at once and are
-  sent with your next message, also without text. **Remove** takes one back. Pictures are shown in the message;
-  other files are downloaded with a click. A file the server has lost stays greyed, as "Not available". The server
-  sets how large a file may be and how much room your files have together.
+  sent with your next message, also without text; pictures show a small preview. **Remove** takes one back. When you
+  **Edit** a message you can attach more files and remove those it has. Pictures and videos are shown in the message;
+  a click opens them, and sound, in a viewer over the page, where the arrows go to the other files of the message.
+  Other files are downloaded with a click. Each file has **Download**, and **Open in new tab** if your browser shows
+  it; **Download** or **Download all** among the buttons of the message saves all its files. A file the server has
+  lost stays greyed, as "Not available". The server sets how large a file may be and how much room your files have
+  together.
 - Below the messages you see who is typing there now.
 - What you have seen counts as read on all your devices. The number of unread messages is on **Messages** and in the
   title of the page. Replies in threads do not count as unread.
@@ -317,6 +321,7 @@ This counts only for this browser.
 Under **Settings**, **Appearance**:
 
 - **Text size** makes only the text larger or smaller.
+- **Message text size** makes the text of messages, and what you write, larger or smaller on top of that.
 - **Display size** makes everything larger or smaller: text, buttons and icons.
 
 Both count only for this browser, so a phone and a large screen can have their own.

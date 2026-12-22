@@ -57,6 +57,9 @@ export interface Push {
 }
 
 /** What the client needs from the place it runs in. */
+/** Makes a small picture of a file, or `null` if it is no picture that can be read. */
+export type Thumbnailer = (file: File) => Promise<string | null>;
+
 export interface Platform {
   /** Shows the number of missed calls on the icon of the installed app; with 0 it clears the icon and
    * what the service worker shows of missed calls. */
@@ -89,6 +92,8 @@ export interface Platform {
   reload?(): void;
   readonly sound: Sound;
   readonly notifications: Notifications;
+  /** Makes a small picture of a picture the user chose to send; missing where there is none. */
+  readonly thumbnail?: Thumbnailer;
   /** Missing where there is none, or where the program keeps its own connection. */
   readonly push?: Push;
   /** Runs `work` while no other page of this browser runs something with the same name. Waits for

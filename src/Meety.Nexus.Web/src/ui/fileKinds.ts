@@ -1,9 +1,5 @@
 import type { AttachmentKind } from '@meety-labs/ui';
-
-/** The pictures that the server sends to be shown; the others come as downloads. */
-const shown = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-
-export const showsInline = (contentType: string) => shown.has(contentType);
+import type { Attachment } from '../app';
 
 const archives = [
   'zip',
@@ -31,4 +27,11 @@ export function kindOf(contentType: string): AttachmentKind {
     return 'document';
   }
   return 'file';
+}
+
+/** How the viewer shows a file, if the server lets the browser show it; else it is only downloaded. */
+export function viewedAs({ contentType, inline, available }: Attachment) {
+  if (!inline || !available) return null;
+  const kind = kindOf(contentType);
+  return kind === 'image' || kind === 'video' || kind === 'audio' ? kind : null;
 }

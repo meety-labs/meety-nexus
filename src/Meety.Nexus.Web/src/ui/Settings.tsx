@@ -30,6 +30,18 @@ import { useLatest } from './useAction';
 
 const themeNames: Record<Theme, string> = { system: 'As the system', light: 'Light', dark: 'Dark' };
 
+/** The sizes this browser keeps, in the order shown. */
+const sizeSettings = [
+  { which: 'text', title: 'Text size', meta: undefined, id: 'textsize' },
+  {
+    which: 'messages',
+    title: 'Message text size',
+    meta: 'On top of the text size.',
+    id: 'messagesize',
+  },
+  { which: 'zoom', title: 'Display size', meta: 'Text, buttons and icons.', id: 'zoomsize' },
+] as const;
+
 const sizeNames: Record<Size, string> = {
   small: 'Small',
   default: 'Default',
@@ -123,27 +135,29 @@ export function SettingsView({
           </Select>
         }
       />
-      {(['text', 'zoom'] as const).map((which) => (
-        <ItemRow
-          key={which}
-          title={which === 'text' ? 'Text size' : 'Display size'}
-          meta={which === 'zoom' ? 'Text, buttons and icons.' : undefined}
-          labelFor={`${which}size`}
-          trailing={
-            <Select
-              id={`${which}size`}
-              value={display[which]}
-              onChange={({ target }) => onDisplay({ [which]: target.value as Size })}
-            >
-              {sizes.map((size) => (
-                <option key={size} value={size}>
-                  {sizeNames[size]}
-                </option>
-              ))}
-            </Select>
-          }
-        />
-      ))}
+      {sizeSettings
+        .filter(({ which }) => messages || which !== 'messages')
+        .map(({ which, title, meta, id }) => (
+          <ItemRow
+            key={which}
+            title={title}
+            meta={meta}
+            labelFor={id}
+            trailing={
+              <Select
+                id={id}
+                value={display[which]}
+                onChange={({ target }) => onDisplay({ [which]: target.value as Size })}
+              >
+                {sizes.map((size) => (
+                  <option key={size} value={size}>
+                    {sizeNames[size]}
+                  </option>
+                ))}
+              </Select>
+            }
+          />
+        ))}
       {messages && (
         <ItemRow
           title="Always show message buttons"

@@ -1,19 +1,21 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AddReactionIcon,
   Button,
   EmojiPicker,
   ErrorMessage,
+  IconButton,
   InlineConfirm,
   MessageAction,
   MessageRow,
   ReactionBar,
   ThreadSummary,
 } from '@meety-labs/ui';
-import type { ChatMessage } from '../app';
+import type { Attachment, ChatMessage, DraftFile } from '../app';
+import { download } from './download';
 import { Icon } from './icons';
 import { LinkedText } from './LinkedText';
-import { MessageFiles, type FileUrl } from './MessageFiles';
+import { DraftFileList, KeptFileList, MessageFiles, type FileUrl } from './MessageFiles';
 import { PersonAvatar } from './PersonAvatar';
 import { clockText, reactionText, repliesText, whenText } from './texts';
 
@@ -33,6 +35,7 @@ export function TimelineMessage({
   onOpen,
   canChange,
   onEdit,
+  editFiles,
   onDelete,
   problem,
   names,
@@ -47,7 +50,9 @@ export function TimelineMessage({
   open: MessageMode | null;
   onOpen: (mode: MessageMode | null) => void;
   canChange: boolean;
-  onEdit: (text: string) => void;
+  /** With the IDs of the files the message keeps. */
+  onEdit: (text: string, keep: readonly string[]) => void;
+  editFiles?: EditFiles | undefined;
   onDelete: () => void;
   problem: string;
   /** Display names of the members, by ID: for who reacted. */
@@ -66,6 +71,7 @@ export function TimelineMessage({
   const name = author?.displayName ?? 'Former user';
   const replyable = !!onOpenThread && !deleted;
   const reactable = known && !deleted;
+  const saved = known && !deleted ? files.filter((file) => file.available) : [];
   const toggle = (emoji: string) =>
     onReact(emoji, !reactions.some((reaction) => reaction.emoji === emoji && reaction.mine));
 
@@ -85,7 +91,7 @@ export function TimelineMessage({
       note={editedAt && !deleted ? '(edited)' : undefined}
       actions={
         (open === null || open === 'react') &&
-        (replyable || changeable || reactable) && (
+        (replyable || changeable || reactable || saved.length > 0) && (
           <>
             {reactable && (
               <MessageAction
@@ -100,6 +106,15 @@ export function TimelineMessage({
                 label="Reply in thread"
                 icon={<Icon name="reply" />}
                 onClick={onOpenThread}
+              />
+            )}
+            {saved.length > 0 && (
+              <MessageAction
+                label={saved.length === 1 ? 'Download' : 'Download all'}
+                icon={<Icon name="download" />}
+                onClick={() =>
+                  download(saved.map(({ id, name }) => ({ href: fileUrl(id, false), name })))
+                }
               />
             )}
             {changeable && (
@@ -179,6 +194,9 @@ export function TimelineMessage({
       {open === 'edit' ? (
         <EditForm
           text={text ?? ''}
+          files={files}
+          fileUrl={fileUrl}
+          editFiles={editFiles}
           canSave={canChange}
           onSave={onEdit}
           onCancel={() => onOpen(null)}
@@ -200,21 +218,41 @@ export function TimelineMessage({
   );
 }
 
-/** Enter saves, Escape cancels. */
+/** What an edit can do with the files of a message; missing where the server takes no files. */
+export interface EditFiles {
+  /** New files, uploaded at once. */
+  added: readonly DraftFile[];
+  onAttach: (files: File[]) => void;
+  onDetach: (key: string) => void;
+}
+
+/** Enter saves, Escape cancels. Files of the message can be removed, and new ones attached. */
 function EditForm({
   text,
+  files,
+  fileUrl,
+  editFiles,
   canSave,
   onSave,
   onCancel,
 }: {
   text: string;
+  files: readonly Attachment[];
+  fileUrl: FileUrl;
+  editFiles: EditFiles | undefined;
   canSave: boolean;
-  onSave: (text: string) => void;
+  onSave: (text: string, keep: readonly string[]) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(text);
+  const [kept, setKept] = useState(() => files.map(({ id }) => id));
+  const picker = useRef<HTMLInputElement>(null);
+  const added = editFiles?.added ?? [];
+  const uploading = added.some((file) => file.uploaded === null && file.refused === null);
+  const anyFile = kept.length > 0 || added.some((file) => file.uploaded !== null);
+  const savable = canSave && !uploading && (!!draft.trim() || anyFile);
   const save = () => {
-    if (draft.trim() && canSave) onSave(draft);
+    if (savable) onSave(draft, kept);
   };
   return (
     <form
@@ -240,9 +278,37 @@ function EditForm({
           }
         }}
       />
+      <KeptFileList
+        files={files.filter(({ id }) => kept.includes(id))}
+        url={fileUrl}
+        onRemove={(id) => setKept((ids) => ids.filter((it) => it !== id))}
+      />
+      {editFiles && <DraftFileList files={added} onRemove={editFiles.onDetach} />}
       <span className="actions start">
+        {editFiles && (
+          <>
+            <IconButton
+              label="Attach files"
+              icon={<Icon name="attach" />}
+              onClick={() => picker.current?.click()}
+            />
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(event) => {
+                const chosen = [...(event.target.files ?? [])];
+                if (chosen.length > 0) editFiles.onAttach(chosen);
+                event.target.value = ''; // The same file can be chosen again.
+              }}
+            />
+          </>
+        )}
         <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!canSave || !draft.trim()}>
+        <Button type="submit" variant="primary" disabled={!savable}>
           Save
         </Button>
       </span>

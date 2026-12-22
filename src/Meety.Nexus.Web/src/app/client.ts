@@ -422,7 +422,19 @@ export class Client {
   /** The user types: the others see it for a few seconds. */
   typed = (inThread = false) => this.#conversations.typed(inThread);
 
-  editMessage = (messageId: string, text: string) => this.#conversations.edit(messageId, text);
+  /** With `keep`, the files the message keeps; new files of the edit join them. */
+  editMessage = (messageId: string, text: string, keep?: readonly string[], inThread = false) =>
+    this.#conversations.edit(messageId, text, keep, inThread);
+
+  attachToEdit = (files: readonly File[], inThread = false) => {
+    const limits = this.#state.own?.features.attachments;
+    if (limits) this.#conversations.attachToEdit(files, limits, inThread);
+  };
+
+  detachFromEdit = (key: string, inThread = false) =>
+    this.#conversations.detachFromEdit(key, inThread);
+
+  endEdit = (inThread = false) => this.#conversations.endEdit(inThread);
 
   /** Puts an emoji on a message, or takes it away. */
   react = (messageId: string, emoji: string, on: boolean) =>

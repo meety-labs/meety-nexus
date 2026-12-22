@@ -13,6 +13,7 @@ export {
   ringTones,
   type Notifications,
   type Platform,
+  type Thumbnailer,
   type Push,
   type MessageTone,
   type RingTone,

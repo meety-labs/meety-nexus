@@ -1,4 +1,5 @@
 import { ApiError, type Api, type Attachment, type AttachmentLimits } from '../protocol';
+import type { Thumbnailer } from './platform';
 
 /** A file chosen for the next message: uploading, uploaded, or refused. */
 export interface DraftFile {
@@ -12,6 +13,8 @@ export interface DraftFile {
   uploaded: Attachment | null;
   /** The problem type of a refusal: it waits to be removed. */
   refused: string | null;
+  /** A small picture of a picture, made here before it is sent. */
+  preview: string | null;
 }
 
 /** Refused here already: the server would refuse it, too. */
@@ -26,13 +29,20 @@ export class DraftFiles {
   readonly #api: Api;
   readonly #id: string;
   readonly #changed: () => void;
+  readonly #thumbnail: Thumbnailer;
   readonly #uploads = new Map<string, AbortController>();
   #files: readonly DraftFile[] = [];
 
-  constructor(api: Api, id: string, changed: () => void) {
+  constructor(
+    api: Api,
+    id: string,
+    changed: () => void,
+    makeThumbnail: Thumbnailer = () => Promise.resolve(null),
+  ) {
     this.#api = api;
     this.#id = id;
     this.#changed = changed;
+    this.#thumbnail = makeThumbnail;
   }
 
   get files() {
@@ -58,12 +68,17 @@ export class DraftFiles {
         progress: 0,
         uploaded: null,
         refused,
+        preview: null,
       };
       return [draft, file];
     });
     this.#set([...this.#files, ...added.map(([draft]) => draft)]);
     for (const [draft, file] of added) {
       if (draft.refused === null) void this.#upload(draft.key, file);
+      void this.#thumbnail(file).then(
+        (preview) => preview && this.#change(draft.key, { preview }),
+        () => undefined,
+      );
     }
   }
 
@@ -76,6 +91,11 @@ export class DraftFiles {
     if (file.uploaded) {
       this.#api.removeAttachment(this.#id, file.uploaded.id).catch(() => undefined); // The server removes it later anyway.
     }
+  }
+
+  /** Takes all files back, such as when an edit is cancelled. */
+  clear() {
+    for (const { key } of this.#files) this.remove(key);
   }
 
   /** The uploaded files, for the message that is sent now; the draft is empty afterwards. */

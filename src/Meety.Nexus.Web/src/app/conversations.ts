@@ -128,6 +128,7 @@ export class Conversations {
       null,
       () => this.#show(),
       (news, first) => this.#wrote(chat, news, first),
+      this.#platform.thumbnail,
     );
     this.#chat = chat;
     this.#details = null;
@@ -159,6 +160,7 @@ export class Conversations {
         const others = news.some(({ author }) => this.#fromOthers(author));
         if (!first && others && !this.#platform.isVisible()) this.#incoming();
       },
+      this.#platform.thumbnail,
     );
     this.#thread = thread;
     this.#show();
@@ -221,12 +223,33 @@ export class Conversations {
     this.#timeline(inThread)?.typed(this.#now());
   }
 
-  async edit(messageId: string, text: string) {
+  /**
+   * With `keep`, the message keeps only those of its files and gets the new files of the edit as well;
+   * without it, its files stay as they are.
+   */
+  async edit(messageId: string, text: string, keep?: readonly string[], inThread = false) {
     const open = this.#state.open;
-    if (!open) return;
-    const message = await this.#api.editMessage(open.id, messageId, text);
+    const timeline = this.#timeline(inThread);
+    if (!open || !timeline) return;
+    const added = timeline.editUploads;
+    if (added === null) return; // Not while files still upload.
+    const files = keep ? [...keep, ...added] : undefined;
+    const message = await this.#api.editMessage(open.id, messageId, text, files);
+    timeline.editSaved();
     this.#chat?.show(message);
     this.#thread?.show(message);
+  }
+
+  attachToEdit(files: readonly File[], limits: AttachmentLimits, inThread = false) {
+    this.#timeline(inThread)?.attachToEdit(files, limits);
+  }
+
+  detachFromEdit(key: string, inThread = false) {
+    this.#timeline(inThread)?.detachFromEdit(key);
+  }
+
+  endEdit(inThread = false) {
+    this.#timeline(inThread)?.endEdit();
   }
 
   /** Puts an emoji on a message of the open conversation or thread, or takes it away. */
