@@ -227,7 +227,7 @@ public static class ConversationEndpoints
                 string? name = null;
                 if (request.Name is not null && (name = Names.Clean(request.Name)) is null)
                 {
-                    return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidName, "The name needs 1 to 64 visible characters.");
+                    return InvalidName();
                 }
 
                 (ConversationOutcome made, Guid group) = await conversations.CreateGroupAsync(
@@ -260,7 +260,7 @@ public static class ConversationEndpoints
         string? name = request.Name;
         if (name is { Length: > 0 } && (name = Names.Clean(name)) is null)
         {
-            return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidName, "The name needs 1 to 64 visible characters.");
+            return InvalidName();
         }
 
         return Done(await conversations.ChangeAsync(context.Device(), id, name, request.History, context.RequestAborted).ConfigureAwait(false));
@@ -280,61 +280,61 @@ public static class ConversationEndpoints
         Done(await conversations.RemoveMemberAsync(context.Device(), id, user, context.RequestAborted).ConfigureAwait(false));
 
     private static async Task<IResult> MessagesAsync(
-        Guid id, Guid? thread, long? before, long? since, int? limit, Conversations conversations, HttpContext context)
+        Guid id, Guid? thread, long? before, long? since, int? limit, ConversationMessages messages, HttpContext context)
     {
-        if ((before is not null && since is not null) || before <= 0 || since < 0 || limit is < 1 or > Conversations.MaxPageSize)
+        if ((before is not null && since is not null) || before <= 0 || since < 0 || limit is < 1 or > ConversationMessages.MaxPageSize)
         {
-            return Invalid($"Give `before` (a sequence) or `since` (a version), not both; `limit` from 1 to {Conversations.MaxPageSize}.");
+            return Invalid($"Give `before` (a sequence) or `since` (a version), not both; `limit` from 1 to {ConversationMessages.MaxPageSize}.");
         }
 
-        (ConversationOutcome outcome, MessagePage? page) = await conversations
-            .MessagesAsync(context.Device(), id, thread, before, since, limit ?? Conversations.PageSize, context.RequestAborted).ConfigureAwait(false);
+        (ConversationOutcome outcome, MessagePage? page) = await messages
+            .MessagesAsync(context.Device(), id, thread, before, since, limit ?? ConversationMessages.PageSize, context.RequestAborted).ConfigureAwait(false);
         return page is null ? Refused(outcome) : TypedResults.Ok(new MessagesAnswer([.. page.Messages.Select(Item)], page.Version, page.Complete));
     }
 
-    private static async Task<IResult> SendAsync(Guid id, SendRequest? request, Conversations conversations, HttpContext context)
+    private static async Task<IResult> SendAsync(Guid id, SendRequest? request, ConversationMessages messages, HttpContext context)
     {
-        if (request is not { RequestId: { } requestId } || Conversations.CleanText(request.Text) is not { } text)
+        if (request is not { RequestId: { } requestId } || MessageContent.CleanText(request.Text) is not { } text)
         {
             return InvalidText();
         }
 
-        (ConversationOutcome outcome, MessageView? message) = await conversations
+        (ConversationOutcome outcome, MessageView? message) = await messages
             .SendAsync(context.Device(), id, request.ThreadId, requestId, text, context.RequestAborted).ConfigureAwait(false);
         return outcome == ConversationOutcome.Done && message is not null
             ? TypedResults.Created($"conversations/{id}/messages/{message.Id}", Item(message))
             : Refused(outcome);
     }
 
-    private static async Task<IResult> EditAsync(Guid id, Guid message, EditRequest? request, Conversations conversations, HttpContext context)
+    private static async Task<IResult> EditAsync(Guid id, Guid message, EditRequest? request, ConversationMessages messages, HttpContext context)
     {
-        if (Conversations.CleanText(request?.Text) is not { } text)
+        if (MessageContent.CleanText(request?.Text) is not { } text)
         {
             return InvalidText();
         }
 
-        (ConversationOutcome outcome, MessageView? edited) = await conversations.EditAsync(context.Device(), id, message, text, context.RequestAborted)
+        (ConversationOutcome outcome, MessageView? edited) = await messages.EditAsync(context.Device(), id, message, text, context.RequestAborted)
             .ConfigureAwait(false);
         return outcome == ConversationOutcome.Done && edited is not null ? TypedResults.Ok(Item(edited)) : Refused(outcome);
     }
 
-    private static async Task<IResult> ReactAsync(Guid id, Guid message, ReactRequest? request, Conversations conversations, HttpContext context)
+    private static async Task<IResult> ReactAsync(Guid id, Guid message, ReactRequest? request, ConversationMessages messages, HttpContext context)
     {
-        if (request?.On is not { } on || Conversations.CleanEmoji(request.Emoji) is not { } emoji)
+        if (request?.On is not { } on || MessageContent.CleanEmoji(request.Emoji) is not { } emoji)
         {
             return Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidReaction, "Give one `emoji` and `on`, true or false.");
         }
 
-        (ConversationOutcome outcome, MessageView? changed) = await conversations.ReactAsync(context.Device(), id, message, emoji, on, context.RequestAborted)
+        (ConversationOutcome outcome, MessageView? changed) = await messages.ReactAsync(context.Device(), id, message, emoji, on, context.RequestAborted)
             .ConfigureAwait(false);
         return outcome == ConversationOutcome.Done && changed is not null ? TypedResults.Ok(Item(changed)) : Refused(outcome);
     }
 
-    private static async Task<IResult> DeleteAsync(Guid id, Guid message, Conversations conversations, HttpContext context) =>
-        Done(await conversations.DeleteAsync(context.Device(), id, message, context.RequestAborted).ConfigureAwait(false));
+    private static async Task<IResult> DeleteAsync(Guid id, Guid message, ConversationMessages messages, HttpContext context) =>
+        Done(await messages.DeleteAsync(context.Device(), id, message, context.RequestAborted).ConfigureAwait(false));
 
-    private static async Task<IResult> TypingAsync(Guid id, TypingRequest? request, Conversations conversations, HttpContext context) =>
-        Done(await conversations.TypingAsync(context.Device(), id, request?.ThreadId, context.RequestAborted).ConfigureAwait(false));
+    private static async Task<IResult> TypingAsync(Guid id, TypingRequest? request, ConversationMessages messages, HttpContext context) =>
+        Done(await messages.TypingAsync(context.Device(), id, request?.ThreadId, context.RequestAborted).ConfigureAwait(false));
 
     private static async Task<IResult> ReadAsync(Guid id, ReadRequest? request, Conversations conversations, HttpContext context) =>
         request?.UpTo is not ({ } upTo and >= 0)
@@ -390,6 +390,9 @@ public static class ConversationEndpoints
 
     private static ProblemHttpResult Invalid(string detail) => Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidConversation, detail);
 
+    private static ProblemHttpResult InvalidName() =>
+        Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidName, $"The name needs 1 to {Conversation.MaxNameLength} visible characters.");
+
     private static ProblemHttpResult InvalidText() =>
-        Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidMessage, "Give `requestId` and a `text` of 1 to 4000 characters, without control characters.");
+        Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidMessage, $"Give `requestId` and a `text` of 1 to {Message.MaxTextLength} characters, without control characters.");
 }

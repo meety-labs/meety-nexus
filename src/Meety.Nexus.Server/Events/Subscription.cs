@@ -5,9 +5,9 @@ using Meety.Nexus.Server.Diagnostics;
 
 namespace Meety.Nexus.Server.Events;
 
-/// <summary>One open event stream of a device. It keeps no queue, only the newest revision that was not written yet, and
-/// whether there is news about who is connected or about conversations, and at most a few notices of typing. So ten changes in a row can become one
-/// event and nothing can overflow.</summary>
+/// <summary>One open event stream of a device. It keeps no queue, only the newest revision that was not written yet,
+/// whether there is news about who is connected or about conversations, and at most a few notices of typing. So ten
+/// changes in a row can become one event and nothing can overflow.</summary>
 public sealed class Subscription : IDisposable
 {
     private readonly EventTimes _times;

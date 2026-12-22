@@ -1,10 +1,11 @@
+using Meety.Nexus.Server.Messaging;
 using Meety.Nexus.Server.Storage;
 
 namespace Meety.Nexus.Server.Events;
 
 /// <summary>The open event streams of all devices, only in memory. Announcing sets a number in each
 /// stream and cannot block; every stream writes for itself.</summary>
-public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostApplicationLifetime lifetime) : INotifier
+public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostApplicationLifetime lifetime) : INotifier, ITypingNotices
 {
     /// <summary>One per tab. One too many is refused and does not close the others: otherwise two tabs
     /// could take turns forever.</summary>

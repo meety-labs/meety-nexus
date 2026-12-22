@@ -19,11 +19,6 @@ public interface INotifier
     {
     }
 
-    /// <summary>Somebody is typing in a conversation, or in a thread of it. Not saved, and only for these users.</summary>
-    void Typing(Guid conversation, Guid user, Guid? thread, IReadOnlyCollection<Guid> users)
-    {
-    }
-
     /// <summary>Something may have changed, or <see cref="Changed"/> has failed. Whoever listens for
     /// these users has to look again.</summary>
     void Uncertain(IReadOnlyCollection<Guid> users);

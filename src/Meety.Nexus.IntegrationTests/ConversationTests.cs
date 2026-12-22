@@ -378,6 +378,19 @@ public sealed class ConversationTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task Typing_InAThread_NeedsAMessageThatTheMemberCanSee()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, "Later", scene.Bob);
+        Guid before = (await SendAsync(scene.Alice, id, "Before Carol")).Body.GetProperty("id").GetGuid();
+        await AddAsync(scene.Alice, id, scene.Carol); // History "joined": Carol does not see the message.
+
+        Accounts.Answer typing = await scene.Carol.PostAsync($"/api/v1/conversations/{id}/typing", new { threadId = before });
+        Assert.Equal((HttpStatusCode.NotFound, Problems.MessageNotFound), (typing.Status, typing.Type));
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Carol.PostAsync($"/api/v1/conversations/{id}/typing", new { })).Status);
+    }
+
+    [Fact]
     public async Task SwitchedOff_NothingCanBeReadOrWritten()
     {
         await using Scene scene = await Scene.CreateAsync(
