@@ -320,8 +320,9 @@ anything. Without `kubectl` and `kubeconform`:
 docker run --rm -v "$PWD:/repo:ro" -w /repo alpine/k8s:1.35.0 sh ci/kubernetes-check.sh
 ```
 
-`ci/scan-image.sh IMAGE` looks for known security holes in a finished image. It
-is prepared, but not part of any pipeline yet.
+`ci/scan-image.sh IMAGE` looks for known security holes in a finished image and fails if a high or critical one
+could be closed by a newer version. Run it by hand before a release (see below) and after a notice about the base
+image of .NET; no pipeline runs it.
 
 The versions of PostgreSQL, Meety, LiveKit, .NET and Node.js are in several
 files; `ci/gates.sh` checks that they agree.
@@ -344,5 +345,6 @@ There are no tags for single commits or builds; `/version` names the commit.
 To make a release: set the version in `src/Directory.Build.props`, in the
 presets of `deploy/compose`, in `deploy/kubernetes` (`newTag` in the example and the image in `base`), in `README.md` and in `deploy/dockerhub/README.md`, give the
 *Unreleased* part of the changelog its number and date, run
-`ci/check-version.sh v1.2.3` and `ci/image-check.sh`, merge, and push the tag.
+`ci/check-version.sh v1.2.3`, `ci/image-check.sh` and `ci/scan-image.sh` on the image of the branch, merge, and
+push the tag.
 Pipeline and the names of its secrets: `.woodpecker/publish.yaml`.

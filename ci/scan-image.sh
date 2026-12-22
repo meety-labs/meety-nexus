@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Compares everything inside the container image with public lists of known security holes. Prints those
 # that a newer version already closes, and fails if one of them is high or critical. Changes nothing.
-# Prepared, but not in use: no pipeline and no other script calls it.
+# Run by hand: before a release on the image of the release candidate, and when a notice about the base image
+# appears. No pipeline calls it.
 #
 # The scanner gets the image as a file. It must not get the socket of Docker, which would let it control
 # the whole computer, and its image is named by its digest, so that nobody can exchange it.
