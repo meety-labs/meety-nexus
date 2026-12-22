@@ -60,8 +60,10 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
     [Fact]
     public async Task Start_DatabaseIsAway_IsAliveButNotReadyAndThenStops()
     {
+        // Long enough that the server is still there for the questions below, also when many tests start at once: with less
+        // it could stop before it listened.
         await using RunningServer server = await RunningServer.StartAsync(
-            "Host=127.0.0.1;Port=1;Database=nexus;Username=nexus", RunningServer.ShortTimes with { DatabaseAtStart = TimeSpan.FromSeconds(2) });
+            "Host=127.0.0.1;Port=1;Database=nexus;Username=nexus", RunningServer.ShortTimes with { DatabaseAtStart = TimeSpan.FromSeconds(10) });
 
         Assert.Equal(HttpStatusCode.OK, await server.StatusAsync("/health/live"));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await server.StatusAsync("/health/ready"));
