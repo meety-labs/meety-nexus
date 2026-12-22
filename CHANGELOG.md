@@ -10,6 +10,11 @@ All notable changes are recorded here. The format follows
 
 - A file that expired while its message was being sent could be sent and then deleted. Now the message is refused, or
   it is sent with all its files and they stay.
+- A repeated send with other files answered with the first message. Now only the same thread, text and files count as
+  the same send; anything else is `request-id-reused`, and a repeat of a deleted message is `message-not-found`. A
+  repeat no longer counts as a sent message in the metrics.
+- A message that was gone when the answer to its sending or editing was written gave an error 500; now it is
+  `message-not-found`.
 
 ## [0.4.8] - 2026-12-22
 

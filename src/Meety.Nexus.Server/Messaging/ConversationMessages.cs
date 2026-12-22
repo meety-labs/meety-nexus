@@ -87,7 +87,9 @@ public sealed partial class ConversationMessages(
         }, cancellationToken);
     }
 
-    /// <summary>Repeating the request ID with the same text returns the same message. With <paramref name="thread"/> it is a
+    /// <summary>Repeating the request ID with the same thread, text and files returns the same message, and does not count as
+    /// another one; with anything else, or after the message was edited, it is <see cref="ConversationOutcome.RequestIdReused"/>.
+    /// A message deleted before the answer is <see cref="ConversationOutcome.MessageNotFound"/>. With <paramref name="thread"/> it is a
     /// reply to that message: it does not move the conversation up and does not count as unread, and the message shows how
     /// many replies it has. The files are own uploads in this conversation that were not sent yet; with files the text may be
     /// empty.</summary>
@@ -99,6 +101,7 @@ public sealed partial class ConversationMessages(
         ArgumentNullException.ThrowIfNull(files);
         Guid me = device.User.Id;
         Guid? sent = null;
+        bool repeated = false;
         ConversationOutcome outcome = await access.AsMemberAsync(device, id, [], async scope =>
         {
             Message? known = await scope.Database.Messages
@@ -106,9 +109,8 @@ public sealed partial class ConversationMessages(
             if (known is not null)
             {
                 sent = known.Id;
-                return known.ConversationId == id && known.ThreadId == thread && known.Text == text
-                    ? ConversationOutcome.Done
-                    : ConversationOutcome.RequestIdReused;
+                repeated = true;
+                return await RepeatedAsync(scope, known, thread, text, files).ConfigureAwait(false);
             }
 
             Message? root = null;
@@ -176,8 +178,12 @@ public sealed partial class ConversationMessages(
             return (outcome, null);
         }
 
-        Metrics.MessagesSent.Add(1);
-        return (outcome, await access.MessageAsync(sentId, me, cancellationToken).ConfigureAwait(false));
+        if (!repeated)
+        {
+            Metrics.MessagesSent.Add(1);
+        }
+
+        return await ReadBackAsync(sentId, me, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Authors change the text of their own messages, as long as they are members. A deleted message cannot be
@@ -228,9 +234,38 @@ public sealed partial class ConversationMessages(
             return ConversationOutcome.Done;
         }, cancellationToken).ConfigureAwait(false);
         return outcome == ConversationOutcome.Done
-            ? (outcome, await access.MessageAsync(messageId, device.User.Id, cancellationToken).ConfigureAwait(false))
+            ? await ReadBackAsync(messageId, device.User.Id, cancellationToken).ConfigureAwait(false)
             : (outcome, null);
     }
+
+    /// <summary>The same send as before, or another wish with an ID that is taken.</summary>
+    private static async Task<ConversationOutcome> RepeatedAsync(
+        MemberScope scope, Message known, Guid? thread, string text, IReadOnlyCollection<Guid> files)
+    {
+        if (known.ConversationId != scope.Conversation.Id || known.ThreadId != thread)
+        {
+            return ConversationOutcome.RequestIdReused;
+        }
+
+        if (known.DeletedAt is not null)
+        {
+            return ConversationOutcome.MessageNotFound;
+        }
+
+        if (known.EditedAt is not null || known.Text != text)
+        {
+            return ConversationOutcome.RequestIdReused;
+        }
+
+        List<Guid> current = await Attachments.OfMessageAsync(scope, known.Id).ConfigureAwait(false);
+        return current.Count == files.Count && current.All(files.Contains) ? ConversationOutcome.Done : ConversationOutcome.RequestIdReused;
+    }
+
+    /// <summary>The message as the answer shows it. It can be gone by then: deleted with its conversation, say.</summary>
+    private async Task<(ConversationOutcome Outcome, MessageView? Message)> ReadBackAsync(Guid messageId, Guid me, CancellationToken cancellationToken) =>
+        await access.MessageAsync(messageId, me, cancellationToken).ConfigureAwait(false) is { } message
+            ? (ConversationOutcome.Done, message)
+            : (ConversationOutcome.MessageNotFound, null);
 
     /// <summary>The message keeps its place without its text, its reactions and its files; a reply no longer counts in its
     /// thread. Repeating it changes nothing.</summary>

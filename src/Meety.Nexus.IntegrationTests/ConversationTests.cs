@@ -135,6 +135,17 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Equal(first.Body.GetProperty("id").GetGuid(), repeated.Body.GetProperty("id").GetGuid());
         Accounts.Answer other = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Twice" });
         Assert.Equal((HttpStatusCode.Conflict, Problems.RequestIdReused), (other.Status, other.Type));
+        Guid once = first.Body.GetProperty("id").GetGuid();
+        Accounts.Answer asReply = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once", threadId = once });
+        Assert.Equal(Problems.RequestIdReused, asReply.Type);
+
+        // After an edit or a deletion a repeat is no longer the same send.
+        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{once}", new { text = "Once more" })).Status);
+        Assert.Equal(Problems.RequestIdReused, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once" })).Type);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{once}")).Status);
+        Accounts.Answer gone = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once" });
+        Assert.Equal((HttpStatusCode.NotFound, Problems.MessageNotFound), (gone.Status, gone.Type));
+        Assert.Equal(1L, await scene.CountAsync("messages"));
 
         foreach (string? text in (string?[])[null, "", "   ", new string('x', 4001), "bell\a"])
         {

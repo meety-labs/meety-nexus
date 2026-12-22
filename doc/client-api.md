@@ -666,7 +666,8 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 
 - **Plain text only.** Show `text` as text, never as markup; keep its line breaks. 1 to 4000 characters.
 - **Sending:** choose a new `requestId` for each message, and repeat it after a lost answer. The same ID with the same
-  text answers with the same message, so nothing is sent twice.
+  thread, text and files answers with the same message, so nothing is sent twice. Anything else, or a repeat after the
+  message was edited, is `request-id-reused`; after it was deleted, `message-not-found`.
 - **Order:** `sequence` is the place of a message: 1, 2, 3 in each conversation. Show messages in this order, not by time.
 - **Catching up:** remember `version` of the last answer. After the event `conversations` or `sync`, ask
   `messages?since={version}`: it returns every message that is new, edited or deleted since, and the new `version`.

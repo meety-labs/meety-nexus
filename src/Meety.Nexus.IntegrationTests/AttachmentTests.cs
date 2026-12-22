@@ -148,6 +148,30 @@ public sealed class AttachmentTests(PostgresServer postgres)
         Assert.Empty(StoredFiles(scene));
     }
 
+    [Fact]
+    public async Task RepeatedSend_IsTheSameOnlyWithTheSameFiles()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        Guid one = (await UploadAsync(scene.Alice, id, "one.txt", [1])).Body.GetProperty("id").GetGuid();
+        Guid two = (await UploadAsync(scene.Alice, id, "two.txt", [2])).Body.GetProperty("id").GetGuid();
+        Guid request = Guid.NewGuid();
+        Task<Accounts.Answer> Send(params Guid[] files) =>
+            scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Files", attachments = files });
+
+        Accounts.Answer first = await Send(one, two);
+        Assert.Equal(HttpStatusCode.Created, first.Status);
+        Accounts.Answer again = await Send(two, one, two);
+        Assert.Equal((HttpStatusCode.Created, first.Body.GetProperty("id").GetGuid()), (again.Status, again.Body.GetProperty("id").GetGuid()));
+        foreach (Guid[] other in (Guid[][])[[one], [], [one, Guid.NewGuid()]])
+        {
+            Accounts.Answer refused = await Send(other);
+            Assert.Equal((HttpStatusCode.Conflict, Problems.RequestIdReused), (refused.Status, refused.Type));
+        }
+
+        Assert.Equal(1L, await scene.CountAsync("messages"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
