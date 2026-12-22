@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",
-    "@meety-labs/ui": "https://github.com/russlank/meety-nexus-ui/releases/download/v0.4.0/meety-labs-ui-0.4.0.tgz",
+    "@meety-labs/ui": "https://github.com/russlank/meety-nexus-ui/releases/download/v0.5.0/meety-labs-ui-0.5.0.tgz",
     "lucide-react": "1.90.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
