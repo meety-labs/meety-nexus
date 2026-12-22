@@ -267,7 +267,9 @@ for everybody else it is not found, just like one that does not exist.
 - **What new members see.** A member reads the messages after the sequence at which they joined, unless the group
   shows everything (`history: all`). Coming back counts as joining again.
 - **Read** is a sequence number per member that only grows, shared by all devices of the user.
-- **The event** `conversations` goes to all members after the commit and says nothing more; the client fetches.
+- **The event** `conversations` goes to all members after the commit and names only the conversations, at most 16
+  (more: none, so all); the client fetches the list, and an open conversation only if it is named. While it reads,
+  further events make one more read, not one each.
 - **Kinds.** Messages have a `kind`; today only `text`. Clients show kinds they do not know as not supported, so a
   later kind does not break them.
 

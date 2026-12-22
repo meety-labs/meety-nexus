@@ -10,7 +10,7 @@ import { MessagePages } from './messagePages';
 import { Outbox, type Outgoing } from './outbox';
 import type { Thumbnailer } from './platform';
 import { OwnTyping } from './typing';
-import { repeat } from './work';
+import { OneAtATime, repeat } from './work';
 
 export type { Outgoing } from './outbox';
 
@@ -66,7 +66,8 @@ export class Timeline {
   readonly #typing: OwnTyping;
   /** In a thread: the message it answers, as the server last told it. */
   #root: ChatMessage | null = null;
-  #loading = new AbortController();
+  readonly #fetching = new OneAtATime(() => this.#fetch());
+  #before: ((signal: AbortSignal) => Promise<void>) | undefined;
   #paging = new AbortController();
   #state: TimelineState;
 
@@ -128,11 +129,16 @@ export class Timeline {
     return this.#life.signal;
   }
 
-  /** The changes since what is on the screen. `before` runs first in the same attempt. */
-  async fetch(before?: (signal: AbortSignal) => Promise<void>) {
-    this.#loading.abort();
-    const loading = (this.#loading = new AbortController());
-    const signal = AbortSignal.any([loading.signal, this.#life.signal]);
+  /** The changes since what is on the screen. `before` runs first in the same attempt. One read at a time: asked
+   * again while it reads, it reads once more afterwards. */
+  fetch(before?: (signal: AbortSignal) => Promise<void>) {
+    this.#before = before;
+    return this.#fetching.run();
+  }
+
+  async #fetch() {
+    const signal = this.#life.signal;
+    const before = this.#before;
     await repeat(signal, this.#random, async () => {
       try {
         await before?.(signal);
@@ -272,7 +278,6 @@ export class Timeline {
 
   close() {
     this.#life.abort();
-    this.#loading.abort();
     this.#paging.abort();
     this.#draft.close();
     this.#editDraft.close();

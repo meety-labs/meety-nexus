@@ -35,6 +35,7 @@ test('fetches after sync and after news, and counts the deadline from the moment
     settingsVersion: null,
     presence: null,
     conversations: null,
+    changedConversations: null,
   });
   await server.event('sync');
   expect(session.getSnapshot()).toMatchObject({ connection: 'connected', upToDate: false });
@@ -47,7 +48,17 @@ test('fetches after sync and after news, and counts the deadline from the moment
     settingsVersion: 0,
     presence: 1,
     conversations: 1,
+    changedConversations: null,
   });
+
+  // The conversations that have changed come with the news; none named or not understood: all may have.
+  const id = '0196a5b4-7c3d-7e8f-9a0b-1c2d3e4f5a6b';
+  await server.event('conversations', { ids: [id] });
+  expect(session.getSnapshot()).toMatchObject({ conversations: 2, changedConversations: [id] });
+  await server.event('conversations', {});
+  expect(session.getSnapshot()).toMatchObject({ conversations: 3, changedConversations: null });
+  await server.event('conversations', { ids: [42] });
+  expect(session.getSnapshot()).toMatchObject({ conversations: 4, changedConversations: null });
 
   const changes = vi.fn();
   session.subscribe(changes);

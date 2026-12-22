@@ -167,6 +167,45 @@ test('the list comes with the connection and again with every news, with all unr
   expect(calls.lists).toBe(2); // Nobody looks.
 });
 
+test('a change in another conversation reads the list again, not the open one', async () => {
+  const { conversations, calls } = start();
+  conversations.watch();
+  conversations.follow(1);
+  conversations.open('c');
+  await settle();
+  const read = () => ({ lists: calls.lists, pages: calls.pages.length });
+  expect(read()).toEqual({ lists: 1, pages: 1 });
+
+  conversations.follow(2, ['d']);
+  await settle();
+  expect(read()).toEqual({ lists: 2, pages: 1 });
+  conversations.follow(3, ['d', 'c']);
+  await settle();
+  expect(read()).toEqual({ lists: 3, pages: 2 });
+  conversations.follow(4); // Named none: all may have changed.
+  await settle();
+  expect(read()).toEqual({ lists: 4, pages: 3 });
+  conversations.follow(4, ['c']); // The same news once more.
+  await settle();
+  expect(read()).toEqual({ lists: 4, pages: 3 });
+});
+
+test('a burst of changes reads the open conversation twice, not once per change', async () => {
+  const { conversations, calls, answers } = start();
+  conversations.follow(1);
+  conversations.open('c');
+  await settle();
+  let open: (page: MessagePage) => void = () => undefined;
+  answers.pages.push(new Promise<MessagePage>((resolve) => (open = resolve)));
+  conversations.follow(2, ['c']);
+  await settle();
+  for (let news = 3; news < 10; news++) conversations.follow(news, ['c']);
+  await settle();
+  open({ messages: [], version: 0, complete: true });
+  await settle();
+  expect(calls.pages).toHaveLength(3);
+});
+
 test('an older page that arrives after a clear brings nothing back', async () => {
   const { conversations, answers, state } = start();
   const shown = () => state()?.open?.messages.map(({ sequence }) => sequence);

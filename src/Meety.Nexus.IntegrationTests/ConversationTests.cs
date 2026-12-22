@@ -290,19 +290,26 @@ public sealed class ConversationTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task Members_AreToldToLookAgain_WithoutContent()
+    public async Task Members_AreToldWhichConversationToLookAt_WithoutContent()
     {
         await using Scene scene = await SceneAsync();
         Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
+        string named = $"conversations {{\"ids\":[\"{id}\"]}}";
         await using Listener bob = await scene.Bob.ListenAsync();
         await using Listener carol = await scene.Carol.ListenAsync(); // Both have had their "sync".
 
         await SendAsync(scene.Alice, id, "Psst");
-        Assert.Equal("conversations {}", await bob.NextAsync());
+        Assert.Equal(named, await bob.NextAsync());
 
         await AddAsync(scene.Alice, id, scene.Carol);
-        Assert.Equal("conversations {}", await carol.NextAsync()); // Only now: before, she was not a member.
-        Assert.Equal("conversations {}", await bob.NextAsync());
+        Assert.Equal(named, await carol.NextAsync()); // Only now: before, she was not a member.
+        Assert.Equal(named, await bob.NextAsync());
+
+        await using Listener alice = await scene.Alice.ListenAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PutAsync($"/api/v1/conversations/{id}/read", new { upTo = 1 })).Status);
+        Assert.Equal(named, await bob.NextAsync()); // The other devices of the reader; nobody else.
+        await SendAsync(scene.Carol, id, "Hello");
+        Assert.Equal(named, await alice.NextAsync());
     }
 
     [Fact]
@@ -448,7 +455,7 @@ public sealed class ConversationTests(PostgresServer postgres)
 
         await using Listener bob = await scene.Bob.ListenAsync();
         Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{group}")).Status);
-        Assert.Equal("conversations {}", await bob.NextAsync());
+        Assert.Equal($"conversations {{\"ids\":[\"{group}\"]}}", await bob.NextAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await scene.Bob.GetAsync($"/api/v1/conversations/{group}")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{group}")).Status); // Gone already.
 

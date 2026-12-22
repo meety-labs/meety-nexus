@@ -25,6 +25,8 @@ public sealed class Subscription : IDisposable
     private long? _unwritten;
     private bool _presence;
     private bool _conversations;
+    /// <summary>The conversations that have changed since the last event; <c>null</c> when they were too many.</summary>
+    private HashSet<Guid>? _changed = [];
 
     /// <summary>Who is typing where, not written yet. Small, because it only says "now".</summary>
     private readonly List<(Guid Conversation, Guid User, Guid? Thread)> _typing = [];
@@ -32,6 +34,9 @@ public sealed class Subscription : IDisposable
 
     /// <summary>More typing at once is dropped: the next notice comes in a few seconds anyway.</summary>
     internal const int MaxTyping = 16;
+
+    /// <summary>More changed conversations than this between two events: the event names none, and the client looks at all.</summary>
+    internal const int MaxNamed = 16;
 
     internal Subscription(
         Guid device, Guid? id, EventTimes times, CancellationTokenSource ended, Action<Subscription> forget, CancellationToken clientGone)
@@ -72,7 +77,7 @@ public sealed class Subscription : IDisposable
 
                 while (_news.Reader.TryRead(out _))
                 {
-                    (long? revision, bool presence, bool conversations, (Guid, Guid, Guid?)[] typing) = Take();
+                    (long? revision, bool presence, Guid[]? conversations, (Guid, Guid, Guid?)[] typing) = Take();
                     if (revision is not null)
                     {
                         await WriteAsync(output, "call", string.Create(CultureInfo.InvariantCulture, $"{{\"revision\":{revision}}}")).ConfigureAwait(false);
@@ -83,9 +88,11 @@ public sealed class Subscription : IDisposable
                         await WriteAsync(output, "presence", "{}").ConfigureAwait(false);
                     }
 
-                    if (conversations)
+                    if (conversations is not null)
                     {
-                        await WriteAsync(output, "conversations", "{}").ConfigureAwait(false);
+                        // Without IDs: all of them.
+                        string data = conversations.Length == 0 ? "{}" : $"{{\"ids\":[{string.Join(',', conversations.Select(id => $"\"{id}\""))}]}}";
+                        await WriteAsync(output, "conversations", data).ConfigureAwait(false);
                     }
 
                     foreach ((Guid conversation, Guid user, Guid? thread) in typing)
@@ -149,12 +156,21 @@ public sealed class Subscription : IDisposable
         }
     }
 
-    /// <summary>Says only that something has changed; never what.</summary>
-    internal void AnnounceConversations()
+    /// <summary>Says which conversations have changed, never what: only IDs, as for typing.</summary>
+    internal void AnnounceConversations(IEnumerable<Guid> conversations)
     {
         lock (_lock)
         {
             _conversations = true;
+            if (_changed is not null)
+            {
+                _changed.UnionWith(conversations);
+                if (_changed.Count > MaxNamed)
+                {
+                    _changed = null;
+                }
+            }
+
             _news.Writer.TryWrite(true);
         }
     }
@@ -194,12 +210,14 @@ public sealed class Subscription : IDisposable
         }
     }
 
-    private (long? Revision, bool Presence, bool Conversations, (Guid, Guid, Guid?)[] Typing) Take()
+    /// <returns><c>Conversations</c>: <c>null</c> without news, empty for all of them.</returns>
+    private (long? Revision, bool Presence, Guid[]? Conversations, (Guid, Guid, Guid?)[] Typing) Take()
     {
         lock (_lock)
         {
-            (long? revision, bool presence, bool conversations) = (_unwritten, _presence, _conversations);
-            (_unwritten, _presence, _conversations) = (null, false, false);
+            (long? revision, bool presence) = (_unwritten, _presence);
+            Guid[]? conversations = _conversations ? [.. _changed ?? []] : null;
+            (_unwritten, _presence, _conversations, _changed) = (null, false, false, []);
             (Guid, Guid, Guid?)[] typing = [.. _typing];
             _typing.Clear();
             return (revision, presence, conversations, typing);

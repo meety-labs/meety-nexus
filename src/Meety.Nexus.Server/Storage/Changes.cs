@@ -16,7 +16,7 @@ public sealed class Change
     private readonly Dictionary<Guid, long> _revisions = [];
     private readonly HashSet<Guid> _signedOut = [];
     private readonly List<AuditRecord> _records = [];
-    private readonly HashSet<Guid> _conversationNews = [];
+    private readonly Dictionary<Guid, HashSet<Guid>> _conversationNews = [];
 
     internal Change(NexusDbContext database, IReadOnlySet<Guid> locked, DateTimeOffset now)
     {
@@ -38,11 +38,24 @@ public sealed class Change
 
     internal IReadOnlyCollection<AuditRecord> Records => _records;
 
-    internal IReadOnlyCollection<Guid> ConversationNews => _conversationNews;
+    /// <summary>For each user, the conversations that have changed.</summary>
+    internal IReadOnlyDictionary<Guid, HashSet<Guid>> ConversationNews => _conversationNews;
 
-    /// <summary>After the commit, these users' clients are told to look at their conversations again. Needs no lock: it
+    /// <summary>After the commit, these users' clients are told to look at this conversation again. Needs no lock: it
     /// says nothing that they could not read anyway.</summary>
-    public void TellAboutConversations(IEnumerable<Guid> users) => _conversationNews.UnionWith(users);
+    public void TellAboutConversation(Guid conversation, IEnumerable<Guid> users)
+    {
+        ArgumentNullException.ThrowIfNull(users);
+        foreach (Guid user in users)
+        {
+            if (!_conversationNews.TryGetValue(user, out HashSet<Guid>? conversations))
+            {
+                _conversationNews[user] = conversations = [];
+            }
+
+            conversations.Add(conversation);
+        }
+    }
 
     /// <summary>Saved together with the change, so there is no change without its record. After the commit
     /// it also goes to the log.</summary>

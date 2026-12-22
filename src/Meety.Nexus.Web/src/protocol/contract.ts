@@ -332,6 +332,21 @@ export interface Typing {
   thread: string | null;
 }
 
+/** From the event `conversations`: the conversations that have changed; `null` when it names none, so all may have. */
+export const changedConversationsIn = (data: string): readonly string[] | null => {
+  try {
+    const value: unknown = JSON.parse(data);
+    return isObject(value) &&
+      Array.isArray(value.ids) &&
+      value.ids.length > 0 &&
+      value.ids.every(isId)
+      ? (value.ids as string[])
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 export const isTyping = (value: unknown): value is Typing =>
   isObject(value) &&
   isId(value.conversation) &&

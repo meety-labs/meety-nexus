@@ -246,7 +246,7 @@ public sealed partial class Conversations(
             }
 
             scope.Advance();
-            scope.Change.TellAboutConversations(joining);
+            scope.Change.TellAboutConversation(id, joining);
             return ConversationOutcome.Done;
         }, cancellationToken);
     }
@@ -284,7 +284,7 @@ public sealed partial class Conversations(
                 {
                     // Nobody is left: the conversation goes with its messages, since nobody can read them any more.
                     await database.Conversations.Where(row => row.Id == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
-                    scope.Change.TellAboutConversations(scope.Members);
+                    scope.Change.TellAboutConversation(id, scope.Members);
                     return ConversationOutcome.Done;
                 }
 
@@ -352,7 +352,7 @@ public sealed partial class Conversations(
             if (read > found.Member.ReadUpTo)
             {
                 found.Member.ReadUpTo = read;
-                change.TellAboutConversations([me]); // The other devices of the same user.
+                change.TellAboutConversation(id, [me]); // The other devices of the same user.
             }
 
             return ConversationOutcome.Done;
@@ -375,7 +375,7 @@ public sealed partial class Conversations(
 
             scope.Change.RequireLocked([.. scope.Members]);
             await scope.Database.Conversations.Where(row => row.Id == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
-            scope.Change.TellAboutConversations(scope.Members);
+            scope.Change.TellAboutConversation(id, scope.Members);
             deleted = scope.Conversation.Kind;
             return ConversationOutcome.Done;
         }, cancellationToken).ConfigureAwait(false);
@@ -413,7 +413,7 @@ public sealed partial class Conversations(
             {
                 found.Member.VisibleAfter = cleared;
                 found.Member.ReadUpTo = Math.Max(found.Member.ReadUpTo, cleared);
-                change.TellAboutConversations([me]); // The other devices of the same user.
+                change.TellAboutConversation(id, [me]); // The other devices of the same user.
             }
 
             return ConversationOutcome.Done;
@@ -448,7 +448,7 @@ public sealed partial class Conversations(
             users.Add(user);
         }
 
-        change.TellAboutConversations(users);
+        change.TellAboutConversation(id, users);
         return id;
     }
 

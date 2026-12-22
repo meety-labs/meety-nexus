@@ -14,7 +14,7 @@ public record ConversationScope(Change Change, Conversation Conversation, IReadO
     public long Advance()
     {
         Conversation.Version++;
-        Change.TellAboutConversations(Members);
+        Change.TellAboutConversation(Conversation.Id, Members);
         return Conversation.Version;
     }
 }

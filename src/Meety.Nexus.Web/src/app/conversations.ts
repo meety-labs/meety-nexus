@@ -6,10 +6,11 @@ import type {
   ConversationSummary,
   Typing,
 } from '../protocol';
+import { ConversationList, noList, type ListState } from './conversationList';
 import type { Platform } from './platform';
 import { Timeline, type TimelineState } from './timeline';
 import { placeOf, TypingBoard } from './typing';
-import { repeat, untilVisible } from './work';
+import { untilVisible } from './work';
 
 export type { Outgoing, TimelineState } from './timeline';
 
@@ -27,25 +28,14 @@ export interface ChatState extends TimelineState {
   thread: ThreadState | null;
 }
 
-export interface ConversationsState {
-  /** The most recently active first. `null` until it is known. */
-  list: readonly ConversationSummary[] | null;
-  /** There are more in the list. */
-  more: boolean;
-  /** Unread messages in the conversations of the list. */
-  unread: number;
+export interface ConversationsState extends ListState {
   open: ChatState | null;
 }
 
-export const noConversations: ConversationsState = {
-  list: null,
-  more: false,
-  unread: 0,
-  open: null,
-};
+export const noConversations: ConversationsState = { ...noList, open: null };
 
-/** The conversations of the user. The server says only that something has changed: then the list,
- * the conversation on the screen and its open thread are fetched again. */
+/** The conversations of the user. The server says which conversations have changed, or that all may have: then the
+ * list is read again, and the conversation on the screen with its open thread if it is among them. */
 export class Conversations {
   readonly #api: Api;
   readonly #platform: Platform;
@@ -60,10 +50,10 @@ export class Conversations {
   /** From the event stream: `null` without a connection. */
   #news: number | null = null;
   #watchers = 0;
-  #listFetched: number | null = null;
-  #listLoading = new AbortController();
-  #next: string | null = null;
-  #openFetched: number | null = null;
+  readonly #list: ConversationList;
+  /** Changed since it was read last. */
+  #listStale = true;
+  #openStale = true;
   #chat: Timeline | null = null;
   #thread: Timeline | null = null;
   #details: ConversationDetails | null = null;
@@ -91,6 +81,10 @@ export class Conversations {
     this.#me = me;
     this.#incoming = incoming;
     this.#typing = new TypingBoard(now, () => this.#showTyping());
+    this.#list = new ConversationList(api, random, (list, before) => {
+      if (before !== undefined) this.#hear(list.list ?? [], before);
+      this.#set({ ...this.#state, ...list });
+    });
   }
 
   /** The list is on the screen. @returns what ends the watching. */
@@ -103,18 +97,21 @@ export class Conversations {
     };
   }
 
-  /** @param news `null` without a connection. What is known stays. */
-  follow(news: number | null) {
+  /**
+   * @param news `null` without a connection. What is known stays.
+   * @param changed The conversations that have changed with this news; `null`: all may have.
+   */
+  follow(news: number | null, changed: readonly string[] | null = null) {
+    if (news !== null && news !== this.#news) this.#stale(changed);
     this.#news = news;
     this.#look();
   }
 
   /** For another user. */
   forget() {
-    this.#listLoading.abort();
+    this.#list.forget();
     this.#closeChat();
-    this.#listFetched = null;
-    this.#next = null;
+    this.#listStale = true;
     this.#set(noConversations);
   }
 
@@ -132,6 +129,7 @@ export class Conversations {
     );
     this.#chat = chat;
     this.#details = null;
+    this.#openStale = true;
     this.#show();
     this.#look();
     const forget = this.#platform.onVisible(() => void this.#markRead());
@@ -175,19 +173,8 @@ export class Conversations {
   }
 
   /** The next part of the list. */
-  async more() {
-    const after = this.#next;
-    if (!after) return;
-    const { signal } = this.#listLoading;
-    const page = await this.#api.conversations(after, signal);
-    if (signal.aborted || this.#next !== after) return;
-    this.#next = page.next;
-    const known = new Set(this.#state.list?.map(({ id }) => id));
-    const list = [
-      ...(this.#state.list ?? []),
-      ...page.conversations.filter(({ id }) => !known.has(id)),
-    ];
-    this.#set({ ...this.#state, list, more: page.next !== null, unread: unreadIn(list) });
+  more() {
+    return this.#list.more();
   }
 
   /** Older messages of the open conversation, or of its thread. */
@@ -290,20 +277,27 @@ export class Conversations {
 
   /** What the user has changed is fetched at once; the event stream would say it, too. */
   refresh() {
-    this.#listFetched = this.#openFetched = null;
+    this.#stale(null);
     this.#look();
   }
 
+  /** @param changed `null`: all. Every change is in the list. */
+  #stale(changed: readonly string[] | null) {
+    this.#listStale = true;
+    const open = this.#chat?.id;
+    if (changed === null || (open !== undefined && changed.includes(open))) this.#openStale = true;
+  }
+
+  /** Reads again what is stale and on the screen. */
   #look() {
-    const news = this.#news;
-    if (news === null) return;
-    if (this.#watchers > 0 && news !== this.#listFetched) {
-      this.#listFetched = news;
-      void this.#fetchList();
+    if (this.#news === null) return;
+    if (this.#watchers > 0 && this.#listStale) {
+      this.#listStale = false;
+      void this.#list.refresh();
     }
     const chat = this.#chat;
-    if (chat && news !== this.#openFetched) {
-      this.#openFetched = news;
+    if (chat && this.#openStale) {
+      this.#openStale = false;
       const { id } = chat;
       void chat
         .fetch(async (signal) => {
@@ -320,28 +314,6 @@ export class Conversations {
         .then(() => this.#markRead());
       void this.#thread?.fetch();
     }
-  }
-
-  async #fetchList() {
-    this.#listLoading.abort();
-    const { signal } = (this.#listLoading = new AbortController());
-    await repeat(signal, this.#random, async () => {
-      const page = await this.#api.conversations(null, signal);
-      if (signal.aborted) return;
-      // Conversations beyond the first page stay until the list is opened again.
-      const fresh = new Set(page.conversations.map(({ id }) => id));
-      const last = page.conversations.at(-1);
-      const kept =
-        page.next && last
-          ? (this.#state.list ?? []).filter(
-              (item) => !fresh.has(item.id) && item.activeAt < last.activeAt,
-            )
-          : [];
-      if (kept.length === 0) this.#next = page.next;
-      const list = [...page.conversations, ...kept];
-      this.#hear(list);
-      this.#set({ ...this.#state, list, more: this.#next !== null, unread: unreadIn(list) });
-    });
   }
 
   /** What somebody has seen on the screen counts as read, on all devices of the user. */
@@ -362,12 +334,7 @@ export class Conversations {
       await this.#api.markRead(chat.id, last);
       if (this.#chat !== chat) return;
       this.#details = { ...details, readUpTo: Math.max(details.readUpTo, last) };
-      const list = this.#state.list?.map((item) =>
-        item.id === chat.id
-          ? { ...item, unread: 0, readUpTo: Math.max(item.readUpTo, last) }
-          : item,
-      );
-      if (list) this.#state = { ...this.#state, list, unread: unreadIn(list) };
+      this.#list.read(chat.id, last);
       this.#show();
     } catch {
       // The next change tries again.
@@ -379,8 +346,7 @@ export class Conversations {
 
   /** Compared with the list before: the newest messages of others that have come since. Not on
    * the first list, and not for the conversation on a visible screen. */
-  #hear(list: readonly ConversationSummary[]) {
-    const before = this.#state.list;
+  #hear(list: readonly ConversationSummary[], before: readonly ConversationSummary[] | null) {
     if (!before) return;
     const known = new Map(before.map(({ id, last }) => [id, last?.sequence ?? 0]));
     const looking = this.#platform.isVisible() ? this.#chat?.id : undefined;
@@ -426,7 +392,6 @@ export class Conversations {
     this.#thread?.close();
     this.#chat = this.#thread = null;
     this.#details = null;
-    this.#openFetched = null;
     this.#typing.clear();
   }
 
@@ -451,6 +416,3 @@ export class Conversations {
     this.#changed(state);
   }
 }
-
-const unreadIn = (list: readonly ConversationSummary[]) =>
-  list.reduce((sum, { unread }) => sum + unread, 0);

@@ -18,6 +18,8 @@ export interface Snapshot {
   presence: number | null;
   /** Another number: ask again for the conversations. `null` without a connection. */
   conversations: number | null;
+  /** The conversations that have changed with that number; `null`: all may have. */
+  changedConversations: readonly string[] | null;
 }
 
 /** The connection of one signed-in device: it listens, fetches what has changed, and passes on what
@@ -37,6 +39,7 @@ export class Session {
     settingsVersion: null,
     presence: null,
     conversations: null,
+    changedConversations: null,
   };
   #news = 0;
   #round: Round | null = null;
@@ -63,6 +66,7 @@ export class Session {
             upToDate: false,
             presence: ++this.#news,
             conversations: this.#news,
+            changedConversations: null,
           });
           this.#round.fetch();
         },
@@ -73,7 +77,8 @@ export class Session {
           }
         },
         presence: () => this.#update({ presence: ++this.#news }),
-        conversations: () => this.#update({ conversations: ++this.#news }),
+        conversations: (changed) =>
+          this.#update({ conversations: ++this.#news, changedConversations: changed }),
         typing: (typing) => this.#typing.forEach((listener) => listener(typing)),
         lost: () =>
           this.#update({
@@ -81,6 +86,7 @@ export class Session {
             upToDate: false,
             presence: null,
             conversations: null,
+            changedConversations: null,
           }),
         signedOut: () => this.#signedOut(),
       },
@@ -187,11 +193,22 @@ export class Session {
 
   #signedOut = () => {
     this.stop();
-    this.#update({ connection: 'signedOut', upToDate: false, presence: null, conversations: null });
+    this.#update({
+      connection: 'signedOut',
+      upToDate: false,
+      presence: null,
+      conversations: null,
+      changedConversations: null,
+    });
   };
 
   #update(
-    change: Partial<Pick<Snapshot, 'connection' | 'upToDate' | 'presence' | 'conversations'>>,
+    change: Partial<
+      Pick<
+        Snapshot,
+        'connection' | 'upToDate' | 'presence' | 'conversations' | 'changedConversations'
+      >
+    >,
   ) {
     const { call, revision, settingsVersion } = this.#screen;
     const last = this.#snapshot;

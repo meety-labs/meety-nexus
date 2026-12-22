@@ -119,12 +119,15 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
         }
     }
 
-    public void ConversationsChanged(IReadOnlyCollection<Guid> users)
+    public void ConversationsChanged(IReadOnlyDictionary<Guid, HashSet<Guid>> news)
     {
-        ArgumentNullException.ThrowIfNull(users);
-        foreach (Subscription stream in users.SelectMany(Of))
+        ArgumentNullException.ThrowIfNull(news);
+        foreach ((Guid user, HashSet<Guid> conversations) in news)
         {
-            stream.AnnounceConversations();
+            foreach (Subscription stream in Of(user))
+            {
+                stream.AnnounceConversations(conversations);
+            }
         }
     }
 

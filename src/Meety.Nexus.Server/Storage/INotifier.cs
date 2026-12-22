@@ -14,8 +14,9 @@ public interface INotifier
     {
     }
 
-    /// <summary>Something in the conversations of these users has changed: messages, members, names.</summary>
-    void ConversationsChanged(IReadOnlyCollection<Guid> users)
+    /// <summary>Something in these conversations of these users has changed: messages, members, names, what they have read.</summary>
+    /// <param name="news">For each user, the conversations.</param>
+    void ConversationsChanged(IReadOnlyDictionary<Guid, HashSet<Guid>> news)
     {
     }
 

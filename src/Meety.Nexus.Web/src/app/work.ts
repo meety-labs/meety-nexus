@@ -75,3 +75,40 @@ export const until = (
     signal.addEventListener('abort', check);
     check();
   });
+
+/** Work that runs one at a time. Asked for again while it runs, it runs once more afterwards: a burst of
+ * asks makes two runs, not one each. */
+export class OneAtATime {
+  readonly #work: () => Promise<void>;
+  #running: Promise<void> | null = null;
+  #again = false;
+
+  constructor(work: () => Promise<void>) {
+    this.#work = work;
+  }
+
+  /** @returns when a run that began after this ask has ended. A failed run waits for the next ask. */
+  run(): Promise<void> {
+    if (this.#running) {
+      this.#again = true;
+      return this.#running;
+    }
+    this.#running = this.#loop();
+    return this.#running;
+  }
+
+  async #loop() {
+    try {
+      do {
+        this.#again = false;
+        try {
+          await this.#work();
+        } catch {
+          // The next ask tries again.
+        }
+      } while (this.#again);
+    } finally {
+      this.#running = null;
+    }
+  }
+}

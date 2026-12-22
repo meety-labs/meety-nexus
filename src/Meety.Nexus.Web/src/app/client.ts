@@ -116,6 +116,7 @@ export class Client {
   readonly #conversations: Conversations;
   /** From the session: another number, look at the conversations again. */
   #conversationNews: number | null = null;
+  #conversationsChanged: readonly string[] | null = null;
   /** The user's revision for which the history was fetched. */
   #historyRevision: number | null = null;
   readonly #contacts: Watched<Contact[]>;
@@ -653,8 +654,16 @@ export class Client {
     if (session !== this.#session || signal.aborted) {
       return;
     }
-    const { connection, upToDate, call, revision, settingsVersion, presence, conversations } =
-      session.getSnapshot();
+    const {
+      connection,
+      upToDate,
+      call,
+      revision,
+      settingsVersion,
+      presence,
+      conversations,
+      changedConversations,
+    } = session.getSnapshot();
     if (connection === 'signedOut') {
       this.#signedOut(signal);
       return;
@@ -680,6 +689,7 @@ export class Client {
     }
     this.#online.follow(presence);
     this.#conversationNews = conversations;
+    this.#conversationsChanged = changedConversations;
     this.#followConversations();
     this.#doubt();
     this.#followHistory(connection === 'connected' && (!call || isOver(call)) ? revision : null);
@@ -707,7 +717,7 @@ export class Client {
   /** Servers that do not offer them refuse every request: it waits for the account. */
   #followConversations() {
     const on = this.#state.own?.features.messages && !this.becomesMeeting;
-    this.#conversations.follow(on ? this.#conversationNews : null);
+    this.#conversations.follow(on ? this.#conversationNews : null, this.#conversationsChanged);
   }
 
   /** @param revision `null` while the history is not on the screen or cannot be fetched. */

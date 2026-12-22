@@ -95,6 +95,20 @@ public sealed class DeletedAccountTests(PostgresServer postgres)
         await carol.AssertSameAsFreshAsync();
     }
 
+    [Fact]
+    public async Task ManyConversationsAtOnce_AreNoListButLookAtAll()
+    {
+        await using Scene scene = await SceneAsync();
+        for (int number = 0; number < 17; number++)
+        {
+            await GroupAsync(scene.Alice, scene.Bob);
+        }
+
+        await using Listener bob = await scene.Bob.ListenAsync();
+        await DeleteAsync(scene, "alice");
+        Assert.Equal("conversations {}", await bob.NextAsync()); // More than 16: the event names none.
+    }
+
     private static async Task DeleteAsync(Scene scene, string login) =>
         Assert.Equal(0, (await scene.Server.CommandAsync("user", "delete", login, "--yes")).ExitCode);
 

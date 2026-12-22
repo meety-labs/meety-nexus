@@ -16,10 +16,16 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- The event `conversations` names the conversations that have changed (`ids`), so a client reads an open conversation
+  only when it is among them.
 - Answers for a thread have `root`: the message it answers as it is now, with its count of replies, on every page.
 
 ### Fixed
 
+- In the web client, a conversation removed or changed beyond the first page of the list stayed as it was. The list is
+  now read again from the start, as deep as it was loaded.
+- In the web client, a burst of changes made one read each of the list and the open conversation; now one more read
+  after the current one.
 - A thread with more than 50 replies opened on a reply instead of the message it answers, and counted only the loaded
   replies. The web client now shows the root from `root` once and first, with the count of the server.
 - In the web client, an edit to an older message made the next older page skip messages, and an older page that

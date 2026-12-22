@@ -384,7 +384,7 @@ It stays open as long as the client can be called.
 | `sync` | `{}` | First event of every stream. Forgets the revision it knows and the answers it still waits for, and fetches `GET /calls/current` |
 | `call` | `{"revision":44}` | Fetches `GET /calls/current` if the number is higher than the one it knows |
 | `presence` | `{}` | Fetches `GET /presence`. Also after `sync`. Only servers whose `features` in `GET /account` contain `presence` send it |
-| `conversations` | `{}` | Something has changed in the [conversations](#conversations) of the user: fetches the list, and the changes of an open conversation. Also after `sync` |
+| `conversations` | `{"ids":["…"]}` or `{}` | Something has changed in these [conversations](#conversations) of the user: fetch the list, and the changes of an open conversation if it is among `ids`. Without `ids` (more than 16 changed at once, or servers before 0.4.9) any may have changed. Also after `sync` |
 | `typing` | `{"conversation":"…","user":"…","thread":null}` | A member is [typing](#conversations) in a conversation, or in the thread of a message (`thread`). Show it for about 6 seconds; it repeats while they type |
 | `heartbeat` | `{}` | Nothing. It comes after 5 seconds without another event, so silence means that the connection is broken |
 
@@ -669,8 +669,8 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   thread, text and files answers with the same message, so nothing is sent twice. Anything else, or a repeat after the
   message was edited, is `request-id-reused`; after it was deleted, `message-not-found`.
 - **Order:** `sequence` is the place of a message: 1, 2, 3 in each conversation. Show messages in this order, not by time.
-- **Catching up:** remember `version` of the last answer. After the event `conversations` or `sync`, ask
-  `messages?since={version}`: it returns every message that is new, edited or deleted since, and the new `version`.
+- **Catching up:** remember `version` of the last answer. After the event `conversations` that names it (or no
+  conversation), or `sync`, ask `messages?since={version}`: it returns every message that is new, edited or deleted since, and the new `version`.
   Replace messages by `id`. With `complete: false` there were too many changes: load the newest page again.
 - **Older messages:** `before={sequence of the oldest shown}` until `complete` is `true`.
 - **Unknown kinds:** later servers may add a `kind` besides `text`. Show such a message as not supported by this version,

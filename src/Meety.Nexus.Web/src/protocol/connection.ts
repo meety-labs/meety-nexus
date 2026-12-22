@@ -1,5 +1,5 @@
 import { ApiError } from './api';
-import { isCounter, isObject, isTyping, type Typing } from './contract';
+import { changedConversationsIn, isCounter, isObject, isTyping, type Typing } from './contract';
 import { EventText } from './eventText';
 import { waitAfter } from './waits';
 
@@ -10,8 +10,8 @@ export interface ConnectionEvents {
   call(revision: number): void;
   /** Somebody whom the user may see has come or gone. */
   presence(): void;
-  /** A conversation of the user has changed. The event says nothing more. */
-  conversations(): void;
+  /** Conversations of the user have changed: these, or with `null` any. The event says nothing more. */
+  conversations(changed: readonly string[] | null): void;
   /** Another member is typing; a notice that is not understood is left out. */
   typing(typing: Typing): void;
   /** The stream is gone. News do not arrive until the next `sync`. */
@@ -166,7 +166,7 @@ export class Connection {
           } else if (event.name === 'presence') {
             this.#events.presence();
           } else if (event.name === 'conversations') {
-            this.#events.conversations();
+            this.#events.conversations(changedConversationsIn(event.data));
           } else if (event.name === 'typing') {
             const typing: unknown = JSON.parse(event.data);
             if (isTyping(typing)) this.#events.typing(typing);
