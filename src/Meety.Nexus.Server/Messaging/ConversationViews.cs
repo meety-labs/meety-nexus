@@ -57,6 +57,9 @@ public enum ConversationOutcome
 
     /// <summary>The installation does not accept this file; the reason comes with it.</summary>
     AttachmentRefused,
+
+    /// <summary>A message would have neither text nor files.</summary>
+    EmptyMessage,
 }
 
 /// <summary>A message as a member sees it: without author once the account was deleted, without text once deleted. See the

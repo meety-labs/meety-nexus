@@ -188,6 +188,46 @@ public sealed partial class Attachments(
         return ConversationOutcome.Done;
     }
 
+    /// <summary>The files of a message that it still shows: ready and lost ones.</summary>
+    internal static Task<List<Guid>> OfMessageAsync(ConversationScope scope, Guid messageId) =>
+        scope.Database.Attachments
+            .Where(file => file.MessageId == messageId && (file.State == AttachmentState.Ready || file.State == AttachmentState.Lost))
+            .Select(file => file.Id).ToListAsync(CancellationToken.None);
+
+    /// <summary>In the change that edits a message, before anything else changes: the message gets exactly
+    /// <paramref name="files"/>. New ones follow the rules of <see cref="AttachAsync"/>; those left out go, as with a deleted
+    /// message.</summary>
+    /// <param name="scope">Of the author.</param>
+    /// <param name="messageId">The message.</param>
+    /// <param name="current">Its files now, from <see cref="OfMessageAsync"/>.</param>
+    /// <param name="files">Its files afterwards.</param>
+    /// <returns>The outcome, and whether its files changed.</returns>
+    internal async Task<(ConversationOutcome Outcome, bool Changed)> ReplaceAsync(
+        MemberScope scope, Guid messageId, IReadOnlyCollection<Guid> current, IReadOnlyCollection<Guid> files)
+    {
+        if (files.Count > Settings.MaxPerMessage)
+        {
+            return (ConversationOutcome.TooManyAttachments, false);
+        }
+
+        Guid[] added = [.. files.Except(current)];
+        Guid[] removed = [.. current.Except(files)];
+        ConversationOutcome attached = await AttachAsync(scope, messageId, added).ConfigureAwait(false);
+        if (attached != ConversationOutcome.Done)
+        {
+            return (attached, false);
+        }
+
+        if (removed.Length > 0)
+        {
+            await scope.Database.Attachments.Where(file => removed.Contains(file.Id) && file.MessageId == messageId)
+                .ExecuteUpdateAsync(set => set.SetProperty(file => file.State, AttachmentState.Deleting).SetProperty(file => file.StateSince, scope.Change.Now),
+                    CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return (ConversationOutcome.Done, added.Length + removed.Length > 0);
+    }
+
     /// <summary>In the change that deletes a message: its files go with it.</summary>
     internal static Task DetachAllAsync(ConversationScope scope, Guid messageId) =>
         scope.Database.Attachments

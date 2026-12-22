@@ -28,6 +28,7 @@ internal static class ConversationProblems
         ConversationOutcome.FileTooLarge => Problems.Create(StatusCodes.Status413PayloadTooLarge, Problems.FileTooLarge, "The file is too large."),
         ConversationOutcome.QuotaExceeded => Conflict(Problems.QuotaExceeded, "Your files would take more room than you have."),
         ConversationOutcome.NoRoom => Problems.Create(StatusCodes.Status507InsufficientStorage, Problems.StorageFull, "The server has no room for the file."),
+        ConversationOutcome.EmptyMessage => Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidMessage, "A message needs a text or files."),
         ConversationOutcome.AttachmentRefused => Problems.Create(StatusCodes.Status422UnprocessableEntity, Problems.AttachmentRefused, refusal ?? "The file is not accepted."),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };

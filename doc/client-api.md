@@ -643,7 +643,7 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `DELETE /conversations/{id}/members/{user}` | → `204`. Owners remove others, everybody can leave | `owners-only`, `direct-conversation` |
 | `GET /conversations/{id}/messages` | → `messages` (oldest first), `version`, `complete`. The newest page; `before={sequence}` for older ones, `since={version}` for changes; `limit` up to 100. Messages of the conversation; with `thread={message}` that message and its replies | `invalid-conversation`, `message-not-found` |
 | `POST /conversations/{id}/messages` | `requestId`, `text`, optional `threadId` (a reply), optional `attachments` (IDs of uploads) → `201` the message | `invalid-message`, `message-not-found`, `nested-thread`, `request-id-reused`, `attachment-not-found`, `too-many-attachments`, `files-unavailable`, `too-many-requests` |
-| `PATCH /conversations/{id}/messages/{message}` | `text` → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author` |
+| `PATCH /conversations/{id}/messages/{message}` | `text`, optional `attachments` (all files afterwards) → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author`, `attachment-not-found`, `too-many-attachments`, `files-unavailable` |
 | `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text and files | `message-not-found`, `not-the-author` |
 | `PUT /conversations/{id}/messages/{message}/reactions` | `emoji`, `on` (`true` or `false`) → the message. Every member; repeating it changes nothing | `invalid-reaction`, `message-not-found`, `too-many-reactions`, `too-many-requests` |
 | `POST /conversations/{id}/typing` | optional `threadId` → `204`. Nothing is saved; the other members get the event `typing` | `message-not-found`, `too-many-requests` |
@@ -707,6 +707,9 @@ Servers with `features.attachments` in `GET /account` take files with messages; 
    it; files not sent within a day are removed, and `DELETE` takes one back at once.
 2. **Send** the message with `attachments`: the IDs, at most `maxPerMessage`. With files `text` may be empty. A file
    belongs to one message; deleting the message deletes its files.
+3. **Edit** the files of an own message with `attachments` in `PATCH …/messages/{message}`: the IDs it keeps and new
+   uploads. Files left out are deleted and cannot come back. Without `attachments` the files stay. The text may be
+   empty while files stay.
 
 - **Showing:** `attachments` of a message come in the order of their upload. Pictures have `width` and `height`
   when the server could read them, so the space can be kept before they load. Show `name` and `size`, never trust the

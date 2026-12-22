@@ -108,8 +108,10 @@ public static class ConversationEndpoints
     /// <param name="ThreadId">Typing in the thread of this message; omit it for the conversation itself.</param>
     public sealed record TypingRequest(Guid? ThreadId = null);
 
-    /// <param name="Text">Plain text, 1 to 4000 characters after trimming.</param>
-    public sealed record EditRequest(string? Text);
+    /// <param name="Text">Plain text, 1 to 4000 characters after trimming; may be empty while the message has files.</param>
+    /// <param name="Attachments">All files of the message afterwards: those left out go, new IDs are own uploads in this
+    /// conversation that were not sent yet. Omit it to keep the files.</param>
+    public sealed record EditRequest(string? Text, IReadOnlyList<Guid>? Attachments = null);
 
     /// <param name="Emoji">One emoji, with its modifiers, such as a skin tone.</param>
     /// <param name="On">`true` to put it on the message, `false` to take it away.</param>
@@ -179,7 +181,9 @@ public static class ConversationEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
         conversations.MapPatch("/{id:guid}/messages/{message:guid}", EditAsync).RequireRateLimiting(ClientLimits.Messages)
-            .WithName("EditMessage").WithSummary("Change the text of an own message")
+            .WithName("EditMessage").WithSummary("Change the text and the files of an own message")
+            .WithDescription("With `attachments`, the message gets exactly these files: those left out are deleted, new ones are own uploads "
+                + "not sent yet. Without it the files stay. The text may be empty while the message has files.")
             .Produces<MessageItem>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
         conversations.MapDelete("/{id:guid}/messages/{message:guid}", DeleteAsync).WithName("DeleteMessage").WithSummary("Delete an own message")
@@ -327,12 +331,15 @@ public static class ConversationEndpoints
 
     private static async Task<IResult> EditAsync(Guid id, Guid message, EditRequest? request, ConversationMessages messages, HttpContext context)
     {
-        if (MessageContent.CleanText(request?.Text) is not { } text)
+        Guid[]? files = request?.Attachments is { } given ? [.. given.Distinct()] : null;
+        // Whether the message keeps files is known only there: an empty text is checked with them.
+        string? text = string.IsNullOrWhiteSpace(request?.Text) ? string.Empty : MessageContent.CleanText(request.Text);
+        if (text is null)
         {
             return InvalidText();
         }
 
-        (ConversationOutcome outcome, MessageView? edited) = await messages.EditAsync(context.Device(), id, message, text, context.RequestAborted)
+        (ConversationOutcome outcome, MessageView? edited) = await messages.EditAsync(context.Device(), id, message, text, files, context.RequestAborted)
             .ConfigureAwait(false);
         return outcome == ConversationOutcome.Done && edited is not null ? TypedResults.Ok(Item(edited)) : Refused(outcome);
     }

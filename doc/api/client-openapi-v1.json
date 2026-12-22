@@ -4165,7 +4165,8 @@
         "tags": [
           "ConversationEndpoints"
         ],
-        "summary": "Change the text of an own message",
+        "summary": "Change the text and the files of an own message",
+        "description": "With `attachments`, the message gets exactly these files: those left out are deleted, new ones are own uploads not sent yet. Without it the files stay. The text may be empty while the message has files.",
         "operationId": "EditMessage",
         "parameters": [
           {
@@ -5784,7 +5785,18 @@
         "properties": {
           "text": {
             "type": "string",
-            "description": "Plain text, 1 to 4000 characters after trimming."
+            "description": "Plain text, 1 to 4000 characters after trimming; may be empty while the message has files."
+          },
+          "attachments": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "All files of the message afterwards: those left out go, new IDs are own uploads in this conversation that were not sent yet. Omit it to keep the files."
           }
         }
       },

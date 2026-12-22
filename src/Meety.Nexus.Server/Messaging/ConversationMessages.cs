@@ -182,25 +182,50 @@ public sealed partial class ConversationMessages(
 
     /// <summary>Authors change the text of their own messages, as long as they are members. A deleted message cannot be
     /// changed.</summary>
+    /// <summary>Changes the text of an own message, and with <paramref name="files"/> its files: those left out go, new own uploads
+    /// join it. The text may be empty while the message has files.</summary>
+    /// <param name="device">Of the author.</param>
+    /// <param name="id">The conversation.</param>
+    /// <param name="messageId">The message.</param>
+    /// <param name="text">Cleaned; empty only for a message with files.</param>
+    /// <param name="files">All files of the message afterwards; <c>null</c> leaves them as they are.</param>
+    /// <param name="cancellationToken">Until the change begins.</param>
     public async Task<(ConversationOutcome Outcome, MessageView? Message)> EditAsync(
-        SignedInDevice device, Guid id, Guid messageId, string text, CancellationToken cancellationToken)
+        SignedInDevice device, Guid id, Guid messageId, string text, IReadOnlyCollection<Guid>? files, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
-        ConversationOutcome outcome = await OwnMessageAsync(device, id, messageId, (scope, message) =>
+        ConversationOutcome outcome = await OwnMessageAsync(device, id, messageId, async (scope, message) =>
         {
             if (message.DeletedAt is not null)
             {
-                return Task.FromResult(ConversationOutcome.MessageNotFound); // Nothing left to edit.
+                return ConversationOutcome.MessageNotFound; // Nothing left to edit.
             }
 
-            if (message.Text != text)
+            // Changes are saved whatever the outcome: everything is checked before anything changes.
+            List<Guid> current = await Attachments.OfMessageAsync(scope, messageId).ConfigureAwait(false);
+            if (text.Length == 0 && (files ?? current).Count == 0)
+            {
+                return ConversationOutcome.EmptyMessage;
+            }
+
+            bool filesChanged = false;
+            if (files is not null)
+            {
+                (ConversationOutcome replaced, filesChanged) = await attachments.ReplaceAsync(scope, messageId, current, files).ConfigureAwait(false);
+                if (replaced != ConversationOutcome.Done)
+                {
+                    return replaced;
+                }
+            }
+
+            if (message.Text != text || filesChanged)
             {
                 message.Text = text;
                 message.EditedAt = scope.Change.Now;
                 message.ChangedIn = scope.Advance();
             }
 
-            return Task.FromResult(ConversationOutcome.Done);
+            return ConversationOutcome.Done;
         }, cancellationToken).ConfigureAwait(false);
         return outcome == ConversationOutcome.Done
             ? (outcome, await access.MessageAsync(messageId, device.User.Id, cancellationToken).ConfigureAwait(false))

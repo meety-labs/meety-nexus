@@ -148,6 +148,38 @@ public sealed class AttachmentTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task EditedMessage_GainsAndLosesFiles_AndKeepsTextOrFiles()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        Guid first = await SendFileAsync(scene, id, "first.txt");
+        Guid message = (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages")[0].GetProperty("id").GetGuid();
+        string path = $"/api/v1/conversations/{id}/messages/{message}";
+        Guid second = (await UploadAsync(scene.Alice, id, "second.txt", [5, 6])).Body.GetProperty("id").GetGuid();
+
+        // Without attachments the files stay; with them the message gets exactly those.
+        Accounts.Answer kept = await scene.Alice.PatchAsync(path, new { text = "only text" });
+        Assert.Equal([first], Files(kept.Body));
+        Accounts.Answer swapped = await scene.Alice.PatchAsync(path, new { text = "", attachments = new[] { second } });
+        Assert.Equal(HttpStatusCode.OK, swapped.Status);
+        Assert.Equal([second], Files(swapped.Body));
+        Assert.Equal("", swapped.Body.GetProperty("text").GetString());
+        Assert.Equal(JsonValueKind.String, swapped.Body.GetProperty("editedAt").ValueKind);
+        Assert.Equal("deleting", await PostgresServer.ReadAsync<string>(scene.Connection, $"SELECT state FROM attachments WHERE id = '{first}'"));
+
+        // A removed file cannot come back, others' uploads cannot be taken, and something must stay.
+        Assert.Equal(Problems.AttachmentNotFound, (await scene.Alice.PatchAsync(path, new { text = "x", attachments = new[] { second, first } })).Type);
+        Guid bobs = (await UploadAsync(scene.Bob, id, "bob.txt", [7])).Body.GetProperty("id").GetGuid();
+        Assert.Equal(Problems.AttachmentNotFound, (await scene.Alice.PatchAsync(path, new { text = "x", attachments = new[] { second, bobs } })).Type);
+        Assert.Equal(Problems.InvalidMessage, (await scene.Alice.PatchAsync(path, new { text = " ", attachments = Array.Empty<Guid>() })).Type);
+        Assert.Equal(Problems.NotTheAuthor, (await scene.Bob.PatchAsync(path, new { text = "x", attachments = Array.Empty<Guid>() })).Type);
+        Assert.Equal([second], Files((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages")[0]));
+
+        // With text, the last file may go too.
+        Assert.Empty(Files((await scene.Alice.PatchAsync(path, new { text = "words", attachments = Array.Empty<Guid>() })).Body));
+    }
+
+    [Fact]
     public async Task LostFile_StaysVisible_ButCannotBeOpened()
     {
         await using Scene scene = await SceneAsync();
@@ -241,6 +273,9 @@ public sealed class AttachmentTests(PostgresServer postgres)
 
         return device.Server.SendAsync(HttpMethod.Post, $"/api/v1/conversations/{id}/attachments?name={Uri.EscapeDataString(name)}", content, device.Token);
     }
+
+    private static Guid[] Files(JsonElement message) =>
+        [.. message.GetProperty("attachments").EnumerateArray().Select(file => file.GetProperty("id").GetGuid())];
 
     private static async Task<HttpResponseMessage> DownloadAsync(Device device, Guid id, Guid file, string query = "", RangeHeaderValue? range = null)
     {
