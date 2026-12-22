@@ -29,6 +29,9 @@ const message = (sequence: number, rest: Partial<ChatMessage> = {}): ChatMessage
   ...rest,
 });
 
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => message(from + index));
+
 const summary = (id: string, unread: number): ConversationSummary => ({
   id,
   kind: 'direct',
@@ -74,7 +77,8 @@ function fakeApi() {
   };
   const answers = {
     list: [summary('c', 2), summary('d', 3)],
-    pages: [] as (MessagePage | ApiError)[],
+    /** A promise holds the answer back until the test resolves it. */
+    pages: [] as (MessagePage | ApiError | Promise<MessagePage>)[],
     sends: [] as (ApiError | null)[],
     details: details() as ConversationDetails | ApiError,
     /** Holds the answer to marking as read until it resolves. */
@@ -161,6 +165,55 @@ test('the list comes with the connection and again with every news, with all unr
   conversations.follow(3);
   await settle();
   expect(calls.lists).toBe(2); // Nobody looks.
+});
+
+test('an older page that arrives after a clear brings nothing back', async () => {
+  const { conversations, answers, state } = start();
+  const shown = () => state()?.open?.messages.map(({ sequence }) => sequence);
+  conversations.follow(1);
+  answers.pages.push({ messages: range(51, 100), version: 100, complete: false });
+  conversations.open('c');
+  await settle();
+
+  let arrive: (page: MessagePage) => void = () => undefined;
+  answers.pages.push(new Promise<MessagePage>((resolve) => (arrive = resolve)));
+  const older = conversations.older();
+  await settle();
+
+  answers.details = { ...details(), visibleAfter: 100 };
+  answers.pages.push({ messages: [], version: 101, complete: true });
+  await conversations.clear();
+  await settle();
+  expect(shown()).toEqual([]);
+
+  arrive({ messages: range(1, 50), version: 100, complete: true });
+  await older;
+  await settle();
+  expect(shown()).toEqual([]);
+});
+
+test('an edit to an older message leaves no gap in the history', async () => {
+  const { conversations, calls, answers, state } = start();
+  const shown = () => state()?.open?.messages.map(({ sequence }) => sequence);
+  conversations.follow(1);
+  answers.pages.push({ messages: range(51, 100), version: 100, complete: false });
+  conversations.open('c');
+  await settle();
+
+  answers.pages.push({
+    messages: [message(10, { text: 'better', changedIn: 101 })],
+    version: 101,
+    complete: true,
+  });
+  conversations.follow(2);
+  await settle();
+  expect(shown()?.[0]).toBe(51);
+
+  answers.pages.push({ messages: range(1, 50), version: 101, complete: true });
+  await conversations.older();
+  expect(calls.pages.at(-1)).toEqual({ before: 51, thread: null });
+  expect(shown()).toEqual(range(1, 100).map(({ sequence }) => sequence));
+  expect(state()?.open?.messages[9]?.text).toBe('better');
 });
 
 test('an open conversation catches up with what has changed, also with old messages', async () => {

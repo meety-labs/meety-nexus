@@ -309,9 +309,10 @@ export class Conversations {
         .fetch(async (signal) => {
           const details = await this.#api.conversation(id, signal);
           if (!signal.aborted && this.#chat === chat) {
-            // Cleared on some device: what is on the screen goes, too.
+            // Cleared on some device: what is on the screen goes, also in the open thread.
             if (details.visibleAfter > (this.#details?.visibleAfter ?? details.visibleAfter)) {
-              chat.restart();
+              chat.restart(details.visibleAfter);
+              this.#thread?.restart(details.visibleAfter);
             }
             this.#details = details;
           }

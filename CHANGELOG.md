@@ -16,6 +16,9 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- In the web client, an edit to an older message made the next older page skip messages, and an older page that
+  arrived after the history was cleared brought cleared messages back. The history now reads back from where its pages
+  end, an older edit waits for its page, and answers from before a clear are dropped, also in an open thread.
 - A file that expired while its message was being sent could be sent and then deleted. Now the message is refused, or
   it is sent with all its files and they stay.
 - A repeated send with other files answered with the first message. Now only the same thread, text and files count as

@@ -7,6 +7,31 @@ const typingLate = 2_000;
 export const placeOf = (conversation: string, thread: string | null) =>
   `${conversation}|${thread ?? ''}`;
 
+/** How often the own typing is told. */
+const typingTold = 3_000;
+
+/** The own typing in one place, told to the others at most every few seconds. */
+export class OwnTyping {
+  readonly #tell: () => void;
+  #told = -Infinity;
+
+  /** @param tell Tells the server; a lost notice does not matter. */
+  constructor(tell: () => void) {
+    this.#tell = tell;
+  }
+
+  typed(now: number) {
+    if (now - this.#told < typingTold) return;
+    this.#told = now;
+    this.#tell();
+  }
+
+  /** After a message: the next typing is new. */
+  sent() {
+    this.#told = -Infinity;
+  }
+}
+
 /**
  * Who of the others types where, for a few seconds after each notice. A notice that comes just
  * after a message of its writer is late and ignored; a message ends the typing of its writer.
