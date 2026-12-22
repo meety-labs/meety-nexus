@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `backup.sh` saves each run as one set, `backups/<time>/` with `nexus.dump`, `files.tar`, `nexus.env` and a
+  `manifest` with checksums, and publishes it only when it is complete. A failed or overlapping run leaves the sets
+  before it as they were; rotation keeps 14 whole sets, the 3 newest with files. `./backup.sh check <set>` refuses an
+  incomplete, changed or mixed set before a restore. Backups of earlier versions stay where they are; delete them by
+  hand. The [restore](doc/operations.md#restore) uses the new names.
+
 ### Fixed
 
 - A file that expired while its message was being sent could be sent and then deleted. Now the message is refused, or

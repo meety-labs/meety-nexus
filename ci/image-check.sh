@@ -81,8 +81,10 @@ before="$(device_of before-backup)"
 after="$(device_of after-backup)"
 nexus user delete before-backup --yes >/dev/null
 expect "deleted after the backup" 401 "$(api me "$before")"
+set="$(find backups -mindepth 1 -maxdepth 1 -type d -name '20*')"
+./backup.sh check "$set" >/dev/null
 docker compose exec -T database createdb -U nexus nexus_restored
-docker compose exec -T database pg_restore -U nexus -d nexus_restored --exit-on-error < backups/*.dump
+docker compose exec -T database pg_restore -U nexus -d nexus_restored --exit-on-error < "$set/nexus.dump"
 meety() { curl -s -b meety-jar -c meety-jar -o "${out:-/dev/null}" -w '%{http_code}' -H 'Origin: http://127.0.0.1:8080' -H 'Content-Type: application/json' "http://127.0.0.1:8080/api/$1" "${@:2}"; }
 meety identity -X PUT -d '{"displayName":"Check"}' >/dev/null
 out=meeting meety conferences -X POST -d '{}' >/dev/null

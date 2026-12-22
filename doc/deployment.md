@@ -234,6 +234,8 @@ PASS  the link opens at https://meet.your-domain.org
 It cannot hear. So make one real call **between two networks**, for example a
 computer at home and a phone on mobile data.
 
+Then schedule the [nightly backup](operations.md#back-up): it is part of the installation.
+
 ## The first users
 
 ```bash

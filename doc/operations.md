@@ -105,13 +105,23 @@ passwords and keys in `.env` you can restore, but have to repair it by hand.
 ./backup.sh
 ```
 
-It saves them to `backups/` while Nexus goes on, and keeps the last 14, of the files the last 3:
-they can take much room. The files come after the database, so every file that the database knows is in the
-same backup, or was deleted meanwhile. For every night, in `crontab -e`:
+It saves them as one set, `backups/<time>/`, while Nexus goes on: `nexus.dump`, `files.tar`, `nexus.env`, and a
+`manifest` with the image and the checksums. The set appears only when it is complete and checked. A run that fails,
+is cut off or starts while another one runs leaves the sets before it as they were. The files come after the
+database, so every file that the database knows is in the same set, or was deleted meanwhile.
+
+It keeps the last 14 sets. The 3 newest keep their files; older ones keep only the database and `.env`, since files
+can take much room. Such a set brings back the messages of its time, but the files of that time only if the volume
+still has them; the others show as lost.
+
+**A nightly run is part of every installation.** In `crontab -e`:
 
 ```
 20 3 * * * /opt/meety-nexus/deploy/compose/backup.sh >>/var/log/nexus-backup.log 2>&1
 ```
+
+Sets of versions before 0.4.9 are single files such as `backups/2026-12-11-0320.dump`. `backup.sh` leaves them
+alone: delete them when you no longer need them.
 
 - **Copy the folder to another machine.** A backup on the same disk does not
   survive the disk.
@@ -136,11 +146,12 @@ flowchart TD
 ```
 
 ```bash
-file=backups/2026-12-11-0320.dump
+set=backups/2026-12-11-032000
+./backup.sh check "$set"   # Refuses a set that is incomplete, changed or mixed.
 
 # 1. Into a new database
 docker compose exec -T database createdb -U nexus nexus_restored
-docker compose exec -T database pg_restore -U nexus -d nexus_restored --exit-on-error < "$file"
+docker compose exec -T database pg_restore -U nexus -d nexus_restored --exit-on-error < "$set/nexus.dump"
 
 # 2. Exchange them
 docker compose stop nexus
@@ -162,9 +173,11 @@ that `docker volume ls` shows as `<installation>_files`:
 
 ```bash
 # The image of Nexus has no shell, so a small one does it.
-docker run --rm -v meety-nexus_files:/restore -v "$PWD/backups:/backups:ro" busybox sh -c \
-  'rm -rf /restore/* && tar -xf /backups/2026-12-11-0320.files.tar -C /tmp && cp -a /tmp/files/. /restore/ && chown -R 1654:1654 /restore'
+docker run --rm -v meety-nexus_files:/restore -v "$PWD/$set:/set:ro" busybox sh -c \
+  'rm -rf /restore/* && tar -xf /set/files.tar -C /tmp && cp -a /tmp/files/. /restore/ && chown -R 1654:1654 /restore'
 ```
+
+A set without `files.tar` brings back only the database: leave the volume as it is.
 
 A database restored without its files shows the files as lost; files without the database are removed by Nexus
 only if the database knows them. Keep the two from the same backup. `cleanup` makes the daily sweep of the files wait:

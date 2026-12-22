@@ -2,7 +2,7 @@
 # Quality gates: the same script runs locally and in CI.
 #
 # Usage: ci/gates.sh [all|dotnet|web] [branch] [repository-url]
-#   dotnet  restore (locked), build, format check, tests. Needs the .NET SDK and, for the tests,
+#   dotnet  restore (locked), build, format check, tests, image pins, the backup script. Needs the .NET SDK and, for the tests,
 #           Docker, or servers named by NEXUS_IT_POSTGRES and NEXUS_IT_MEETY
 #   web     npm ci, format check, lint, import circles, type check, unit tests, production build,
 #           boundaries of the client package, audit; type check
@@ -45,6 +45,7 @@ run_dotnet() {
     [ "$(printf '%s\n' "$pins" | grep -c .)" -eq 1 ] || { printf 'expected the same image in CI and Dockerfile, found:\n%s\n' "$pins" >&2; exit 1; }
     printf '%s\n' "$pins"
   done
+  step "backup script";           "$root/ci/backup-check.sh"
 }
 
 check_web_application() {
