@@ -63,7 +63,7 @@ export function SignInForm({
 }
 
 /** Asks for a code by e-mail. Whether somebody has the address is not told. */
-export function CodeByEmail({
+function CodeByEmail({
   onRequest,
   sent,
   busy,
@@ -109,7 +109,7 @@ const loginNamePattern = '[A-Za-z0-9][A-Za-z0-9._\\-]{1,31}';
  * The form to make an account with an invitation. With an invitation from the address the code is
  * not shown; otherwise it is typed in.
  */
-export function RegisterForm({
+function RegisterForm({
   invitation,
   deviceName,
   onRegister,

@@ -7,7 +7,7 @@ import { useAction, useLatest } from './useAction';
 
 /** The own account: picture, e-mail address, and whether contacts see the user connected. Shows
  * only what it is given. */
-export function AccountView({
+function AccountView({
   own: { user, email, emailToConfirm, showsPresence, features },
   canChange,
   onPicture,

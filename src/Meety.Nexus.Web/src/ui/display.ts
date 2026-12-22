@@ -4,7 +4,7 @@ export const sizes = ['small', 'default', 'large', 'larger'] as const;
 export type Size = (typeof sizes)[number];
 
 /** How much larger than the design. */
-export const scales: Record<Size, number> = { small: 0.9, default: 1, large: 1.15, larger: 1.3 };
+const scales: Record<Size, number> = { small: 0.9, default: 1, large: 1.15, larger: 1.3 };
 
 /** How large things are, and whether the buttons of a message always show. Only this browser: a
  * phone and a large screen need other sizes. */

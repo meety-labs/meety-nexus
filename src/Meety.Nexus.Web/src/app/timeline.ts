@@ -34,7 +34,7 @@ const emptyTimeline: TimelineState = {
 };
 
 /** How often the own typing is told. */
-export const typingTold = 3_000;
+const typingTold = 3_000;
 
 /** Statuses after which another attempt may succeed. */
 const passing = (error: ApiError) =>
@@ -261,10 +261,7 @@ export class Timeline {
 }
 
 /** By sequence; a newer state of a message replaces the older one. */
-export function merged(
-  known: readonly ChatMessage[],
-  fresh: readonly ChatMessage[],
-): ChatMessage[] {
+function merged(known: readonly ChatMessage[], fresh: readonly ChatMessage[]): ChatMessage[] {
   const byId = new Map(known.map((message) => [message.id, message]));
   for (const message of fresh) {
     const old = byId.get(message.id);

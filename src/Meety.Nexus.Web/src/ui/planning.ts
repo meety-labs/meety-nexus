@@ -1,7 +1,7 @@
 const two = (value: number) => String(value).padStart(2, '0');
 
 /** A time on this device with its offset, as the server wants it: `2027-01-14T09:30:00+01:00`. */
-export function localIso(date: Date) {
+function localIso(date: Date) {
   const offset = -date.getTimezoneOffset();
   const sign = offset < 0 ? '-' : '+';
   return (

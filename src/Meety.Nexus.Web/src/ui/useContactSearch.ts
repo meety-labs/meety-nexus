@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Person } from '../app';
 import { problemText } from './texts';
 
-export const shortestSearch = 2;
+const shortestSearch = 2;
 const typingPause = 250;
 
 /** What the list shows for a search. Every answer belongs to the query it was asked for. */

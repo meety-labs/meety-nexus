@@ -388,13 +388,6 @@ form.callpanel {
   margin: 20px 0 14px;
 }
 
-.pill {
-  min-height: 32px;
-  padding: 5px 13px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-}
-
 .line {
   display: flex;
   align-items: end;

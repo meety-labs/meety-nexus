@@ -249,7 +249,7 @@ const isReaction = (value: unknown): value is ReactionItem =>
   Array.isArray(value.users) &&
   value.users.every(isId);
 
-export function isConversationSummary(value: unknown): value is ConversationSummary {
+function isConversationSummary(value: unknown): value is ConversationSummary {
   return (
     isObject(value) &&
     isId(value.id) &&
