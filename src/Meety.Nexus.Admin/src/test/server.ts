@@ -91,6 +91,8 @@ export class Server {
   withoutDatabase = false;
   /** The password was entered recently. */
   confirmed = true;
+  /** Files set aside in the store. */
+  setAside = 0;
   /** How long a session lasts without a person. */
   minutes = 30;
   ends = 0;
@@ -163,6 +165,8 @@ export class Server {
     if (
       !this.confirmed &&
       ((method !== 'GET' && path.startsWith('recovery')) ||
+        request === 'POST files/quarantine/empty' ||
+        (request === 'POST files/sweep' && String(content?.dryRun) === 'false') ||
         path === 'me/password' ||
         (method === 'PATCH' && content?.email !== undefined) ||
         request === 'POST invitations' ||
@@ -260,6 +264,67 @@ export class Server {
             requests: 2,
           },
         ];
+      case 'GET /files':
+        return [
+          200,
+          {
+            enabled: true,
+            available: true,
+            problem: null,
+            space: { freeBytes: 40e9, totalBytes: 100e9 },
+            states: [
+              { state: 'ready', count: 12, bytes: 3_400_000 },
+              { state: 'lost', count: 1, bytes: 2000 },
+            ],
+            unchecked: 0,
+            oldestCheckAt: '2026-12-21T08:00:00Z',
+            quarantine: { count: this.setAside, bytes: this.setAside * 1000, oldestAt: null },
+            sweep: { pausedSince: '2026-12-22T08:00:00Z', sweptAt: null, last: null },
+            topUsers: [
+              {
+                userId: alice.id,
+                loginName: 'alice',
+                displayName: 'Alice',
+                files: 12,
+                bytes: 3_400_000,
+              },
+            ],
+            settings: {
+              maxFileBytes: 26_214_400,
+              quotaPerUserBytes: 2_147_483_648,
+              graceHours: 24,
+              quarantineDays: 30,
+              verifyDays: 7,
+            },
+          },
+        ];
+      case 'POST /files/verify':
+        return [
+          200,
+          {
+            checked: String(content?.lostOnly) === 'true' ? 1 : 13,
+            lost: 0,
+            found: String(content?.lostOnly) === 'true' ? 1 : 0,
+          },
+        ];
+      case 'POST /files/sweep': {
+        const many = {
+          listed: 40,
+          orphans: 30,
+          moved: 0,
+          tripped: String(content?.force) !== 'true',
+        };
+        if (String(content?.dryRun) === 'false' && String(content?.force) === 'true') {
+          this.setAside = 30;
+          return [200, { ...many, moved: 30, tripped: false }];
+        }
+        return [200, many];
+      }
+      case 'POST /files/quarantine/restore': {
+        const restored = this.setAside;
+        this.setAside = 0;
+        return [200, { restored, found: 0 }];
+      }
       case 'POST /recovery/revoke-all':
         return [200, { users: 5, devices: 7 }];
       default:

@@ -1,17 +1,22 @@
 import type {
   AuditAnswer,
   CodeAnswer,
+  EmptiedAnswer,
+  FileStatus,
   InvitationsAnswer,
   Leftovers,
   NewInvitationAnswer,
+  RestoredFiles,
   RevokedSignIns,
   RemovedAnswer,
   SessionAnswer,
   Status,
+  SweepOutcome,
   TestMailAnswer,
   UserDevicesAnswer,
   UserInfo,
   UsersAnswer,
+  VerifyOutcome,
 } from './generated';
 
 const prefix = 'urn:meety-nexus:';
@@ -123,6 +128,14 @@ export class Requests {
   leftovers = (signal?: AbortSignal) =>
     this.#send<Leftovers>('GET', 'recovery/cleanup', undefined, signal);
   cleanUp = () => this.#send<Leftovers>('POST', 'recovery/cleanup');
+
+  files = (signal?: AbortSignal) => this.#send<FileStatus>('GET', 'files', undefined, signal);
+  verifyFiles = (lostOnly: boolean) =>
+    this.#send<VerifyOutcome>('POST', 'files/verify', { lostOnly });
+  sweepFiles = (dryRun: boolean, force = false) =>
+    this.#send<SweepOutcome>('POST', 'files/sweep', { dryRun, force });
+  restoreFiles = () => this.#send<RestoredFiles>('POST', 'files/quarantine/restore');
+  emptyQuarantine = () => this.#send<EmptiedAnswer>('POST', 'files/quarantine/empty');
 
   async #send<T>(method: string, path: string, content?: unknown, signal?: AbortSignal) {
     const headers: Record<string, string> = {};

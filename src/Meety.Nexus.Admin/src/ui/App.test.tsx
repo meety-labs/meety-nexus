@@ -139,6 +139,32 @@ describe('something dangerous', () => {
   });
 });
 
+describe('files', () => {
+  it('shows the store and its checks, and sets aside unknown files only when asked twice', async () => {
+    await openSignedIn('#/files');
+    expect(await screen.findByText('In use')).toBeVisible();
+    expect(screen.getByText(/Unknown files wait for you since/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Alice' })).toHaveAttribute(
+      'href',
+      `#/users/${alice.id}`,
+    );
+
+    click('Check lost ones');
+    expect(await screen.findByText('Checked 1: 0 lost, 1 found again.')).toBeVisible();
+
+    click('Count');
+    expect(await screen.findByText(/That is many/)).toBeVisible();
+    expect(server.count('POST', 'files/sweep')).toBe(1);
+    click('Set aside…');
+    click('Set aside');
+    expect(await screen.findByText('Set aside 30.')).toBeVisible();
+
+    expect(await screen.findByText(/30 files are set aside/)).toBeVisible();
+    click('Put back');
+    expect(await screen.findByText('Put back 30; 0 lost files are ready again.')).toBeVisible();
+  });
+});
+
 describe('the overview', () => {
   it('shows what is not available as that, and not as zero', async () => {
     server.status = { ...status, database: null, calls: null, accounts: null };

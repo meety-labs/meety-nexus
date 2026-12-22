@@ -16,6 +16,9 @@ export interface AdminSignInRequest {
   password: string;
 }
 
+/** Where the bytes of an attachment are in their life. Stored as words. */
+export type AttachmentState = 'uploading' | 'ready' | 'deleting' | 'lost';
+
 /** What was done. Stored and shown as words, so existing names stay as they are. */
 export type AuditAction =
   | 'signIn'
@@ -41,7 +44,11 @@ export type AuditAction =
   | 'removePicture'
   | 'createInvitation'
   | 'withdrawInvitation'
-  | 'register';
+  | 'register'
+  | 'verifyFiles'
+  | 'sweepFiles'
+  | 'restoreFiles'
+  | 'emptyQuarantine';
 
 export interface AuditAnswer {
   /** The newest first. */
@@ -187,6 +194,71 @@ export interface DeviceInfo {
   connected: boolean;
 }
 
+export interface EmptiedAnswer {
+  /** Objects deleted. */
+  deleted: number;
+}
+
+export interface FileSettings {
+  /** The largest file. */
+  maxFileBytes: number;
+  /** All files of one user. */
+  quotaPerUserBytes: number;
+  /** An object without a record is set aside when it is older. */
+  graceHours: number;
+  /** What is set aside is deleted after so many days. */
+  quarantineDays: number;
+  /** Every file is checked within so many days. */
+  verifyDays: number;
+}
+
+export interface FileStateCount {
+  /** Where the files are in their life. */
+  state: AttachmentState;
+  /** How many. */
+  count: number;
+  /** Together. */
+  bytes: number;
+}
+
+export interface FileStatus {
+  /** Files in messages are switched on. */
+  enabled: boolean;
+  /** The store can be used: files can be uploaded and downloaded, and the checks run. */
+  available: boolean;
+  /** Why the store cannot be used. */
+  problem: null | string;
+  /** Of the store, if it can tell. */
+  space: null | StoreSpace;
+  /** Files by state; the bytes of uploads are those announced. */
+  states: FileStateCount[];
+  /** Ready and lost files not checked within `VerifyDays`: they are next. */
+  unchecked: number;
+  /** The file checked longest ago was checked then; `null` if none was. */
+  oldestCheckAt: null | string;
+  /** What is set aside; `null` while the store cannot be used. */
+  quarantine: null | QuarantineContent;
+  /** The last sweep, and whether the sweep waits for an administrator. */
+  sweep: SweepRecord;
+  /** The 10 users with the most bytes. */
+  topUsers: FileUser[];
+  /** The settings that apply. */
+  settings: FileSettings;
+}
+
+export interface FileUser {
+  /** Whose files. */
+  userId: string;
+  /** Of the user. */
+  loginName: string;
+  /** Of the user. */
+  displayName: string;
+  /** Ready or uploading: what counts towards the quota. */
+  files: number;
+  /** Together. */
+  bytes: number;
+}
+
 /** An invitation as administrators see it. The code is not in it: only its hash is kept. */
 export interface InvitationInfo {
   /** Never changes. */
@@ -314,9 +386,25 @@ export interface ProblemDetails {
   instance?: null | string;
 }
 
+export interface QuarantineContent {
+  /** Objects set aside. */
+  count: number;
+  /** Together. */
+  bytes: number;
+  /** When the oldest of them was set aside; `null` if there are none. */
+  oldestAt: null | string;
+}
+
 export interface RemovedAnswer {
   /** How many devices there were. */
   removed: number;
+}
+
+export interface RestoredFiles {
+  /** Objects put back. */
+  restored: number;
+  /** Lost files that are ready again. */
+  found: number;
 }
 
 export interface RevokedSignIns {
@@ -375,6 +463,40 @@ export interface Status {
   mail: MailStatus;
 }
 
+export interface StoreSpace {
+  /** What can still be written. */
+  freeBytes: number;
+  /** Of the volume or service. */
+  totalBytes: number;
+}
+
+export interface SweepOutcome {
+  /** Objects in the store. */
+  listed: number;
+  /** Objects without a row, older than the grace period. */
+  orphans: number;
+  /** Of them, set aside. */
+  moved: number;
+  /** There were too many to set aside without asking: nothing was moved. */
+  tripped: boolean;
+}
+
+export interface SweepRecord {
+  /** The sweep waits for an administrator since then: after a restore, or since the breaker tripped. */
+  pausedSince: null | string;
+  /** The last sweep that was not a dry run. */
+  sweptAt: null | string;
+  /** What it found and did. */
+  last: null | SweepOutcome;
+}
+
+export interface SweepRequest {
+  /** Only count. */
+  dryRun: boolean;
+  /** Set them aside also when there are many. Look at a dry run first. */
+  force: boolean;
+}
+
 export interface TestMailAnswer {
   /** Why the mail server has not taken it; `null` if it has. */
   failure: null | MailFailure;
@@ -419,4 +541,18 @@ export interface UsersAnswer {
   users: UserInfo[];
   /** There are more. Ask again with the last login name as `after`. */
   more: boolean;
+}
+
+export interface VerifyOutcome {
+  /** Files whose bytes were looked for. */
+  checked: number;
+  /** Of them, ready files whose bytes are missing or of another size. */
+  lost: number;
+  /** Of them, lost files whose bytes are there again. */
+  found: number;
+}
+
+export interface VerifyRequest {
+  /** Only the lost files, for example after objects were put back. */
+  lostOnly: boolean;
 }

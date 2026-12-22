@@ -22,7 +22,13 @@ export function durationText(from: string, to = Date.now()) {
 }
 
 export const sizeText = (bytes: number) =>
-  bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+  bytes >= 1e9
+    ? `${(bytes / 1e9).toFixed(1)} GB`
+    : bytes >= 1e6
+      ? `${Math.round(bytes / 1e6)} MB`
+      : bytes >= 1e3
+        ? `${Math.round(bytes / 1e3)} KB`
+        : `${bytes} bytes`;
 
 export const stateTexts: Record<CallState, string> = {
   connecting: 'Connecting',
@@ -64,6 +70,10 @@ export const actionTexts: Record<AuditAction, string> = {
   createInvitation: 'Create invitation',
   withdrawInvitation: 'Withdraw invitation',
   register: 'Create account by invitation',
+  verifyFiles: 'Check files',
+  sweepFiles: 'Set aside unknown files',
+  restoreFiles: 'Put back files',
+  emptyQuarantine: 'Delete files set aside',
 };
 
 export const mailTexts: Record<MailFailure, string> = {
