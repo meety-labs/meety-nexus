@@ -13,6 +13,7 @@ import {
 import type { ChatMessage } from '../app';
 import { Icon } from './icons';
 import { LinkedText } from './LinkedText';
+import { MessageFiles, type FileUrl } from './MessageFiles';
 import { PersonAvatar } from './PersonAvatar';
 import { clockText, reactionText, repliesText, whenText } from './texts';
 
@@ -25,6 +26,7 @@ export type MessageMode = 'edit' | 'delete' | 'react';
 /** One message with its buttons, reactions, thread and the forms to change it. */
 export function TimelineMessage({
   message,
+  fileUrl,
   me,
   continued,
   open,
@@ -39,6 +41,7 @@ export function TimelineMessage({
   onOpenThread,
 }: {
   message: ChatMessage;
+  fileUrl: FileUrl;
   me: string;
   continued: boolean;
   open: MessageMode | null;
@@ -55,6 +58,7 @@ export function TimelineMessage({
 }) {
   const { author, kind, text, createdAt, editedAt, deletedAt, replies, lastReplyAt, reactions } =
     message;
+  const files = message.attachments ?? [];
   const deleted = !!deletedAt;
   const known = kind === 'text';
   const own = !!author && author.id === me;
@@ -131,6 +135,7 @@ export function TimelineMessage({
       }
       footer={
         <>
+          {known && !deleted && <MessageFiles files={files} url={fileUrl} />}
           {reactable && (
             <ReactionBar
               reactions={reactions.map(({ emoji, count, mine, users }) => ({
@@ -183,7 +188,9 @@ export function TimelineMessage({
           {deleted ? (
             'This message was deleted.'
           ) : known ? (
-            <LinkedText text={text ?? ''} />
+            text ? (
+              <LinkedText text={text} />
+            ) : null
           ) : (
             'Not supported here.'
           )}

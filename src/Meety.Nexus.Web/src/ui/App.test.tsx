@@ -1007,6 +1007,82 @@ test('messages: reactions from the picker, and taken away again', async () => {
   expect(screen.queryByRole('button', { name: '🎉 You' })).toBeNull();
 });
 
+test('messages: files are shown, downloaded, and sent', async () => {
+  const chats = await withChats(0, true);
+  const [first] = chats.messages.k ?? [];
+  if (first) {
+    first.text = '';
+    first.attachments = [
+      {
+        id: 'f1',
+        name: 'plan.png',
+        contentType: 'image/png',
+        size: 2048,
+        width: 40,
+        height: 30,
+        available: true,
+      },
+      {
+        id: 'f2',
+        name: 'report.pdf',
+        contentType: 'application/pdf',
+        size: 3_400_000,
+        width: null,
+        height: null,
+        available: true,
+      },
+      {
+        id: 'f3',
+        name: 'old.zip',
+        contentType: 'application/zip',
+        size: 10,
+        width: null,
+        height: null,
+        available: false,
+      },
+    ];
+  }
+  await goTo('Messages');
+  await press('Carol');
+  const chat = screen.getByRole('region', { name: 'Carol' });
+  expect(within(chat).getByRole('img', { name: 'plan.png' })).toHaveAttribute(
+    'src',
+    '/api/v1/conversations/k/attachments/f1?inline=true',
+  );
+  expect(within(chat).getByRole('link', { name: 'Download report.pdf, 3.4 MB' })).toHaveAttribute(
+    'href',
+    '/api/v1/conversations/k/attachments/f2',
+  );
+  expect(within(chat).queryByRole('link', { name: /old\.zip/ })).toBeNull();
+  expect(within(chat).getByText('Not available')).toBeInTheDocument();
+
+  const picker = chat.querySelector<HTMLInputElement>('input[type="file"]');
+  await act(async () => {
+    if (picker) {
+      fireEvent.change(picker, {
+        target: { files: [new File(['hello'], 'note.txt', { type: 'text/plain' })] },
+      });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await act(async () => {
+    fireEvent.keyDown(screen.getByLabelText('New message'), { key: 'Enter' });
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(chats.changes).toContain('POST /conversations/k/attachments?name=note.txt');
+  expect(
+    within(chat).getByRole('link', { name: 'Download note.txt, 5 bytes' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText('Files to send')).toBeNull();
+});
+
+test('messages: no files where the server takes none', async () => {
+  await withChats();
+  await goTo('Messages');
+  await press('Carol');
+  expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
+});
+
 test('messages: web addresses in them can be clicked', async () => {
   const chats = await withChats();
   const [first] = chats.messages.k ?? [];

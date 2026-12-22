@@ -195,6 +195,10 @@ Under **Messages** you write to other people. Only the members of a conversation
 - **Add reaction** puts an emoji under a message. Press an emoji under a message to add yours, or to take yours
   away; point at it to see who put it there.
 - Web addresses in messages can be clicked. They open in a tab of their own, or in your browser in the app.
+- **Attach files** beside the field adds files; you can also drop or paste them there. They upload at once and are
+  sent with your next message, also without text. **Remove** takes one back. Pictures are shown in the message;
+  other files are downloaded with a click. A file the server has lost stays greyed, as "Not available". The server
+  sets how large a file may be and how much room your files have together.
 - Below the messages you see who is typing there now.
 - What you have seen counts as read on all your devices. The number of unread messages is on **Messages** and in the
   title of the page. Replies in threads do not count as unread.

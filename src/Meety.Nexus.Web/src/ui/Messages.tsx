@@ -36,6 +36,7 @@ export function MessagesPage({
   shown,
   onShow,
   notices,
+  filesOn,
 }: {
   client: Client;
   me: string;
@@ -45,6 +46,8 @@ export function MessagesPage({
   shown: ShownChat;
   onShow: (shown: ShownChat) => void;
   notices: ReactNode;
+  /** The server takes files in messages. */
+  filesOn: boolean;
 }) {
   const openId = shown && shown.mode !== 'new' ? shown.id : null;
   useEffect(() => (openId ? client.openConversation(openId) : undefined), [client, openId]);
@@ -74,6 +77,9 @@ export function MessagesPage({
     onEdit: client.editMessage,
     onDelete: client.deleteMessage,
     onReact: client.react,
+    fileUrl: (attachmentId, inline) => client.attachmentUrl(openId ?? '', attachmentId, inline),
+    onAttach: filesOn ? (files) => client.attachFiles(files, inThread) : undefined,
+    onDetach: (key) => client.detachFile(key, inThread),
   });
 
   const main =

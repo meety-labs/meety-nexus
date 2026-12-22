@@ -329,6 +329,7 @@ function Workspace({
           shown={chat}
           onShow={setChat}
           notices={notices}
+          filesOn={!!state.own?.features.attachments}
         />
       ) : (
         <div className="stage">

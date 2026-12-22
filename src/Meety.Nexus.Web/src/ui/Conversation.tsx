@@ -12,6 +12,7 @@ import {
 } from '@meety-labs/ui';
 import type { TimelineState } from '../app';
 import { Icon } from './icons';
+import { DraftFileList, MessageFiles, type FileUrl } from './MessageFiles';
 import { dayText, refusalText, repliesText, sameDay, typingText } from './texts';
 import { longestMessage, TimelineMessage, type MessageMode } from './TimelineMessage';
 import { useAction } from './useAction';
@@ -29,6 +30,11 @@ export interface TimelineActions {
   onEdit: (messageId: string, text: string) => Promise<void>;
   onDelete: (messageId: string) => Promise<void>;
   onReact: (messageId: string, emoji: string, on: boolean) => Promise<void>;
+  /** Where the files of the conversation are. */
+  fileUrl: FileUrl;
+  /** Missing where the server takes no files. */
+  onAttach?: ((files: File[]) => void) | undefined;
+  onDetach: (key: string) => void;
 }
 
 /**
@@ -63,7 +69,7 @@ export function TimelineView({
   thread?: boolean;
   actions: TimelineActions;
 }) {
-  const { messages, outbox, loaded, gone, older, typing } = timeline;
+  const { messages, outbox, loaded, gone, older, typing, files } = timeline;
   const [open, setOpen] = useState<{ id: string; mode: MessageMode } | null>(null);
   const reacting = useAction();
   const [reactedOn, setReactedOn] = useState<string | null>(null);
@@ -90,6 +96,7 @@ export function TimelineView({
       <TimelineMessage
         key={message.id}
         message={message}
+        fileUrl={actions.fileUrl}
         me={me}
         continued={continued}
         open={open?.id === message.id ? open.mode : null}
@@ -146,6 +153,10 @@ export function TimelineView({
               maxLength={longestMessage}
               onSend={actions.onSend}
               onTyping={actions.onTyped}
+              {...(actions.onAttach ? { onAttach: actions.onAttach } : {})}
+              files={<DraftFileList files={files} onRemove={actions.onDetach} />}
+              attached={files.some((file) => file.uploaded !== null)}
+              waiting={files.some((file) => file.uploaded === null && file.refused === null)}
             />
             <TypingIndicator>{typingText(typingNames)}</TypingIndicator>
           </>
@@ -170,7 +181,7 @@ export function TimelineView({
             <p className="small chatempty">No messages yet. Say hello.</p>
           )}
           {rows}
-          {outbox.map(({ requestId, text, refused }) => (
+          {outbox.map(({ requestId, text, attachments, refused }) => (
             <MessageRow
               key={requestId}
               author="You"
@@ -178,15 +189,18 @@ export function TimelineView({
               dateTime=""
               pending
               footer={
-                refused !== null && (
-                  <>
-                    <ErrorMessage>{`Not sent. ${refusalText(refused)}`}</ErrorMessage>
-                    <span className="actions start">
-                      <Button onClick={() => actions.onResend(requestId)}>Send again</Button>
-                      <Button onClick={() => actions.onDiscard(requestId)}>Discard</Button>
-                    </span>
-                  </>
-                )
+                <>
+                  <MessageFiles files={attachments} url={actions.fileUrl} />
+                  {refused !== null && (
+                    <>
+                      <ErrorMessage>{`Not sent. ${refusalText(refused)}`}</ErrorMessage>
+                      <span className="actions start">
+                        <Button onClick={() => actions.onResend(requestId)}>Send again</Button>
+                        <Button onClick={() => actions.onDiscard(requestId)}>Discard</Button>
+                      </span>
+                    </>
+                  )}
+                </>
               }
             >
               {text}
