@@ -223,6 +223,20 @@ NEXUS_UPDATE_DESCRIPTIONS=1 dotnet test --project src/Meety.Nexus.IntegrationTes
 Adding a field or a problem type is fine. Removing or renaming one, or giving
 it another meaning, needs a new version of the API.
 
+## Change what devices know
+
+Devices keep what they have read and then ask only for the changes. So for
+every change to members, messages, reactions or files, also from an
+administrator or a background job, say:
+
+- which views become stale,
+- how the other devices learn of it (a new version, an event, or both),
+- what a repeated request returns.
+
+`FollowedConversation` in the integration tests follows a conversation as the
+clients do and compares it with a fresh read. Use it in the tests of such a
+change.
+
 ## Change the tables
 
 ```bash

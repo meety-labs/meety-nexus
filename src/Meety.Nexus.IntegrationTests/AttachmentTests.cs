@@ -266,13 +266,8 @@ public sealed class AttachmentTests(PostgresServer postgres)
         return file;
     }
 
-    private static Task<Accounts.Answer> UploadAsync(Device device, Guid id, string name, byte[] bytes, string type = "application/octet-stream", bool chunked = false)
-    {
-        HttpContent content = chunked ? new WithoutLength(bytes) : new ByteArrayContent(bytes);
-        content.Headers.ContentType = new MediaTypeHeaderValue(type);
-
-        return device.Server.SendAsync(HttpMethod.Post, $"/api/v1/conversations/{id}/attachments?name={Uri.EscapeDataString(name)}", content, device.Token);
-    }
+    private static Task<Accounts.Answer> UploadAsync(Device device, Guid id, string name, byte[] bytes, string type = "application/octet-stream", bool chunked = false) =>
+        device.UploadAsync(id, name, bytes, type, chunked);
 
     private static Guid[] Files(JsonElement message) =>
         [.. message.GetProperty("attachments").EnumerateArray().Select(file => file.GetProperty("id").GetGuid())];
@@ -290,18 +285,6 @@ public sealed class AttachmentTests(PostgresServer postgres)
         using (response)
         {
             return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(Cancelled)).GetProperty("type").GetString();
-        }
-    }
-
-    /// <summary>Sent in chunks, without telling its length first.</summary>
-    private sealed class WithoutLength(byte[] bytes) : HttpContent
-    {
-        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => stream.WriteAsync(bytes, CancellationToken.None).AsTask();
-
-        protected override bool TryComputeLength(out long length)
-        {
-            length = 0;
-            return false;
         }
     }
 }

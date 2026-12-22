@@ -70,6 +70,14 @@ internal sealed record Device(ITestServer Server, string Token, Guid User)
 
     public Task<Accounts.Answer> DeleteAsync(string path) => Server.SendAsync(HttpMethod.Delete, path, token: Token);
 
+    /// <summary>A file for a message of the conversation; <paramref name="chunked"/> sends it without a length.</summary>
+    public Task<Accounts.Answer> UploadAsync(Guid conversation, string name, byte[] bytes, string type = "application/octet-stream", bool chunked = false)
+    {
+        HttpContent content = chunked ? new WithoutLength(bytes) : new ByteArrayContent(bytes);
+        content.Headers.ContentType = new MediaTypeHeaderValue(type);
+        return Server.SendAsync(HttpMethod.Post, $"/api/v1/conversations/{conversation}/attachments?name={Uri.EscapeDataString(name)}", content, Token);
+    }
+
     public Task<Accounts.Answer> CallAsync(Device other, string type = "audio", Guid? request = null, Guid? endCall = null) =>
         PostAsync("/api/v1/calls", new { requestId = request ?? Guid.NewGuid(), userId = other.User, type, endCall });
 
@@ -173,5 +181,17 @@ internal sealed class Listener : IAsyncDisposable
         _reader.Dispose();
         _response.Dispose();
         return ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>A body whose length is not known in advance, as a stream sends it.</summary>
+internal sealed class WithoutLength(byte[] bytes) : HttpContent
+{
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => stream.WriteAsync(bytes, CancellationToken.None).AsTask();
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = 0;
+        return false;
     }
 }
