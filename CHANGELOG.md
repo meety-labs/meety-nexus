@@ -6,6 +6,21 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-22
+
+Messages: conversations between two people and in groups, with threads, reactions and files. Tested with Meety 0.4.3
+and PostgreSQL 18.
+
+**This release adds tables, so make a backup first.** Going back to 0.4.7 needs it. That also concerns installations
+that follow `0.4` or `latest`.
+
+Updating from 0.4.7: make the [backup](doc/deployment.md#update), take the files of the installation of this version
+(`git pull`), then set `NEXUS_VERSION=0.4.8`. Compose creates the new volume `files` for files in messages, and
+`backup.sh` saves it too; in Kubernetes the claim `meety-nexus-files` is new. No setting has to change, and every Meety
+0.4.x works. Messages and files are on; `NEXUS_MESSAGES=false` and `NEXUS_ATTACHMENTS=false` switch them off. Messages
+are stored readable on the server, without end-to-end encryption. The desktop program shows no messages yet; it keeps
+working for calls. Open pages of Nexus say that they should be reloaded.
+
 ### Added
 
 - Messages: private conversations between users, with one per pair of people and groups with owners. Members of a
@@ -48,6 +63,7 @@ All notable changes are recorded here. The format follows
 
 - .NET 10.0.16, and newer MailKit, OpenTelemetry and, for the development stack, Aspire. The development stack no
   longer uses a YamlDotNet with a known vulnerability.
+- The web client uses Meety Nexus UI 0.7.0.
 
 ## [0.4.7] - 2026-12-21
 
