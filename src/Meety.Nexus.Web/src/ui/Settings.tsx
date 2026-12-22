@@ -23,11 +23,19 @@ import {
   type WakeState,
 } from '../app';
 import { Account } from './Account';
+import { sizes, type Display, type Size } from './display';
 import { themes, type Theme } from './theme';
 import { messageToneNames, toneNames } from './texts';
 import { useLatest } from './useAction';
 
 const themeNames: Record<Theme, string> = { system: 'As the system', light: 'Light', dark: 'Dark' };
+
+const sizeNames: Record<Size, string> = {
+  small: 'Small',
+  default: 'Default',
+  large: 'Large',
+  larger: 'Larger',
+};
 
 const notificationTexts: Record<Notifications['permission'], string> = {
   granted: 'Notifications are on in this browser.',
@@ -47,6 +55,8 @@ const wakeTexts: Partial<Record<WakeState, string>> = {
 export function SettingsView({
   theme,
   onTheme,
+  display,
+  onDisplay,
   ringing,
   canChange,
   onRinging,
@@ -64,6 +74,9 @@ export function SettingsView({
 }: {
   theme: Theme;
   onTheme: (theme: Theme) => void;
+  /** The sizes in this browser. */
+  display: Display;
+  onDisplay: (change: Partial<Display>) => void;
   /** Null until it is known. */
   ringing: Ringing | null;
   /** Connected: the ringing can be changed. */
@@ -110,6 +123,41 @@ export function SettingsView({
           </Select>
         }
       />
+      {(['text', 'zoom'] as const).map((which) => (
+        <ItemRow
+          key={which}
+          title={which === 'text' ? 'Text size' : 'Display size'}
+          meta={which === 'zoom' ? 'Text, buttons and icons.' : undefined}
+          labelFor={`${which}size`}
+          trailing={
+            <Select
+              id={`${which}size`}
+              value={display[which]}
+              onChange={({ target }) => onDisplay({ [which]: target.value as Size })}
+            >
+              {sizes.map((size) => (
+                <option key={size} value={size}>
+                  {sizeNames[size]}
+                </option>
+              ))}
+            </Select>
+          }
+        />
+      ))}
+      {messages && (
+        <ItemRow
+          title="Always show message buttons"
+          labelFor="messagebuttons"
+          meta="Otherwise tap a message on touch screens."
+          trailing={
+            <Switch
+              id="messagebuttons"
+              checked={display.messageButtons}
+              onChange={({ target }) => onDisplay({ messageButtons: target.checked })}
+            />
+          }
+        />
+      )}
 
       {ringing && (
         <section aria-labelledby="ringing">
@@ -264,6 +312,8 @@ export function SettingsPage({
   connected,
   theme,
   chooseTheme,
+  display,
+  chooseDisplay,
   extra,
 }: {
   client: Client;
@@ -275,6 +325,8 @@ export function SettingsPage({
   connected: boolean;
   theme: Theme;
   chooseTheme: (theme: Theme) => void;
+  display: Display;
+  chooseDisplay: (change: Partial<Display>) => void;
   extra?: ReactNode;
 }) {
   // Several changes may overlap: the last one counts.
@@ -293,6 +345,8 @@ export function SettingsPage({
     <SettingsView
       theme={theme}
       onTheme={chooseTheme}
+      display={display}
+      onDisplay={chooseDisplay}
       ringing={ringing}
       canChange={connected}
       onRinging={(change) => void run(() => client.changeRinging(change))}

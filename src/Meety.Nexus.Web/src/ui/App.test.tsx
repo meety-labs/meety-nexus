@@ -379,6 +379,32 @@ test('choosing how calls ring', async () => {
   ).toHaveTextContent('Nexus cannot be reached. Try again.');
 });
 
+test('text and display size stay in this browser and keep the page as it is', async () => {
+  await connect();
+  await goTo('Settings');
+  const select = (name: string, value: string) =>
+    act(() => fireEvent.change(screen.getByRole('combobox', { name }), { target: { value } }));
+  const scope = () => screen.getByRole('banner').closest('.mn-zoom, .mn-zoom-off');
+  expect(scope()).toHaveClass('mn-zoom-off');
+
+  await select('Display size', 'larger');
+  expect(scope()).toHaveClass('mn-zoom');
+  expect((scope() as HTMLElement).style.zoom).toBe('1.3');
+  // Still the same page: nothing was mounted again.
+  expect(screen.getByRole('combobox', { name: 'Display size' })).toHaveValue('larger');
+  await select('Text size', 'large');
+  expect(document.documentElement.style.getPropertyValue('--mn-font-scale')).toBe('1.15');
+  expect(localStorage.getItem('nexus.displaysize')).toBe('larger');
+  expect(localStorage.getItem('nexus.textsize')).toBe('large');
+  expect(server.requests.map(({ path }) => path)).not.toContain('/settings');
+
+  await select('Display size', 'default');
+  await select('Text size', 'default');
+  expect(scope()).toHaveClass('mn-zoom-off');
+  expect(document.documentElement.style.getPropertyValue('--mn-font-scale')).toBe('');
+  expect(localStorage.getItem('nexus.textsize')).toBeNull();
+});
+
 test('turning on notifications', async () => {
   await connect();
   await goTo('Settings');

@@ -188,7 +188,8 @@ Under **Messages** you write to other people. Only the members of a conversation
 - **Enter** sends; **Shift+Enter** starts a new line. A message that could not be sent yet is marked, and goes out
   when Nexus can be reached again. It is never sent twice.
 - Point at a message for its buttons: **Add reaction**, **Reply in thread**, and on your own messages **Edit** and
-  **Delete**, for everybody. A deleted message stays as "Deleted". On a touch screen the buttons are always there.
+  **Delete**, for everybody. A deleted message stays as "Deleted". On a touch screen, tap the message; the buttons
+  appear below it. **Always show message buttons** in **Settings** keeps them under every message.
 - **Reply in thread** opens the message beside the conversation, with its replies. Replies stay out of the
   conversation; under the message it says how many there are. A reply has no thread of its own.
 - **Add reaction** puts an emoji under a message. Press an emoji under a message to add yours, or to take yours
@@ -301,6 +302,15 @@ server; **Reload** brings the new version. It does not reload by itself, so noth
 Nexus follows the setting of your system. The sun or moon at the top switches
 between light and dark; **Settings**, **Appearance** goes back to the system.
 This counts only for this browser.
+
+## Larger text
+
+Under **Settings**, **Appearance**:
+
+- **Text size** makes only the text larger or smaller.
+- **Display size** makes everything larger or smaller: text, buttons and icons.
+
+Both count only for this browser, so a phone and a large screen can have their own.
 
 ## What others can see
 

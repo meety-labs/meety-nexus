@@ -10,6 +10,7 @@ import {
   NavRail,
   Status,
   TopBar,
+  ZoomScope,
 } from '@meety-labs/ui';
 import { isOver, type Call, type Client, type ClientState } from '../app';
 import { CallPanel } from './CallCard';
@@ -23,6 +24,7 @@ import { MessagesPage, type ShownChat } from './Messages';
 import { NewMeeting } from './NewMeeting';
 import { SettingsPage } from './Settings';
 import { SignIn } from './SignIn';
+import { useDisplay, type Display } from './display';
 import { useTheme, type Theme } from './theme';
 import { useCallControls, type CallControls } from './useCallControls';
 
@@ -48,6 +50,7 @@ export function App({ client, extraSettings }: { client: Client; extraSettings?:
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const { account, offeredCode, user, connected, call, doubtful, link, history } = state;
   const { theme, shown, choose } = useTheme();
+  const { display, zoom, choose: chooseDisplay } = useDisplay();
   useEffect(() => client.start(), [client]);
 
   const unanswered =
@@ -87,49 +90,52 @@ export function App({ client, extraSettings }: { client: Client; extraSettings?:
     </TopBar>
   );
 
-  if (account !== 'signedIn' || becomesMeeting) {
-    return (
-      <AppShell header={topBar}>
-        <title>{title}</title>
-        <div className="center">
-          {account === 'checking' && !state.checkFailed && <p role="status">Connecting…</p>}
-          {account === 'checking' && state.checkFailed && (
-            <div role="alert">
-              <p>No answer from Nexus.</p>
-              <Button onClick={client.checkAgain}>Try again</Button>
-            </div>
-          )}
-          {account === 'signedOut' && (
-            <SignIn key={offeredCode} client={client} offeredCode={offeredCode} />
-          )}
-          {account === 'signedIn' && (!call || unanswered) && <p>Starting the call…</p>}
-          {account === 'signedIn' && call && !unanswered && (
-            <LoneCall
-              client={client}
-              call={call}
-              doubtful={doubtful}
-              link={link}
-              connected={connected}
-            />
-          )}
-        </div>
-      </AppShell>
-    );
-  }
-
-  // Everything the user chose here belongs to this account: a new account starts afresh.
+  // Around both, so that a change of the display size keeps everything mounted.
   return (
-    <Workspace
-      key={user?.id ?? ''}
-      client={client}
-      state={state}
-      topBar={topBar}
-      title={title}
-      calling={calling}
-      theme={theme}
-      chooseTheme={choose}
-      extraSettings={extraSettings}
-    />
+    <ZoomScope zoom={zoom}>
+      {account !== 'signedIn' || becomesMeeting ? (
+        <AppShell header={topBar}>
+          <title>{title}</title>
+          <div className="center">
+            {account === 'checking' && !state.checkFailed && <p role="status">Connecting…</p>}
+            {account === 'checking' && state.checkFailed && (
+              <div role="alert">
+                <p>No answer from Nexus.</p>
+                <Button onClick={client.checkAgain}>Try again</Button>
+              </div>
+            )}
+            {account === 'signedOut' && (
+              <SignIn key={offeredCode} client={client} offeredCode={offeredCode} />
+            )}
+            {account === 'signedIn' && (!call || unanswered) && <p>Starting the call…</p>}
+            {account === 'signedIn' && call && !unanswered && (
+              <LoneCall
+                client={client}
+                call={call}
+                doubtful={doubtful}
+                link={link}
+                connected={connected}
+              />
+            )}
+          </div>
+        </AppShell>
+      ) : (
+        // Everything the user chose here belongs to this account: a new account starts afresh.
+        <Workspace
+          key={user?.id ?? ''}
+          client={client}
+          state={state}
+          topBar={topBar}
+          title={title}
+          calling={calling}
+          theme={theme}
+          chooseTheme={choose}
+          display={display}
+          chooseDisplay={chooseDisplay}
+          extraSettings={extraSettings}
+        />
+      )}
+    </ZoomScope>
   );
 }
 
@@ -142,6 +148,8 @@ function Workspace({
   calling,
   theme,
   chooseTheme,
+  display,
+  chooseDisplay,
   extraSettings,
 }: {
   client: Client;
@@ -151,6 +159,8 @@ function Workspace({
   calling: boolean;
   theme: Theme;
   chooseTheme: (theme: Theme) => void;
+  display: Display;
+  chooseDisplay: (change: Partial<Display>) => void;
   extraSettings?: ReactNode;
 }) {
   const { offeredCode, user, own, connected, newVersion, call, doubtful, link, history } = state;
@@ -340,6 +350,8 @@ function Workspace({
               connected={connected}
               theme={theme}
               chooseTheme={chooseTheme}
+              display={display}
+              chooseDisplay={chooseDisplay}
               extra={extraSettings}
             />
           )}

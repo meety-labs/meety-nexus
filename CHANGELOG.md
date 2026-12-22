@@ -22,6 +22,9 @@ All notable changes are recorded here. The format follows
 - Messages: reactions. Members put emoji on messages (`PUT /conversations/{id}/messages/{message}/reactions`); a
   message lists them with counts and who put them there. Web addresses in messages can be clicked and open in a tab
   of their own.
+- Web client: **Text size** and **Display size** under **Settings**, **Appearance**, for this browser. On touch
+  screens a tap on a message shows its buttons below it; **Always show message buttons** keeps them there. Messages
+  in Arabic, Hebrew and other such languages read from the right.
 
 ## [0.4.7] - 2026-12-21
 

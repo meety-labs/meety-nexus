@@ -34,6 +34,8 @@ const history = (calls: PastCall[] | null, rest: Partial<HistoryState> = {}): Hi
 });
 const noop = () => undefined;
 
+const display = { text: 'default', zoom: 'default', messageButtons: false } as const;
+
 test('history: rows, filters and the question before clearing', () => {
   const onCall = vi.fn();
   const onAsk = vi.fn();
@@ -120,6 +122,8 @@ test('settings: theme, ringing and version', () => {
     <SettingsView
       theme="system"
       onTheme={noop}
+      display={display}
+      onDisplay={noop}
       ringing={{ sound: true, tone: 'classic', messageSound: true, messageTone: 'pop' }}
       canChange
       onRinging={onRinging}
@@ -147,12 +151,43 @@ test('settings: theme, ringing and version', () => {
   expect(screen.getByText(uiVersion)).toBeInTheDocument();
 });
 
+test('settings: text and display size, and the message buttons with messages', () => {
+  const onDisplay = vi.fn();
+  render(
+    <SettingsView
+      theme="system"
+      onTheme={noop}
+      display={{ ...display, zoom: 'large' }}
+      onDisplay={onDisplay}
+      ringing={{ sound: true, tone: 'classic', messageSound: true, messageTone: 'pop' }}
+      canChange
+      onRinging={noop}
+      onPreview={noop}
+      notifications="granted"
+      onAllowNotifications={noop}
+      messages
+      problem=""
+      userName="Alice"
+      version="0.4.8"
+    />,
+  );
+  expect(screen.getByRole('combobox', { name: 'Display size' })).toHaveValue('large');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Text size' }), {
+    target: { value: 'larger' },
+  });
+  expect(onDisplay).toHaveBeenCalledWith({ text: 'larger' });
+  fireEvent.click(screen.getByRole('switch', { name: 'Always show message buttons' }));
+  expect(onDisplay).toHaveBeenCalledWith({ messageButtons: true });
+});
+
 test('settings: waking this device for calls, only where it is possible', () => {
   const onWakes = vi.fn();
   const view = (wakes: WakeState) => (
     <SettingsView
       theme="system"
       onTheme={noop}
+      display={display}
+      onDisplay={noop}
       ringing={{ sound: true, tone: 'classic', messageSound: true, messageTone: 'pop' }}
       canChange
       onRinging={noop}
