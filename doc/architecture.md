@@ -32,11 +32,12 @@ that it uses only what it may.
 | `Calls` | States and rules of calls, deadlines |
 | `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
 | `Mail` | Giving mails to the mail server |
-| `Messaging` | Conversations, their members and messages, what each member may read and has read |
+| `Messaging` | Conversations, their members and messages, what each member may read and has read; files of messages, their checks and the sweep of the store |
+| `Files` | Stores of bytes (a folder now), their marker of the installation, and setting objects aside |
 | `Notifications` | Waking devices that do not listen, through providers such as Web Push |
 | `Events` | Open event streams of the devices |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
-| `Administration` | Administrators and their sessions, what they do with users, codes, invitations and devices, audit records, the state of the installation, help after an incident |
+| `Administration` | Administrators and their sessions, what they do with users, codes, invitations, devices and files, audit records, the state of the installation, help after an incident |
 | `AdminApi` | Requests of operators, and the commands that send them |
 | `Storage` | Tables, migrations, ownership of the database, changes, and the interface that is told about them |
 | `Hosting` | Start, settings, entrances, errors, exit codes |

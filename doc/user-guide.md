@@ -9,12 +9,14 @@ who runs the server.
 - [When somebody calls you](#when-somebody-calls-you)
 - [Your calls](#your-calls)
 - [A meeting without a call](#a-meeting-without-a-call)
+- [Messages](#messages)
 - [Your devices](#your-devices)
 - [Your account: picture, e-mail, who sees you](#your-account)
 - [Install Nexus](#install-nexus)
 - [New versions](#new-versions)
 - [When something does not work](#when-something-does-not-work)
 - [Light or dark](#light-or-dark)
+- [Larger text](#larger-text)
 - [What others can see](#what-others-can-see)
 
 ## Sign in
@@ -338,7 +340,7 @@ Both count only for this browser, so a phone and a large screen can have their o
   or pictures.
 - With [notifications for calls](#when-nexus-is-closed), the push service of your browser's maker (Google,
   Apple, Mozilla, Microsoft) learns when your device is woken, not by whom: the wake is empty.
-- **Messages are stored on the server as they are written**, without end-to-end encryption. The people who run the
+- **Messages and their files are stored on the server as they are written**, without end-to-end encryption. The people who run the
   server could read them; Nexus shows them to nobody but the members.
 - What you say and show goes through Meety, not through Nexus. Nexus only asks
   Meety whether the meeting is still running, not who is in it.

@@ -26,10 +26,11 @@ the installation: [Operations](operations.md).
 flowchart LR
     B[Browsers] -- "HTTPS 443" --> T[Reverse proxy]
     subgraph Server
-        T --> N["Nexus<br>accounts, ringing"]
+        T --> N["Nexus<br>accounts, ringing, messages"]
         T --> M["Meety<br>meetings"]
         T -- signalling --> L["LiveKit<br>sound and picture"]
         N --> D[(PostgreSQL)]
+        N --> F[(Files)]
         N -- "asks for a meeting" --> M
         M --> L
     end
@@ -39,8 +40,9 @@ flowchart LR
 
 | Part | Task | Keeps |
 |---|---|---|
-| Nexus | Accounts, devices, calls, and the two web applications | Nothing itself |
-| PostgreSQL | The database of Nexus | **Everything** that Nexus knows |
+| Nexus | Accounts, devices, calls, messages, and the two web applications | Nothing itself |
+| PostgreSQL | The database of Nexus | **Everything** that Nexus knows, except files |
+| Volume `files` | Files sent in messages | Their bytes; the database knows their names |
 | Meety | Meetings | One key for names in cookies |
 | LiveKit | Passes on sound and picture | Nothing |
 | Reverse proxy | HTTPS | Certificates |
@@ -457,7 +459,7 @@ flowchart LR
 ```
 
 ```bash
-docker compose exec -T database pg_dump -U nexus -Fc nexus > before-update.dump
+./backup.sh                           # database, files and .env, in backups/
 git pull                              # newer files of the installation
 nano .env                             # NEXUS_VERSION
 docker compose pull

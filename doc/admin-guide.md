@@ -10,6 +10,7 @@ administrators.
 - [Let somebody in](#let-somebody-in)
 - [Change, disable and delete users](#change-disable-and-delete-users)
 - [Overview](#overview)
+- [Files](#files)
 - [Audit records](#audit-records)
 - [Recovery](#recovery)
 - [Your session and your password](#your-session-and-your-password)
@@ -135,6 +136,22 @@ It refreshes itself every few seconds.
 
 A part that cannot be determined says "not available" and does not hide the others. Nexus does
 not know who is in a meeting, or how good sound and picture are.
+
+## Files
+
+The store of the files that people send in messages: its room, how many files it has and in which state, when they
+were checked, and who takes the most room. Every hour Nexus checks a share of the files, so that all are checked within
+a week; a file whose bytes are gone is shown greyed in its message.
+
+- **Check files** checks all now, or only the lost ones, for example after putting back a backup of the files.
+- **Unknown files** are in the store but not in the database, as after restoring an older database. Once a day Nexus
+  sets them aside, after a day of grace. If there are very many, it stops and waits for you: **Count** them first, then
+  **Set aside**.
+- **Set aside** files stay 30 days, then they are deleted. **Put back** returns them; **Delete now** frees the room at
+  once.
+
+After a [cleanup](#recovery), setting aside waits until you start it here. The commands are in the
+[operations guide](operations.md#files-in-messages).
 
 ## Audit records
 

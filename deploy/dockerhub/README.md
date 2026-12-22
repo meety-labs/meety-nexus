@@ -11,6 +11,8 @@
 - Runs in the browser; users install nothing.
 - No open registration and no passwords: people sign in with a code from you, or by e-mail if you allow it, or create their own account with an invitation from you.
 - All devices of a person ring; one accepts.
+- Messages between two people and in groups, with threads, reactions and files. Pictures, video and sound
+  play in the browser. Stored on your server, readable by it, as e-mail is.
 - Personal directory with pictures, who of your contacts is connected, history with missed calls, ringing tones and notifications.
 - If you switch it on, a closed browser or phone shows calls and missed calls.
 - A new meeting with one press, and a link for guests without an account. Or one planned for later, with the

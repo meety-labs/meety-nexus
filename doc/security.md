@@ -200,7 +200,9 @@ stored.
 database: whoever can read the volume, the database or their backups can read them. Only members who see the message
 can download a file, and its uploader before it is sent. Files come as downloads; only PNG, JPEG, GIF and WebP pictures
 and sound and video that browsers play are shown in the page, and nothing in a file can run there. A file is deleted
-with its message or conversation, within a minute; files never sent go after a day. Switch them off with `NEXUS_ATTACHMENTS=false`.
+with its message or conversation, or when its author removes it in an edit, within a minute; files never sent go after a
+day. Objects in the store that the database does not know, as after restoring an older database, are set aside for 30
+days instead of deleted, and stay in backups of the volume until then. Switch files off with `NEXUS_ATTACHMENTS=false`.
 
 **Who is connected** is known only in memory. People see it of each other if both have saved the other one, and each user can hide it.
 
