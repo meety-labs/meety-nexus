@@ -102,10 +102,10 @@ public static class ConversationEndpoints
     public sealed record ChangeMemberRequest(MemberRole? Role);
 
     /// <param name="RequestId">Chosen by the client; the same when it repeats the request.</param>
-    /// <param name="Text">Plain text, 1 to 4000 characters after trimming; may be empty with files.</param>
+    /// <param name="Text">Plain text, 1 to 4000 characters after trimming; with files it may be empty or left out.</param>
     /// <param name="ThreadId">To reply in the thread of this message of the conversation. Omit it for the conversation itself.</param>
     /// <param name="Attachments">IDs of own uploads in this conversation that were not sent yet.</param>
-    public sealed record SendRequest(Guid? RequestId, string? Text, Guid? ThreadId = null, IReadOnlyList<Guid>? Attachments = null);
+    public sealed record SendRequest(Guid? RequestId, string? Text = null, Guid? ThreadId = null, IReadOnlyList<Guid>? Attachments = null);
 
     /// <param name="ThreadId">Typing in the thread of this message; omit it for the conversation itself.</param>
     public sealed record TypingRequest(Guid? ThreadId = null);
@@ -139,7 +139,7 @@ public static class ConversationEndpoints
         conversations.MapPost(string.Empty, CreateAsync).RequireRateLimiting(ClientLimits.Conversations)
             .WithName("CreateConversation").WithSummary("Open the conversation with another user, or create a group")
             .WithDescription("A pair of users has one direct conversation: asking again answers 200 with the same one.")
-            .Produces<ConversationAnswer>(StatusCodes.Status201Created).Produces<ConversationAnswer>()
+            .Produces<ConversationAnswer>(StatusCodes.Status201Created).NamesCreated("The address of the conversation.").Produces<ConversationAnswer>()
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
         conversations.MapGet("/{id:guid}", GetAsync).WithName("Conversation").WithSummary("A conversation with its members")
@@ -178,7 +178,8 @@ public static class ConversationEndpoints
             .WithDescription("Repeating the request ID with the same text answers with the same message. With `threadId` it is a reply: "
                 + "it raises the count of replies of that message, and neither moves the conversation up nor counts as unread. Files are "
                 + "uploaded first, then named in `attachments`.")
-            .Produces<MessageItem>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .Produces<MessageItem>(StatusCodes.Status201Created).NamesCreated("The address of the message, to change or delete it.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
@@ -230,7 +231,8 @@ public static class ConversationEndpoints
         return TypedResults.Ok(new ConversationsAnswer([.. page.Select(Item)], next));
     }
 
-    private static async Task<IResult> CreateAsync(CreateConversationRequest? request, Conversations conversations, HttpContext context)
+    private static async Task<IResult> CreateAsync(
+        CreateConversationRequest? request, Conversations conversations, LinkGenerator links, HttpContext context)
     {
         SignedInDevice device = context.Device();
         switch (request)
@@ -244,7 +246,7 @@ public static class ConversationEndpoints
                 }
 
                 ConversationDetails? direct = await conversations.GetAsync(device, id, context.RequestAborted).ConfigureAwait(false);
-                return direct is null ? ConversationProblems.NotFound() : created ? TypedResults.Created($"conversations/{id}", Answer(direct)) : TypedResults.Ok(Answer(direct));
+                return direct is null ? ConversationProblems.NotFound() : created ? TypedResults.Created(links.GetPathByName(context, "Conversation", new { id }), Answer(direct)) : TypedResults.Ok(Answer(direct));
 
             case { Kind: ConversationKind.Group, With: null }:
                 string? name = null;
@@ -261,7 +263,7 @@ public static class ConversationEndpoints
                 }
 
                 ConversationDetails? details = await conversations.GetAsync(device, group, context.RequestAborted).ConfigureAwait(false);
-                return details is null ? ConversationProblems.NotFound() : TypedResults.Created($"conversations/{group}", Answer(details));
+                return details is null ? ConversationProblems.NotFound() : TypedResults.Created(links.GetPathByName(context, "Conversation", new { id = group }), Answer(details));
 
             default:
                 return Invalid("Give `kind` with `with` for a direct conversation, or `kind` `group` with optional `name`, `members` and `history`.");
@@ -316,7 +318,8 @@ public static class ConversationEndpoints
             [.. page.Messages.Select(Item)], page.Version, page.Complete, page.Root is { } root ? Item(root) : null));
     }
 
-    private static async Task<IResult> SendAsync(Guid id, SendRequest? request, ConversationMessages messages, HttpContext context)
+    private static async Task<IResult> SendAsync(
+        Guid id, SendRequest? request, ConversationMessages messages, LinkGenerator links, HttpContext context)
     {
         Guid[] files = [.. (request?.Attachments ?? []).Distinct()];
         string? text = files.Length > 0 && string.IsNullOrWhiteSpace(request?.Text) ? string.Empty : MessageContent.CleanText(request?.Text);
@@ -328,7 +331,7 @@ public static class ConversationEndpoints
         (ConversationOutcome outcome, MessageView? message) = await messages
             .SendAsync(context.Device(), id, request.ThreadId, requestId, text, files, context.RequestAborted).ConfigureAwait(false);
         return outcome == ConversationOutcome.Done && message is not null
-            ? TypedResults.Created($"conversations/{id}/messages/{message.Id}", Item(message))
+            ? TypedResults.Created(links.GetPathByName(context, "EditMessage", new { id, message = message.Id }), Item(message))
             : Refused(outcome);
     }
 

@@ -76,6 +76,36 @@ public sealed class ApiDescriptionTests(PostgresServer postgres)
         Assert.DoesNotContain(problems, problem => !guides.Contains($"`{problem}`", StringComparison.Ordinal));
     }
 
+    /// <summary>What the generator does not see by itself: where a made thing is, files as raw bytes, a send with files only.</summary>
+    [Fact]
+    public async Task Description_SaysWhereWhatWasMadeIs_AndThatFilesAreBytes()
+    {
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(
+            Path.Combine(Root(), "doc", "api", "client-openapi-v1.json"), TestContext.Current.CancellationToken));
+        JsonElement paths = document.RootElement.GetProperty("paths");
+        foreach ((string route, string method) in new[]
+        {
+            ("/api/v1/conversations", "post"), ("/api/v1/conversations/{id}/messages", "post"), ("/api/v1/conversations/{id}/attachments", "post"),
+        })
+        {
+            JsonElement created = paths.GetProperty(route).GetProperty(method).GetProperty("responses").GetProperty("201");
+            Assert.True(created.GetProperty("headers").TryGetProperty("Location", out _), $"{method} {route}");
+        }
+
+        JsonElement upload = paths.GetProperty("/api/v1/conversations/{id}/attachments").GetProperty("post").GetProperty("requestBody").GetProperty("content");
+        Assert.False(Assert.Single(upload.EnumerateObject()).Value.TryGetProperty("schema", out _));
+        JsonElement download = paths.GetProperty("/api/v1/conversations/{id}/attachments/{attachment}").GetProperty("get");
+        foreach (string status in new[] { "200", "206", "304", "416" })
+        {
+            Assert.True(download.GetProperty("responses").TryGetProperty(status, out _), status);
+        }
+
+        Assert.Equal(["If-None-Match", "If-Range", "Range"], download.GetProperty("parameters").EnumerateArray()
+            .Where(parameter => parameter.GetProperty("in").GetString() == "header").Select(parameter => parameter.GetProperty("name").GetString()).Order());
+        Assert.DoesNotContain("text", document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("SendRequest")
+            .GetProperty("required").EnumerateArray().Select(name => name.GetString()));
+    }
+
     private static string Root()
     {
         DirectoryInfo? folder = new(AppContext.BaseDirectory);

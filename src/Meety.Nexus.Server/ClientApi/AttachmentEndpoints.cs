@@ -35,15 +35,15 @@ public static class AttachmentEndpoints
             .WithName("UploadAttachment").WithSummary("Upload a file to send in the conversation")
             .WithDescription("The body is the file itself, with its type as `Content-Type`, and `name` its name. Send it with a message by "
                 + "its ID soon: files not sent are removed after a while. Until then only the own user sees it. It counts towards the own quota from the start of the upload.")
-            .Accepts<byte[]>("application/octet-stream", "*/*")
-            .Produces<AttachmentItem>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .AcceptsBytes("The file itself.")
+            .Produces<AttachmentItem>(StatusCodes.Status201Created).NamesCreated("The address of the file, to download it.").ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status507InsufficientStorage);
         files.MapGet("/{attachment:guid}", DownloadAsync).WithName("Attachment").WithSummary("Download a file")
             .WithDescription("Of a message that the own user sees, or an own upload not sent yet. Ranges are supported. It comes as a "
                 + "download; with `inline` pictures, sound and video come to be shown or played. A lost file answers 410.")
-            .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").Produces(StatusCodes.Status206PartialContent)
+            .ProducesBytes()
             .ProducesProblem(StatusCodes.Status410Gone);
         files.MapDelete("/{attachment:guid}", RemoveAsync).WithName("RemoveAttachment").WithSummary("Take back an upload not sent yet")
             .WithDescription("Files of sent messages go with their message.")
@@ -53,7 +53,7 @@ public static class AttachmentEndpoints
     internal static AttachmentItem Item(AttachmentView file) =>
         new(file.Id, file.Name, file.ContentType, file.Size, file.Width, file.Height, file.Available, AttachmentContent.MayShowInline(file.ContentType));
 
-    private static async Task<IResult> UploadAsync(Guid id, string? name, Attachments attachments, HttpContext context)
+    private static async Task<IResult> UploadAsync(Guid id, string? name, Attachments attachments, LinkGenerator links, HttpContext context)
     {
         if (AttachmentContent.CleanName(name) is not { } clean)
         {
@@ -65,7 +65,7 @@ public static class AttachmentEndpoints
             context.Device(), id, clean, request.ContentType, request.ContentLength, request.Body, context.RequestAborted).ConfigureAwait(false);
         return file is null
             ? ConversationProblems.Refused(outcome, refusal)
-            : TypedResults.Created($"conversations/{id}/attachments/{file.Id}", Item(file));
+            : TypedResults.Created(links.GetPathByName(context, "Attachment", new { id, attachment = file.Id }), Item(file));
     }
 
     private static async Task<IResult> DownloadAsync(Guid id, Guid attachment, bool? inline, Attachments attachments, HttpContext context)

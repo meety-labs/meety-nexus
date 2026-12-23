@@ -570,8 +570,8 @@ export interface SeenRequest {
 export interface SendRequest {
   /** Chosen by the client; the same when it repeats the request. */
   requestId: string;
-  /** Plain text, 1 to 4000 characters after trimming; may be empty with files. */
-  text: string;
+  /** Plain text, 1 to 4000 characters after trimming; with files it may be empty or left out. */
+  text?: null | string;
   /** To reply in the thread of this message of the conversation. Omit it for the conversation itself. */
   threadId?: null | string;
   /** IDs of own uploads in this conversation that were not sent yet. */
@@ -628,6 +628,8 @@ export interface StartRequest {
   /** A forgotten call that shall end first, after asking the user. */
   endCall?: null | string;
 }
+
+export type Stream = string;
 
 export interface TypingRequest {
   /** Typing in the thread of this message; omit it for the conversation itself. */

@@ -3183,6 +3183,16 @@
           },
           "201": {
             "description": "Created",
+            "headers": {
+              "Location": {
+                "description": "The address of the conversation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4104,6 +4114,16 @@
           },
           "201": {
             "description": "Created",
+            "headers": {
+              "Location": {
+                "description": "The address of the message, to change or delete it.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4735,19 +4755,9 @@
           }
         ],
         "requestBody": {
+          "description": "The file itself.",
           "content": {
-            "application/octet-stream": {
-              "schema": {
-                "type": "string",
-                "format": "byte"
-              }
-            },
-            "*/*": {
-              "schema": {
-                "type": "string",
-                "format": "byte"
-              }
-            }
+            "*/*": { }
           },
           "required": true
         },
@@ -4794,6 +4804,16 @@
           },
           "201": {
             "description": "Created",
+            "headers": {
+              "Location": {
+                "description": "The address of the file, to download it.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4903,6 +4923,30 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "One range of bytes, for example `bytes=0-1023`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Range",
+            "in": "header",
+            "description": "The entity tag: the range only if the file is still this one.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The entity tag that the client has: then 304 without the bytes.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4946,18 +4990,72 @@
               }
             }
           },
-          "200": {
-            "description": "OK"
-          },
-          "206": {
-            "description": "Partial Content"
-          },
           "410": {
             "description": "Gone",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The whole file.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Accept-Ranges": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "*/*": { }
+            }
+          },
+          "206": {
+            "description": "The asked range.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "*/*": { }
+            }
+          },
+          "304": {
+            "description": "The client has this file already."
+          },
+          "416": {
+            "description": "The range is outside the file.",
+            "headers": {
+              "Content-Range": {
+                "description": "`bytes */` and the size.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -6742,8 +6840,7 @@
       },
       "SendRequest": {
         "required": [
-          "requestId",
-          "text"
+          "requestId"
         ],
         "type": "object",
         "properties": {
@@ -6753,8 +6850,11 @@
             "format": "uuid"
           },
           "text": {
-            "type": "string",
-            "description": "Plain text, 1 to 4000 characters after trimming; may be empty with files."
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Plain text, 1 to 4000 characters after trimming; with files it may be empty or left out."
           },
           "threadId": {
             "type": [
@@ -6926,6 +7026,10 @@
             "format": "uuid"
           }
         }
+      },
+      "Stream": {
+        "type": "string",
+        "format": "binary"
       },
       "TypingRequest": {
         "type": "object",

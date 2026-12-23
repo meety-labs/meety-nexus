@@ -22,6 +22,10 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- `Location` of a new conversation, message or file is its address from the root of the server; for messages and files
+  it was wrong when resolved against the request.
+- The API description declares uploads and downloads as raw bytes of any type, with `Range`, `If-Range`,
+  `If-None-Match`, `206`, `304` and `416`, and that `text` may be left out of a message with files.
 - In the web client, more than three files chosen at once could be refused in the desktop app, and the message sent
   without them. Files now upload two at a time from one queue for all drafts and edits; a refused file stays with
   Retry and Leave out, and the message waits until one of them is chosen.
