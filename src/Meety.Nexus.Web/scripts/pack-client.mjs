@@ -94,9 +94,11 @@ const manifest = {
     './browser': { types: types('browser'), default: './dist/browser.js' },
     './views': { types: types('views'), default: './dist/views.js' },
     './views.css': './dist/views.css',
+    // The Client API of this release, so that a program can check what it passes on.
+    './openapi.json': './openapi.json',
     './package.json': './package.json',
   },
-  files: ['dist', 'types', 'LICENSE', 'README.md'],
+  files: ['dist', 'types', 'openapi.json', 'LICENSE', 'README.md'],
   // The program brings React and the library, so that there is one of each.
   peerDependencies: {
     react: own.dependencies.react,
@@ -116,6 +118,7 @@ mkdirSync(staging, { recursive: true });
 cpSync(join(build, 'dist'), join(staging, 'dist'), { recursive: true });
 cpSync(join(build, 'types'), join(staging, 'types'), { recursive: true });
 cpSync(join(repository, 'LICENSE'), join(staging, 'LICENSE'));
+cpSync(join(repository, 'doc/api/client-openapi-v1.json'), join(staging, 'openapi.json'));
 writeFileSync(join(staging, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 writeFileSync(
   join(staging, 'README.md'),
@@ -123,7 +126,8 @@ writeFileSync(
     'their own window. Built from the web client of Nexus; see its repository for the Client API.\n\n' +
     '- `core`: `Client`, `Api` and the types. No React, nothing of the page.\n' +
     '- `browser`: `BrowserSound`, `BrowserNotifications` for a browser engine.\n' +
-    '- `views`: `App` and the theme. Import `@meety-labs/ui/styles.css` and `views.css` too.\n',
+    '- `views`: `App` and the theme. Import `@meety-labs/ui/styles.css` and `views.css` too.\n' +
+    '- `openapi.json`: the description of the Client API of this release.\n',
 );
 mkdirSync(out, { recursive: true });
 for (const old of readdirSync(out)) rmSync(join(out, old));

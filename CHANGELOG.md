@@ -16,6 +16,7 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- `@meety-labs/nexus-client` contains `openapi.json`, the description of the Client API of its release.
 - The event `conversations` names the conversations that have changed (`ids`), so a client reads an open conversation
   only when it is among them.
 - Answers for a thread have `root`: the message it answers as it is now, with its count of replies, on every page.
