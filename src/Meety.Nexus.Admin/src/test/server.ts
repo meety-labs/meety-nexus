@@ -26,7 +26,7 @@ export const status: Status = {
     maxConnections: 100,
     checkedAt: '2026-12-11T09:00:00Z',
   },
-  accounts: { users: 5, disabledUsers: 1, devices: 7, connectedDevices: 2 },
+  accounts: { users: 5, disabledUsers: 1, devices: 7, connectedDevices: 2, removedUsers: 0 },
   calls: {
     current: [
       {

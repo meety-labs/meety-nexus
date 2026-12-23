@@ -123,6 +123,11 @@ public sealed partial class ConversationMessages(
                 return await RepeatedAsync(scope, known, thread, text, files).ConfigureAwait(false);
             }
 
+            if (await DeletedAccounts.HasRemovedPartnerAsync(scope).ConfigureAwait(false))
+            {
+                return ConversationOutcome.PersonRemoved;
+            }
+
             Message? root = null;
             if (thread is { } rootId)
             {

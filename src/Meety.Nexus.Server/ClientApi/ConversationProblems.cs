@@ -20,6 +20,7 @@ internal static class ConversationProblems
         ConversationOutcome.NotTheAuthor => Conflict(Problems.NotTheAuthor, "Only its author can change a message."),
         ConversationOutcome.RequestIdReused => Conflict(Problems.RequestIdReused, "This request ID was used for another message."),
         ConversationOutcome.NestedThread => Conflict(Problems.NestedThread, "Threads have one level: reply to the message of the conversation."),
+        ConversationOutcome.PersonRemoved => Conflict(Problems.PersonRemoved, "The other person was removed: the conversation can be read, not written in."),
         ConversationOutcome.TooManyReactions => Conflict(Problems.TooManyReactions, $"A message has at most {Reaction.MaxKinds} different emoji."),
         ConversationOutcome.FilesUnavailable => Problems.Create(StatusCodes.Status503ServiceUnavailable, Problems.FilesUnavailable, "Files are unavailable at the moment."),
         ConversationOutcome.AttachmentNotFound => Problems.Create(StatusCodes.Status404NotFound, Problems.AttachmentNotFound, "There is no such file, or it was sent already."),

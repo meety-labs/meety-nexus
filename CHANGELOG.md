@@ -8,6 +8,11 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 
+- A deleted account stays as Removed user: its messages and reactions keep their author, with `removed: true`, the name
+  `Removed user` and an empty login name, instead of no author. It leaves its groups and stays in its direct
+  conversations, which can be read but no longer written in (`person-removed`). Name, login name, e-mail, picture,
+  devices, settings and personal lists are deleted as before, and the login name is free again. Messages of accounts
+  deleted earlier get one shared Removed user. `status` counts removed accounts.
 - `backup.sh` saves each run as one set, `backups/<time>/` with `nexus.dump`, `files.tar`, `nexus.env` and a
   `manifest` with checksums, and publishes it only when it is complete. A failed or overlapping run leaves the sets
   before it as they were; rotation keeps 14 whole sets, the 3 newest with files. `./backup.sh check <set>` refuses an

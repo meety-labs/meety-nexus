@@ -492,6 +492,8 @@ export interface Person {
   displayName: string;
   /** The version of the picture, to fetch it with; `null` if there is none. */
   picture: null | string;
+  /** `true` for a deleted account: the name is then `Removed user`, the login name empty, and it can be neither found nor reached. */
+  removed?: boolean;
 }
 
 export interface PictureAnswer {

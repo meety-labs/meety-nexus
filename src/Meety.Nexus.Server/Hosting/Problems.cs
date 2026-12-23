@@ -70,6 +70,7 @@ public static class Problems
     public const string TooManyMembers = Prefix + "too-many-members";
     public const string NotTheAuthor = Prefix + "not-the-author";
     public const string NestedThread = Prefix + "nested-thread";
+    public const string PersonRemoved = Prefix + "person-removed";
     public const string InvalidReaction = Prefix + "invalid-reaction";
     public const string TooManyReactions = Prefix + "too-many-reactions";
     public const string InvalidAttachment = Prefix + "invalid-attachment";

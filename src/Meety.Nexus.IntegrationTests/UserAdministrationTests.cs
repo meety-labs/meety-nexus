@@ -95,9 +95,10 @@ public sealed class UserAdministrationTests(PostgresServer postgres)
         Assert.Contains("Bob Berg", tables, StringComparison.Ordinal);
         Assert.DoesNotContain("zebra", tables, StringComparison.OrdinalIgnoreCase);
 
-        // Only the record of what administrators did keeps the ID, which says nothing without the user.
+        // The ID stays only as the removed account itself, in the calls of others and in the record of what administrators did:
+        // it says nothing without the user.
         string others = await PostgresServer.ReadAsync<string>(scene.Connection,
-            "SELECT string_agg(query_to_xml(format('SELECT * FROM %I', tablename), true, true, '')::text, '') FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'audit_records'");
+            "SELECT string_agg(query_to_xml(format('SELECT * FROM %I', tablename), true, true, '')::text, '') FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('audit_records', 'users', 'calls')");
         Assert.DoesNotContain(zoe.User.ToString(), others, StringComparison.Ordinal);
     }
 

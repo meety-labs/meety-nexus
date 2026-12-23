@@ -160,8 +160,10 @@ public sealed class UserAdministration(
         }
     }
 
-    /// <summary>Removes the user with everything that belongs to them. The calls of others stay in their
-    /// history, and the messages in their conversations, without a name; see <see cref="DeletedAccounts.LeaveAllAsync"/>.</summary>
+    /// <summary>Removes everything personal of the user: name, login, e-mail, picture, devices, codes, settings, directory
+    /// entries, uploads not sent. The row stays as a deleted account with its ID, which nobody finds or reaches, so that the
+    /// messages and reactions of the user keep pointing at somebody; see <see cref="DeletedAccounts.LeaveAllAsync"/>. The calls of
+    /// others stay in their history without the other person.</summary>
     public async Task<AdministrationOutcome> DeleteAsync(Actor actor, Guid id, CancellationToken cancellationToken)
     {
         return await calls.EndingCallOfAsync(id, async change =>
@@ -170,11 +172,32 @@ public sealed class UserAdministration(
             Guid[] others = await change.WhoSeesAsync(id).ConfigureAwait(false);
             await change.SignOutAsync(id, null).ConfigureAwait(false);
             await database.StartRequests.Where(request => request.RecipientId == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
-            await DeletedAccounts.LeaveAllAsync(change, id).ConfigureAwait(false);
-            if (await database.Users.Where(user => user.Id == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false) == 0)
+            if (!await ExistsAsync(change, id).ConfigureAwait(false))
             {
                 return AdministrationOutcome.UnknownUser;
             }
+
+            await DeletedAccounts.LeaveAllAsync(change, id).ConfigureAwait(false);
+            await change.RemovePictureAsync(id).ConfigureAwait(false);
+            await database.EmailCodes.Where(code => code.UserId == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await database.UserSettings.Where(setting => setting.UserId == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await database.Directory.Where(entry => entry.OwnerId == id || entry.UserId == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await database.ActiveCalls.Where(active => active.UserId == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await database.Invitations.Where(invitation => invitation.UserId == id)
+                .ExecuteUpdateAsync(set => set.SetProperty(invitation => invitation.UserId, (Guid?)null), CancellationToken.None).ConfigureAwait(false);
+            await database.Attachments
+                .Where(file => file.UploaderId == id && file.AttachedAt == null
+                    && (file.State == AttachmentState.Uploading || file.State == AttachmentState.Ready))
+                .ExecuteUpdateAsync(set => set.SetProperty(file => file.State, AttachmentState.Deleting).SetProperty(file => file.StateSince, change.Now),
+                    CancellationToken.None).ConfigureAwait(false);
+            string key = $"removed:{id:N}";
+            await database.Users.Where(user => user.Id == id).ExecuteUpdateAsync(set => set
+                .SetProperty(user => user.LoginName, string.Empty).SetProperty(user => user.LoginKey, key)
+                .SetProperty(user => user.DisplayName, User.RemovedName)
+                .SetProperty(user => user.Email, (string?)null).SetProperty(user => user.EmailKey, (string?)null)
+                .SetProperty(user => user.Picture, (string?)null).SetProperty(user => user.Disabled, true)
+                .SetProperty(user => user.ShowsPresence, false).SetProperty(user => user.RemovedAt, change.Now), CancellationToken.None)
+                .ConfigureAwait(false);
 
             await change.RaiseRevisionsAsync(others).ConfigureAwait(false);
             await change.RecordAsync(actor, AuditAction.DeleteUser, id, dangerous: true).ConfigureAwait(false);

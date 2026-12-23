@@ -82,6 +82,10 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             user.Property(row => row.EmailKey).HasMaxLength(User.MaxEmailLength);
             user.Property(row => row.ShowsPresence).HasDefaultValue(true);
             user.Property(row => row.Picture).HasMaxLength(Picture.MaxVersionLength);
+
+            // A deleted account is found, listed, called and signed in as nobody. Only what shows the messages and members of
+            // conversations reads it, with IgnoreQueryFilters.
+            user.HasQueryFilter(row => row.RemovedAt == null);
             user.HasIndex(row => row.LoginKey).IsUnique();
             user.HasIndex(row => row.EmailKey).IsUnique();
         });

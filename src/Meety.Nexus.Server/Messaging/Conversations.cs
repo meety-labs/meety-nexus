@@ -51,9 +51,9 @@ public sealed partial class Conversations(
                     Others = (
                         from other in database.ConversationMembers
                         where other.ConversationId == conversation.Id && other.UserId != me
-                        join user in database.Users on other.UserId equals user.Id
+                        join user in database.Users.IgnoreQueryFilters() on other.UserId equals user.Id
                         orderby other.JoinedAt, user.Id
-                        select new Person(user.Id, user.LoginName, user.DisplayName, user.Picture)).Take(NamedOthers).ToList(),
+                        select new Person(user.Id, user.LoginName, user.DisplayName, user.Picture, user.RemovedAt != null)).Take(NamedOthers).ToList(),
                     Last = database.Messages
                         .Where(message => message.ConversationId == conversation.Id && message.Sequence > member.VisibleAfter
                             && message.ThreadId == null)
@@ -103,9 +103,9 @@ public sealed partial class Conversations(
             List<MemberView> members = await (
                 from member in database.ConversationMembers
                 where member.ConversationId == id
-                join user in database.Users on member.UserId equals user.Id
+                join user in database.Users.IgnoreQueryFilters() on member.UserId equals user.Id
                 orderby member.JoinedAt, user.Id
-                select new MemberView(new Person(user.Id, user.LoginName, user.DisplayName, user.Picture), member.Role, member.JoinedAt))
+                select new MemberView(new Person(user.Id, user.LoginName, user.DisplayName, user.Picture, user.RemovedAt != null), member.Role, member.JoinedAt))
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             (Conversation conversation, ConversationMember own) = (found.Conversation, found.Member);
             return new ConversationDetails(

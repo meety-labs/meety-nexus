@@ -12,11 +12,11 @@ internal static class MessageViews
 
     public static IQueryable<MessageView> Of(NexusDbContext database, IQueryable<Message> messages) =>
         from message in messages
-        join user in database.Users on message.AuthorId equals user.Id into authors
+        join user in database.Users.IgnoreQueryFilters() on message.AuthorId equals user.Id into authors
         from author in authors.DefaultIfEmpty()
         select new MessageView(
             message.Id, message.Sequence,
-            author == null ? null : new Person(author.Id, author.LoginName, author.DisplayName, author.Picture),
+            author == null ? null : new Person(author.Id, author.LoginName, author.DisplayName, author.Picture, author.RemovedAt != null),
             message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt, message.ChangedIn, message.ThreadId,
             message.Replies, message.LastReplyAt);
 

@@ -324,7 +324,7 @@ public static class CommandLine
         await output.WriteLineAsync($"""
             Nexus     {status.Server.Version} ({status.Server.Commit ?? "unknown commit"}), since {Text(status.Server.StartedAt)}, {(status.Server.Ready ? "ready" : "NOT READY")}
             Database  {(status.Database is { } database ? $"PostgreSQL {database.Version}, {database.SizeBytes / 1_000_000} MB, {database.Connections} of {database.MaxConnections} connections" : Unknown)}
-            Accounts  {(status.Accounts is { } accounts ? $"{accounts.Users} users, {accounts.DisabledUsers} disabled, {accounts.Devices} devices, {accounts.ConnectedDevices} connected" : Unknown)}
+            Accounts  {(status.Accounts is { } accounts ? $"{accounts.Users} users, {accounts.DisabledUsers} disabled, {accounts.Devices} devices, {accounts.ConnectedDevices} connected, {accounts.RemovedUsers} removed" : Unknown)}
             Calls     {(status.Calls is { } calls ? $"{calls.CurrentCount} now, {calls.LastDay.Sum(outcome => outcome.Count)} in the last 24 hours" : Unknown)}
             Meety     {meety}
             Mail      {mail}

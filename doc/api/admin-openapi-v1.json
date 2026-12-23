@@ -1851,7 +1851,8 @@
           "users",
           "disabledUsers",
           "devices",
-          "connectedDevices"
+          "connectedDevices",
+          "removedUsers"
         ],
         "type": "object",
         "properties": {
@@ -1873,6 +1874,11 @@
           "connectedDevices": {
             "type": "integer",
             "description": "With an open event stream. It does not say that somebody looks at them.",
+            "format": "int32"
+          },
+          "removedUsers": {
+            "type": "integer",
+            "description": "Deleted accounts, kept without anything personal so that their messages keep an author.",
             "format": "int32"
           }
         }

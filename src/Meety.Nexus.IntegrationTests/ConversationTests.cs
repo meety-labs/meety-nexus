@@ -556,7 +556,7 @@ public sealed class ConversationTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task DeletedUsers_LeaveTheirMessages_WithoutAName()
+    public async Task DeletedUsers_LeaveTheirMessages_AsRemovedUser()
     {
         await using Scene scene = await SceneAsync();
         Guid id = await GroupAsync(scene.Alice, null, scene.Bob, scene.Carol);
@@ -565,7 +565,7 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Equal(0, (await scene.Server.CommandAsync("user", "delete", "bob", "--yes")).ExitCode);
 
         JsonElement message = Assert.Single(await MessagesAsync(scene.Alice, id));
-        Assert.Equal(("Bye", JsonValueKind.Null), (message.GetProperty("text").GetString(), message.GetProperty("author").ValueKind));
+        Assert.Equal(("Bye", "Removed user"), (message.GetProperty("text").GetString(), message.GetProperty("author").GetProperty("displayName").GetString()));
         Assert.Equal(2, (await scene.Alice.GetAsync($"/api/v1/conversations/{id}")).Body.GetProperty("members").GetArrayLength());
     }
 

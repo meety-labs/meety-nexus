@@ -9,7 +9,9 @@ namespace Meety.Nexus.Server.Accounts;
 /// <param name="LoginName">Unique.</param>
 /// <param name="DisplayName">For people to read.</param>
 /// <param name="Picture">The version of the picture, to fetch it with; <c>null</c> if there is none.</param>
-public sealed record Person(Guid Id, string LoginName, string DisplayName, string? Picture);
+/// <param name="Removed">`true` for a deleted account: the name is then `Removed user`, the login name empty, and it can be
+/// neither found nor reached.</param>
+public sealed record Person(Guid Id, string LoginName, string DisplayName, string? Picture, bool Removed = false);
 
 /// <summary>The device that sends a request, and its user.</summary>
 public sealed record SignedInDevice(Guid DeviceId, string DeviceName, Person User);

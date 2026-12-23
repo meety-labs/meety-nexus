@@ -642,7 +642,7 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `PATCH /conversations/{id}/members/{user}` | `role` `owner` or `member` → `204`. Owners; the last owner stays one | `user-not-found`, `owners-only` |
 | `DELETE /conversations/{id}/members/{user}` | → `204`. Owners remove others, everybody can leave | `owners-only`, `direct-conversation` |
 | `GET /conversations/{id}/messages` | → `messages` (oldest first), `version`, `complete`, `root` (for a thread). The newest page; `before={sequence}` for older ones, `since={version}` for changes; `limit` up to 100, for changes 200 without it. An answer stays below 2 MiB: a page then has fewer messages and `complete` `false`, changes count as too many. Messages of the conversation; with `thread={message}` that message and its replies | `invalid-conversation`, `message-not-found` |
-| `POST /conversations/{id}/messages` | `requestId`, `text` (with files it may be left out), optional `threadId` (a reply), optional `attachments` (IDs of uploads) → `201` the message, `Location` its address | `invalid-message`, `message-not-found`, `nested-thread`, `request-id-reused`, `attachment-not-found`, `too-many-attachments`, `files-unavailable`, `too-many-requests` |
+| `POST /conversations/{id}/messages` | `requestId`, `text` (with files it may be left out), optional `threadId` (a reply), optional `attachments` (IDs of uploads) → `201` the message, `Location` its address | `invalid-message`, `message-not-found`, `nested-thread`, `person-removed`, `request-id-reused`, `attachment-not-found`, `too-many-attachments`, `files-unavailable`, `too-many-requests` |
 | `PATCH /conversations/{id}/messages/{message}` | `text`, optional `attachments` (all files afterwards) → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author`, `attachment-not-found`, `too-many-attachments`, `files-unavailable` |
 | `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text and files | `message-not-found`, `not-the-author` |
 | `PUT /conversations/{id}/messages/{message}/reactions` | `emoji`, `on` (`true` or `false`) → the message. Every member; repeating it changes nothing | `invalid-reaction`, `message-not-found`, `too-many-reactions`, `too-many-requests` |
@@ -679,6 +679,11 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   It applies to later members only. A member sees messages after `visibleAfter`; leaving and coming back is joining again.
 - **Owners:** the creator of a group is its owner. When the last owner leaves, the member who has been in it longest
   becomes owner; when the last member leaves, the conversation is deleted with its messages.
+- **Removed users:** when an administrator deletes an account, its messages and reactions stay with a person whose
+  `removed` is `true`, whose name is `Removed user` and whose `loginName` is empty; show your own text for it if you like.
+  It leaves its groups (a group without another owner gets all its members as owners) and stays the other person of its
+  direct conversations, which can then be read but not written in (`person-removed`). It is never found, listed or
+  called, and its login name is free for a new account.
 - **Deleting and clearing:** `DELETE` takes the conversation away for all members, with its messages, threads and
   reactions; their clients get the event `conversations`, and afterwards every request about it answers `404`. A direct
   conversation can then be opened again, empty. `PUT /cleared` with the `sequence` of the newest message shown hides
@@ -873,6 +878,7 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `message-not-found` | 404 | No such message in this conversation that the own user can see, or it is deleted |
 | `not-the-author` | 409 | Only the author can change a message |
 | `nested-thread` | 409 | Threads have one level: reply to the message of the conversation, not to a reply |
+| `person-removed` | 409 | The other person of this direct conversation was removed: it can be read, not written in |
 | `invalid-reaction` | 400 | `emoji` is not one emoji, or `on` is missing |
 | `too-many-reactions` | 409 | The message has 20 different emoji already; the ones it has can still be added |
 | `owners-only` | 409 | Only owners can do this, and the last owner stays one |

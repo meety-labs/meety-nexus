@@ -16,7 +16,7 @@ import { GroupMembers } from './GroupMembers';
 import { Icon } from './icons';
 import { NewConversation } from './NewConversation';
 import { PersonAvatar } from './PersonAvatar';
-import { chatTitle } from './texts';
+import { chatTitle, removedText } from './texts';
 import { useAction } from './useAction';
 
 /** What the middle shows; `members` are the details of a direct conversation, too. */
@@ -65,6 +65,10 @@ export function MessagesPage({
     [details],
   );
   const title = details ? chatTitle(details, me) : '';
+  const closed =
+    details?.kind === 'direct' && details.members.some(({ user }) => user.id !== me && user.removed)
+      ? removedText
+      : undefined;
   const thread = root && chat?.thread?.root === root ? chat.thread : null;
   const closeThread = () => setThreadOf(null);
 
@@ -157,6 +161,7 @@ export function MessagesPage({
         connected={connected}
         placeholder={title ? `Message ${title}` : 'Message'}
         onOpenThread={(message) => setThreadOf({ chat: chat.id, root: message })}
+        closed={closed}
         actions={actions(false)}
       />
     ) : (
@@ -229,6 +234,7 @@ export function MessagesPage({
             names={names}
             connected={connected}
             placeholder="Reply…"
+            closed={closed}
             actions={actions(true)}
           />
         )

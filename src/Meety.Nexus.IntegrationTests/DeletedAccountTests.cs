@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Storage;
 
 namespace Meety.Nexus.IntegrationTests;
 
@@ -8,7 +10,7 @@ namespace Meety.Nexus.IntegrationTests;
 public sealed class DeletedAccountTests(PostgresServer postgres)
 {
     [Fact]
-    public async Task LastOwner_LeavesAllMembersAsOwners_AndFollowersLoseTheName()
+    public async Task LastOwner_LeavesAllMembersAsOwners_AndFollowersSeeARemovedUser()
     {
         await using Scene scene = await SceneAsync();
         Guid id = await GroupAsync(scene.Alice, scene.Bob, scene.Carol);
@@ -19,7 +21,9 @@ public sealed class DeletedAccountTests(PostgresServer postgres)
         Assert.Equal(new Dictionary<Guid, string> { [scene.Bob.User] = "owner", [scene.Carol.User] = "owner" }, await RolesAsync(scene.Bob, id));
         await bob.AssertSameAsFreshAsync();
         JsonElement message = Assert.Single((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages").EnumerateArray());
-        Assert.Equal(JsonValueKind.Null, message.GetProperty("author").ValueKind);
+        JsonElement author = message.GetProperty("author");
+        Assert.Equal((scene.Alice.User, "Removed user", "", true), (author.GetProperty("id").GetGuid(), author.GetProperty("displayName").GetString(),
+            author.GetProperty("loginName").GetString(), author.GetProperty("removed").GetBoolean()));
         Assert.Equal(HttpStatusCode.NoContent, (await scene.Carol.PatchAsync($"/api/v1/conversations/{id}", new { name = "Ours now" })).Status);
     }
 
@@ -41,7 +45,7 @@ public sealed class DeletedAccountTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task UserWithOnlyReactions_TakesThemAlong_AndFollowersLearnIt()
+    public async Task UserWithOnlyReactions_LeavesThem_AndFollowersLearnTheName()
     {
         await using Scene scene = await SceneAsync();
         Guid id = await GroupAsync(scene.Alice, scene.Bob, scene.Carol);
@@ -54,7 +58,8 @@ public sealed class DeletedAccountTests(PostgresServer postgres)
 
         await bob.AssertSameAsFreshAsync();
         JsonElement shown = Assert.Single((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages").EnumerateArray());
-        Assert.Empty(shown.GetProperty("reactions").EnumerateArray());
+        JsonElement reaction = Assert.Single(shown.GetProperty("reactions").EnumerateArray());
+        Assert.Equal(scene.Carol.User, Assert.Single(reaction.GetProperty("users").EnumerateArray()).GetGuid());
     }
 
     [Fact]
@@ -67,12 +72,19 @@ public sealed class DeletedAccountTests(PostgresServer postgres)
         FollowedConversation alice = await FollowedConversation.StartAsync(scene.Alice, id);
 
         await DeleteAsync(scene, "bob");
-        await alice.AssertSameAsFreshAsync(); // The direct conversation stays for the one who is left.
+        await alice.AssertSameAsFreshAsync(); // The direct conversation stays for the one who is left, to read.
         Assert.Equal(1L, await scene.CountAsync("conversations"));
+        JsonElement other = Assert.Single((await scene.Alice.GetAsync("/api/v1/conversations")).Body.GetProperty("conversations").EnumerateArray())
+            .GetProperty("others")[0];
+        Assert.Equal((scene.Bob.User, true), (other.GetProperty("id").GetGuid(), other.GetProperty("removed").GetBoolean()));
+        Accounts.Answer refused = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "Still there?" });
+        Assert.Equal((HttpStatusCode.Conflict, Problems.PersonRemoved), (refused.Status, refused.Type));
 
         await DeleteAsync(scene, "alice");
         Assert.Equal((0L, 0L), (await scene.CountAsync("conversations"), await scene.CountAsync("messages")));
-        Assert.Contains("0 groups, 0 direct conversations", (await scene.Server.CommandAsync("status")).Output, StringComparison.Ordinal);
+        string status = (await scene.Server.CommandAsync("status")).Output;
+        Assert.Contains("0 groups, 0 direct conversations", status, StringComparison.Ordinal);
+        Assert.Contains("2 removed", status, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -107,6 +119,60 @@ public sealed class DeletedAccountTests(PostgresServer postgres)
         await using Listener bob = await scene.Bob.ListenAsync();
         await DeleteAsync(scene, "alice");
         Assert.Equal("conversations {}", await bob.NextAsync()); // More than 16: the event names none.
+    }
+
+    [Fact]
+    public async Task RemovedAccount_KeepsNothingPersonal_AndNobodyFindsOrReachesIt()
+    {
+        await using Scene scene = await SceneAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PutAsync($"/api/v1/directory/{scene.Alice.User}")).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.PutAsync($"/api/v1/directory/{scene.Bob.User}")).Status);
+        Guid id = await GroupAsync(scene.Bob, scene.Alice);
+        await SendAsync(scene.Alice, id, "Hi");
+        await DeleteAsync(scene, "alice");
+
+        Assert.Equal(1L, await PostgresServer.ReadAsync<long>(scene.Connection,
+            $"SELECT count(*) FROM users WHERE id = '{scene.Alice.User}' AND login_name = '' AND display_name = 'Removed user' AND email IS NULL AND picture IS NULL AND removed_at IS NOT NULL"));
+        foreach (string table in new[] { "devices", "user_settings", "directory" })
+        {
+            string column = table == "directory" ? "owner_id" : "user_id";
+            Assert.Equal(0L, await PostgresServer.ReadAsync<long>(scene.Connection, $"SELECT count(*) FROM {table} WHERE {column} = '{scene.Alice.User}'"));
+        }
+
+        Assert.Empty((await scene.Bob.GetAsync("/api/v1/directory")).Body.GetProperty("users").EnumerateArray());
+        Assert.Empty((await scene.Bob.GetAsync("/api/v1/users?search=alice")).Body.GetProperty("users").EnumerateArray());
+        Assert.Equal(Problems.UserNotFound, (await scene.Bob.PostAsync("/api/v1/conversations", new { kind = "direct", with = scene.Alice.User })).Type);
+        Assert.Equal(Problems.UserNotFound, (await scene.Bob.PostAsync($"/api/v1/conversations/{id}/members", new { users = new[] { scene.Alice.User } })).Type);
+        Assert.NotEqual(HttpStatusCode.Created, (await scene.Bob.CallAsync(scene.Alice)).Status);
+        Assert.Equal(1, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}")).Body.GetProperty("members").GetArrayLength());
+        Assert.DoesNotContain("alice", (await scene.Server.CommandAsync("user", "list")).Output, StringComparison.Ordinal);
+        Assert.NotEqual(0, (await scene.Server.CommandAsync("user", "delete", "alice", "--yes")).ExitCode);
+
+        // The login is free again: a new account, not the old one.
+        Device again = await scene.SignInAsync("alice");
+        Assert.NotEqual(scene.Alice.User, again.User);
+        Assert.Equal(scene.Alice.User, Assert.Single((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages")
+            .EnumerateArray()).GetProperty("author").GetProperty("id").GetGuid());
+    }
+
+    /// <summary>Accounts deleted before they stayed left messages without an author: those get one shared deleted account.</summary>
+    [Fact]
+    public async Task Update_GivesMessagesWithoutAuthorOneRemovedUser()
+    {
+        Scene scene = await SceneAsync();
+        string connection = scene.Connection;
+        Guid id = await GroupAsync(scene.Alice, scene.Bob);
+        await SendAsync(scene.Alice, id, "From before");
+        await scene.DisposeAsync();
+        await PostgresServer.ExecuteAsync(connection, """
+            UPDATE messages SET author_id = NULL;
+            ALTER TABLE users DROP COLUMN removed_at;
+            DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '%_RemovedAccounts';
+            """);
+
+        Assert.Equal(ExitCodes.Stopped, await NexusServer.RunAsync(["migrate", $"--Nexus:Database:ConnectionString={connection}"]));
+        Assert.Equal(User.FormerlyDeleted, await PostgresServer.ReadAsync<Guid>(connection, "SELECT author_id FROM messages"));
+        Assert.Equal("Removed user", await PostgresServer.ReadAsync<string>(connection, $"SELECT display_name FROM users WHERE id = '{User.FormerlyDeleted}' AND removed_at IS NOT NULL"));
     }
 
     private static async Task DeleteAsync(Scene scene, string login) =>

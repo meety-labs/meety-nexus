@@ -1,5 +1,8 @@
 import { ApiError, type Call, type MessageTone, type PastCall, type RingTone } from '../app';
 
+/** Where the other person of a direct conversation was deleted. */
+export const removedText = 'This account was removed.';
+
 const problems: Record<string, string> = {
   'urn:meety-nexus:history-changed': 'There is a newer call. Look at it first.',
   'urn:meety-nexus:code-not-valid': 'This code is not valid. Ask for a new one.',
@@ -22,6 +25,7 @@ const problems: Record<string, string> = {
   'urn:meety-nexus:message-not-found': 'This message is gone.',
   'urn:meety-nexus:owners-only': 'Only owners can do that.',
   'urn:meety-nexus:direct-conversation': 'Not in a conversation of two.',
+  'urn:meety-nexus:person-removed': removedText,
   'urn:meety-nexus:too-many-members': 'Too many people.',
   'urn:meety-nexus:not-the-author': 'Only its author can change it.',
   'urn:meety-nexus:invalid-attachment': 'Choose another file.',

@@ -41,7 +41,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         Assert.StartsWith("18.", database.GetProperty("version").GetString(), StringComparison.Ordinal);
         Assert.True(database.GetProperty("sizeBytes").GetInt64() > 1_000_000);
         Assert.InRange(database.GetProperty("connections").GetInt32(), 1, database.GetProperty("maxConnections").GetInt32());
-        Assert.Equal("""{"users":3,"disabledUsers":0,"devices":3,"connectedDevices":1}""", status.GetProperty("accounts").GetRawText());
+        Assert.Equal("""{"users":3,"disabledUsers":0,"devices":3,"connectedDevices":1,"removedUsers":0}""", status.GetProperty("accounts").GetRawText());
 
         JsonElement calls = status.GetProperty("calls");
         JsonElement current = Assert.Single(calls.GetProperty("current").EnumerateArray());

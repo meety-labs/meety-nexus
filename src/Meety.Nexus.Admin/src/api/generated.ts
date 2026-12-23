@@ -9,6 +9,8 @@ export interface AccountStatus {
   devices: number;
   /** With an open event stream. It does not say that somebody looks at them. */
   connectedDevices: number;
+  /** Deleted accounts, kept without anything personal so that their messages keep an author. */
+  removedUsers: number;
 }
 
 export interface AdminSignInRequest {

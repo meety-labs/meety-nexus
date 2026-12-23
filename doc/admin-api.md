@@ -164,8 +164,11 @@ A user looks like this:
   sign in as the user, so changing it needs the password again. The address from before gets a mail.
 - **Disabling** ends the present call, signs out all devices and withdraws the
   code, in one change. Enabling brings back neither devices nor code.
-- **Deleting** also removes the directory, the settings and the name. Others
-  keep their calls with this person, without a name. It cannot be undone.
+- **Deleting** also removes the directory, the settings, the name, the login
+  name, the e-mail address and the picture. The account stays as a removed user
+  without any of it, so that its messages keep an author; it is not listed and
+  `status` counts it. Others keep their calls with this person, without a name.
+  It cannot be undone.
 - Signing out a device also withdraws the unused code.
 
 ### Invitations

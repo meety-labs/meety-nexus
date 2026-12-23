@@ -124,6 +124,7 @@ function Parts({
             accounts && [
               ['Active users', accounts.users],
               ['Disabled users', accounts.disabledUsers],
+              ['Removed users', accounts.removedUsers],
               ['Devices', accounts.devices],
               ['Connected now', accounts.connectedDevices],
             ]

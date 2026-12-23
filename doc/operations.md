@@ -49,7 +49,7 @@ Mail      last sent 2026-12-11 06:30 UTC
 | `user edit <login name> [--login <new>] [--name <new>] [--email <address>]` | Changes a user. `--email ""` removes the address |
 | `user disable <login name>` | Signs out all devices, withdraws the code and ends the present call. Nobody finds the user any more |
 | `user enable <login name>` | The user exists again, without devices. Create a code next |
-| `user delete <login name> --yes` | Removes the user and everything that belongs to them. Without `--yes` it only says what it would do |
+| `user delete <login name> --yes` | Removes everything personal of the user; their messages stay as Removed user. Without `--yes` it only says what it would do |
 | `code create <login name>` | Shows a new one-time code. Earlier codes of this user stop working |
 | `code withdraw <login name>` | The unused code stops working |
 | `invitation create [--email <address>] [--hours <hours>] [--note <whom it is for>]` | Shows an invitation to make an account, by default valid for 72 hours. With an address Nexus mails it there |

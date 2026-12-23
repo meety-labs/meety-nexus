@@ -664,3 +664,10 @@ form.callpanel {
     transition: none !important;
   }
 }
+
+.composerclosed {
+  margin: 0;
+  padding: 12px 16px;
+  color: var(--muted);
+  text-align: center;
+}

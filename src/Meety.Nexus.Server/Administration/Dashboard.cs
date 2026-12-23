@@ -58,7 +58,8 @@ public sealed record DatabaseStatus(double AnswerMilliseconds, string Version, l
 /// <param name="DisabledUsers">That cannot sign in.</param>
 /// <param name="Devices">That are signed in.</param>
 /// <param name="ConnectedDevices">With an open event stream. It does not say that somebody looks at them.</param>
-public sealed record AccountStatus(int Users, int DisabledUsers, int Devices, int ConnectedDevices);
+/// <param name="RemovedUsers">Deleted accounts, kept without anything personal so that their messages keep an author.</param>
+public sealed record AccountStatus(int Users, int DisabledUsers, int Devices, int ConnectedDevices, int RemovedUsers);
 
 /// <param name="Current">That are not over, the oldest first, at most 100.</param>
 /// <param name="CurrentCount">How many there are.</param>
@@ -186,7 +187,8 @@ public sealed partial class Dashboard : IDisposable
             await database.Users.CountAsync().ConfigureAwait(false) - disabled,
             disabled,
             await database.Devices.CountAsync().ConfigureAwait(false),
-            _streams.Devices.Count);
+            _streams.Devices.Count,
+            await database.Users.IgnoreQueryFilters().CountAsync(user => user.RemovedAt != null).ConfigureAwait(false));
     }
 
     private async Task<(IReadOnlyList<OutcomeCount> Day, IReadOnlyList<OutcomeCount> Week)> OutcomesAsync(NexusDbContext database)

@@ -61,6 +61,7 @@ export function TimelineView({
   placeholder,
   onOpenThread,
   thread = false,
+  closed,
   actions,
 }: {
   /** The accessible name, such as the name of the conversation. */
@@ -77,6 +78,8 @@ export function TimelineView({
   onOpenThread?: (messageId: string) => void;
   /** A thread: its first message is the one it answers. */
   thread?: boolean;
+  /** Why nothing can be written here; then there is no composer. */
+  closed?: string | undefined;
   actions: TimelineActions;
 }) {
   const { messages, outbox, loaded, gone, older, typing, files, editFiles } = timeline;
@@ -170,7 +173,12 @@ export function TimelineView({
       start={!!thread}
       footer={
         loaded &&
-        !gone && (
+        !gone &&
+        (closed ? (
+          <p className="composerclosed" role="status">
+            {closed}
+          </p>
+        ) : (
           <>
             <Composer
               label={thread ? 'Reply' : 'New message'}
@@ -193,7 +201,7 @@ export function TimelineView({
             />
             <TypingIndicator>{typingText(typingNames)}</TypingIndicator>
           </>
-        )
+        ))
       }
     >
       {!loaded && <EmptyState>Loading…</EmptyState>}

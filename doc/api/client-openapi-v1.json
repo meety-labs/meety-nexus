@@ -6612,6 +6612,11 @@
               "string"
             ],
             "description": "The version of the picture, to fetch it with; `null` if there is none."
+          },
+          "removed": {
+            "type": "boolean",
+            "description": "`true` for a deleted account: the name is then `Removed user`, the login name empty, and it can be neither found nor reached.",
+            "default": false
           }
         },
         "description": "A user as others may see it."

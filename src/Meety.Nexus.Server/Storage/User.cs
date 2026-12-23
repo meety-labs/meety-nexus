@@ -37,4 +37,15 @@ public sealed class User
     public long SettingsVersion { get; set; }
 
     public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the account was deleted. The row stays without anything personal, so that messages and conversations
+    /// keep pointing at somebody; queries do not see it unless they ask to (see <see cref="NexusDbContext"/>).</summary>
+    public DateTimeOffset? RemovedAt { get; set; }
+
+    /// <summary>How others see a deleted account.</summary>
+    public const string RemovedName = "Removed user";
+
+    /// <summary>Stands for the accounts deleted before deleted accounts stayed: their messages lost the author then, and
+    /// cannot be told apart any more.</summary>
+    public static readonly Guid FormerlyDeleted = new("00000000-0000-0000-0000-00000000d00d");
 }

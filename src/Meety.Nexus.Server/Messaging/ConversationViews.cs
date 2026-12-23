@@ -32,6 +32,9 @@ public enum ConversationOutcome
     /// <summary>Threads have one level: a reply cannot have replies.</summary>
     NestedThread,
 
+    /// <summary>The other person of a direct conversation was deleted: it can be read, not written in.</summary>
+    PersonRemoved,
+
     /// <summary>The message has as many different emoji as it may have.</summary>
     TooManyReactions,
 
