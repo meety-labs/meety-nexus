@@ -9,6 +9,7 @@ import type {
 import { ConversationList, noList, type ListState } from './conversationList';
 import { Outboxes } from './outbox';
 import type { Platform } from './platform';
+import { UploadQueue } from './uploads';
 import { Timeline, type TimelineState } from './timeline';
 import { placeOf, TypingBoard } from './typing';
 import { untilVisible } from './work';
@@ -54,6 +55,8 @@ export class Conversations {
   readonly #list: ConversationList;
   /** Messages on their way, also to conversations that are not on the screen. */
   readonly #outboxes: Outboxes;
+  /** All uploads of the user, a few at a time. */
+  readonly #uploads = new UploadQueue();
   /** Changed since it was read last. */
   #listStale = true;
   #openStale = true;
@@ -130,8 +133,11 @@ export class Conversations {
       null,
       () => this.#show(),
       (news, first) => this.#wrote(chat, news, first),
-      this.#outboxes.of(id, null),
-      this.#platform.thumbnail,
+      {
+        outbox: this.#outboxes.of(id, null),
+        uploads: this.#uploads,
+        thumbnail: this.#platform.thumbnail,
+      },
     );
     this.#chat = chat;
     this.#details = null;
@@ -164,8 +170,11 @@ export class Conversations {
         const others = news.some(({ author }) => this.#fromOthers(author));
         if (!first && others && !this.#platform.isVisible()) this.#incoming();
       },
-      this.#outboxes.of(chat.id, root),
-      this.#platform.thumbnail,
+      {
+        outbox: this.#outboxes.of(chat.id, root),
+        uploads: this.#uploads,
+        thumbnail: this.#platform.thumbnail,
+      },
     );
     this.#thread = thread;
     this.#show();
@@ -201,6 +210,15 @@ export class Conversations {
 
   detach(key: string, inThread = false) {
     this.#timeline(inThread)?.detach(key);
+  }
+
+  /** Tries refused files again: of the draft, or with `inEdit` of the edit. */
+  retryFiles(inThread = false, inEdit = false) {
+    this.#timeline(inThread)?.retryFiles(inEdit);
+  }
+
+  leaveOutFailedFiles(inThread = false, inEdit = false) {
+    this.#timeline(inThread)?.leaveOutFailedFiles(inEdit);
   }
 
   /** After a refusal. */

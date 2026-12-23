@@ -32,6 +32,10 @@ export interface TimelineActions {
   /** Missing where the server takes no files. */
   onAttachToEdit?: ((files: File[]) => void) | undefined;
   onDetachFromEdit: (key: string) => void;
+  /** Tries refused files again: of the edit with `inEdit`, else of the draft. */
+  onRetryFiles: (inEdit: boolean) => void;
+  /** Leaves the refused files out, so that the others can go. */
+  onLeaveOutFiles: (inEdit: boolean) => void;
   /** The edit is left: its new files go. */
   onEndEdit: () => void;
   onDelete: (messageId: string) => Promise<void>;
@@ -118,6 +122,8 @@ export function TimelineView({
             added: editFiles,
             onAttach: actions.onAttachToEdit,
             onDetach: actions.onDetachFromEdit,
+            onRetry: () => actions.onRetryFiles(true),
+            onLeaveOut: () => actions.onLeaveOutFiles(true),
           }
         }
         onEdit={(text, keep) =>
@@ -173,9 +179,17 @@ export function TimelineView({
               onSend={actions.onSend}
               onTyping={actions.onTyped}
               {...(actions.onAttach ? { onAttach: actions.onAttach } : {})}
-              files={<DraftFileList files={files} onRemove={actions.onDetach} />}
+              files={
+                <DraftFileList
+                  files={files}
+                  onRemove={actions.onDetach}
+                  onRetry={() => actions.onRetryFiles(false)}
+                  onLeaveOut={() => actions.onLeaveOutFiles(false)}
+                />
+              }
               attached={files.some((file) => file.uploaded !== null)}
-              waiting={files.some((file) => file.uploaded === null && file.refused === null)}
+              // Refused files wait to be tried again or left out: never sent without them unasked.
+              waiting={files.some((file) => file.uploaded === null)}
             />
             <TypingIndicator>{typingText(typingNames)}</TypingIndicator>
           </>

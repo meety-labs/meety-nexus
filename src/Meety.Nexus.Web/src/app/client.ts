@@ -410,6 +410,14 @@ export class Client {
 
   detachFile = (key: string, inThread = false) => this.#conversations.detach(key, inThread);
 
+  /** Refused files of the draft, or with `inEdit` of the edit, are tried again. */
+  retryFiles = (inThread = false, inEdit = false) =>
+    this.#conversations.retryFiles(inThread, inEdit);
+
+  /** The message, or the edit, goes without its refused files. */
+  leaveOutFailedFiles = (inThread = false, inEdit = false) =>
+    this.#conversations.leaveOutFailedFiles(inThread, inEdit);
+
   /** Where the browser gets a file of a message, with its cookie; `inline` shows a picture. */
   attachmentUrl = (conversationId: string, attachmentId: string, inline = false) =>
     this.#api.attachmentUrl(conversationId, attachmentId, inline);

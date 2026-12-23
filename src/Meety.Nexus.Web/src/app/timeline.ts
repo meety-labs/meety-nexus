@@ -9,6 +9,7 @@ import { DraftFiles, type DraftFile } from './draftFiles';
 import { MessagePages } from './messagePages';
 import type { Outbox, Outgoing } from './outbox';
 import type { Thumbnailer } from './platform';
+import type { UploadQueue } from './uploads';
 import { OwnTyping } from './typing';
 import { OneAtATime, repeat } from './work';
 
@@ -78,8 +79,11 @@ export class Timeline {
     thread: string | null,
     changed: (state: TimelineState) => void,
     heard: (messages: readonly ChatMessage[], first: boolean) => void,
-    outbox: Outbox,
-    thumbnail?: Thumbnailer,
+    {
+      outbox,
+      uploads,
+      thumbnail,
+    }: { outbox: Outbox; uploads: UploadQueue; thumbnail?: Thumbnailer | undefined },
   ) {
     this.#api = api;
     this.#random = random;
@@ -97,12 +101,13 @@ export class Timeline {
       },
     });
     this.#life.signal.addEventListener('abort', unwatch);
-    this.#draft = new DraftFiles(api, id, () => this.#set({ files: this.#draft.files }), thumbnail);
+    const drafts = { thumbnail, queue: uploads, random };
+    this.#draft = new DraftFiles(api, id, () => this.#set({ files: this.#draft.files }), drafts);
     this.#editDraft = new DraftFiles(
       api,
       id,
       () => this.#set({ editFiles: this.#editDraft.files }),
-      thumbnail,
+      drafts,
     );
     this.#typing = new OwnTyping(() => {
       this.#api.typing(this.#id, this.#thread).catch(() => undefined); // Only a notice.
@@ -221,9 +226,19 @@ export class Timeline {
     this.#editDraft.remove(key);
   }
 
-  /** The IDs of the new files of the edit; `null` while some still upload. */
+  /** Tries refused files of the draft, or of the edit, again. */
+  retryFiles(inEdit = false) {
+    (inEdit ? this.#editDraft : this.#draft).retry();
+  }
+
+  /** The message, or the edit, goes without its refused files. */
+  leaveOutFailedFiles(inEdit = false) {
+    (inEdit ? this.#editDraft : this.#draft).leaveOutFailed();
+  }
+
+  /** The IDs of the new files of the edit; `null` while some still upload or were refused. */
   get editUploads(): string[] | null {
-    if (this.#editDraft.uploading) return null;
+    if (this.#editDraft.uploading || this.#editDraft.failed) return null;
     return this.#editDraft.files.flatMap((file) => (file.uploaded ? [file.uploaded.id] : []));
   }
 
@@ -237,9 +252,9 @@ export class Timeline {
     this.#editDraft.clear();
   }
 
-  /** With the uploaded files; not while some still upload. */
+  /** With the uploaded files; not while some still upload, or were refused and are not left out. */
   send(text: string) {
-    if (this.#draft.uploading) return;
+    if (this.#draft.uploading || this.#draft.failed) return;
     const attachments = this.#draft.take();
     if (!text.trim() && attachments.length === 0) return;
     this.#typing.sent();

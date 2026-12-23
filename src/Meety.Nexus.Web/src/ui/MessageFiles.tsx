@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   AttachmentCard,
   AttachmentList,
+  Button,
   FileViewer,
   ImageAttachment,
   VideoAttachment,
@@ -118,26 +119,42 @@ export function KeptFileList({
 export function DraftFileList({
   files,
   onRemove,
+  onRetry,
+  onLeaveOut,
 }: {
   files: readonly DraftFile[];
   onRemove: (key: string) => void;
+  /** Tries the refused files again that may succeed now. */
+  onRetry: () => void;
+  /** Removes the refused files, so that the others can be sent. */
+  onLeaveOut: () => void;
 }) {
   if (files.length === 0) return null;
+  const failed = files.filter(({ refused }) => refused !== null);
   return (
-    <AttachmentList label="Files to send">
-      {files.map(({ key, name, size, progress, uploaded, refused, preview }) => (
-        <AttachmentCard
-          key={key}
-          name={name}
-          detail={sizeText(size)}
-          kind={uploaded ? kindOf(uploaded.contentType) : 'file'}
-          state={refused !== null ? 'failed' : uploaded ? 'ready' : 'uploading'}
-          progress={progress}
-          {...(preview ? { preview } : {})}
-          {...(refused !== null ? { problem: refusalText(refused) } : {})}
-          onRemove={() => onRemove(key)}
-        />
-      ))}
-    </AttachmentList>
+    <>
+      <AttachmentList label="Files to send">
+        {files.map(({ key, name, size, progress, uploaded, refused, preview }) => (
+          <AttachmentCard
+            key={key}
+            name={name}
+            detail={sizeText(size)}
+            kind={uploaded ? kindOf(uploaded.contentType) : 'file'}
+            state={refused !== null ? 'failed' : uploaded ? 'ready' : 'uploading'}
+            progress={progress}
+            {...(preview ? { preview } : {})}
+            {...(refused !== null ? { problem: refusalText(refused) } : {})}
+            onRemove={() => onRemove(key)}
+          />
+        ))}
+      </AttachmentList>
+      {failed.length > 0 && (
+        <p className="small filesfailed" role="status">
+          {failed.length === 1 ? '1 file not uploaded.' : `${failed.length} files not uploaded.`}{' '}
+          {failed.some(({ retryable }) => retryable) && <Button onClick={onRetry}>Retry</Button>}{' '}
+          <Button onClick={onLeaveOut}>Leave out</Button>
+        </p>
+      )}
+    </>
   );
 }

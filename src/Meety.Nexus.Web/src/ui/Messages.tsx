@@ -77,6 +77,8 @@ export function MessagesPage({
     onEdit: (messageId, text, keep) => client.editMessage(messageId, text, keep, inThread),
     onAttachToEdit: filesOn ? (files) => client.attachToEdit(files, inThread) : undefined,
     onDetachFromEdit: (key) => client.detachFromEdit(key, inThread),
+    onRetryFiles: (inEdit) => client.retryFiles(inThread, inEdit),
+    onLeaveOutFiles: (inEdit) => client.leaveOutFailedFiles(inThread, inEdit),
     onEndEdit: () => client.endEdit(inThread),
     onDelete: client.deleteMessage,
     onReact: client.react,

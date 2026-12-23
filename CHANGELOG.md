@@ -22,6 +22,9 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- In the web client, more than three files chosen at once could be refused in the desktop app, and the message sent
+  without them. Files now upload two at a time from one queue for all drafts and edits; a refused file stays with
+  Retry and Leave out, and the message waits until one of them is chosen.
 - Deleting old calls once an hour no longer delays calls whose time is over: it has a loop of its own.
 - File bytes that cannot be deleted no longer stop the deletion of other files; they are tried again 15 minutes later.
 - The daily sweep keeps at most 10,000 objects without a file in memory; it counts the rest.

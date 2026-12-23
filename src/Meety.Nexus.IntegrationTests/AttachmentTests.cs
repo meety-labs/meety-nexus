@@ -105,6 +105,8 @@ public sealed class AttachmentTests(PostgresServer postgres)
         Guid[] files = [.. await Task.WhenAll(Enumerable.Range(0, 3).Select(async number =>
             (await UploadAsync(scene.Alice, id, $"part{number}.txt", new byte[800])).Body.GetProperty("id").GetGuid()))];
         Assert.Equal(Problems.QuotaExceeded, (await UploadAsync(scene.Alice, id, "more.txt", new byte[800])).Type);
+        Assert.Equal(Problems.QuotaExceeded, (await UploadAsync(scene.Alice, id, "tiny.txt", new byte[50], chunked: true)).Type); // No length: a whole file is held.
+        Assert.Equal(HttpStatusCode.Created, (await UploadAsync(scene.Alice, id, "tiny.txt", new byte[50])).Status); // With it, 2450 of 2500 fit.
         Assert.Equal(Problems.TooManyAttachments, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "All", attachments = files })).Type);
         Assert.Equal(Problems.InvalidMessage, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = " " })).Type);
         Assert.Equal((0L, 0L), (await scene.CountAsync("messages"), await PostgresServer.ReadAsync<long>(scene.Connection, "SELECT last_sequence FROM conversations")));

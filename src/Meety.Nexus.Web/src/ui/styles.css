@@ -535,6 +535,14 @@ form.callpanel {
   padding: 8px;
 }
 
+.filesfailed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
 .chatempty {
   padding: 0 16px;
 }

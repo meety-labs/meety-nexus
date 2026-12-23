@@ -224,6 +224,8 @@ export interface EditFiles {
   added: readonly DraftFile[];
   onAttach: (files: File[]) => void;
   onDetach: (key: string) => void;
+  onRetry: () => void;
+  onLeaveOut: () => void;
 }
 
 /** Enter saves, Escape cancels. Files of the message can be removed, and new ones attached. */
@@ -283,7 +285,14 @@ function EditForm({
         url={fileUrl}
         onRemove={(id) => setKept((ids) => ids.filter((it) => it !== id))}
       />
-      {editFiles && <DraftFileList files={added} onRemove={editFiles.onDetach} />}
+      {editFiles && (
+        <DraftFileList
+          files={added}
+          onRemove={editFiles.onDetach}
+          onRetry={editFiles.onRetry}
+          onLeaveOut={editFiles.onLeaveOut}
+        />
+      )}
       <span className="actions start">
         {editFiles && (
           <>

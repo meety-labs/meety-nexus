@@ -726,7 +726,10 @@ Servers with `features.attachments` in `GET /account` take files with messages; 
   downloading answers `410 attachment-lost`. Show it greyed, without a link. A message whose file is found lost
   changes, so `since` brings it again.
 - **Quota:** all files of a user, sent or not, count towards `quotaBytes`, from the start of an upload. Files of
-  deleted messages and conversations stop counting.
+  deleted messages and conversations stop counting. Send `Content-Length`: without it the upload holds `maxFileBytes`
+  until it ends, so a small file can be refused near the quota.
+- **Several files:** upload two at a time at most; more may be refused with `429 too-many-requests`, which another
+  attempt after `Retry-After` can pass, as nothing was kept.
 - **Unavailable:** `503 files-unavailable` means the operator's file store cannot be used at the moment; messages
   still work. Try again later.
 
