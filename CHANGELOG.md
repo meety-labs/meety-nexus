@@ -40,6 +40,9 @@ Clients of earlier versions get `410 client-too-old` when they read messages, an
 
 ### Added
 
+- The client guide follows a client through its life with Nexus: first contact, signing in, the event stream,
+  following a conversation, sending and editing, coming back, and staying compatible. Diagrams show each step, a
+  table says what a client must, should and may keep, and examples in JavaScript and curl go with each stage.
 - Push notifications for new messages: a device with notifications for calls that has not been connected for 30
   seconds is woken for new messages from others, once per conversation until it is read, at most 10 times an hour.
   The service worker asks `GET /devices/current/news` and shows "New message from Ada" per conversation, never the

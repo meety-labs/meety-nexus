@@ -7,6 +7,7 @@ API and nothing else.
 - [Overview](#overview)
 - [Try it in five minutes](#try-it-in-five-minutes)
 - [Basics](#basics): address, signing in, repeating requests
+- [The life of a client](#the-life-of-a-client): first contact, connection, conversations, sending, coming back, what to keep, updates
 - [A call from beginning to end](#a-call-from-beginning-to-end)
 - [States of a call](#states-of-a-call)
 - [Events](#events): how a client learns that something has changed
@@ -221,6 +222,572 @@ except [signing in](#signing-in) with a code without a `token` of your own, and 
 | `409` | Do not repeat. The answer says [what is true now](#problems) |
 | `401` | With the type `sign-in-required`: stop, the device is signed out. Otherwise as without an answer |
 | Other `4xx` | Do not repeat. Something is wrong with the request |
+
+## The life of a client
+
+This chapter puts the pieces together. It shows what a client does from the first contact to signing out, and what it
+keeps on the way. The words **must**, **should** and **may** carry their usual meaning: a client that skips a *must*
+loses data or misleads the person; a *should* makes it reliable and pleasant; a *may* is a choice.
+
+The examples use `curl` with `$NEXUS_URL` and `$TOKEN`, and JavaScript for browsers, Node.js 20 or later, Deno and
+React Native. The JavaScript shares one helper that follows [Repeating requests](#repeating-requests):
+
+```js
+const BUILT_FOR = { major: 0, minor: 5 }; // The version of Nexus this client was written for.
+const urn = 'urn:meety-nexus:';
+
+class NexusError extends Error {
+  constructor(status, type, body) {
+    super(`${status} ${type}`);
+    Object.assign(this, { status, type, body });
+  }
+}
+class SignedOut extends Error {}
+class ClientTooOld extends Error {}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** One request, repeated after no answer, 502, 503, 504 and 429 as the server asks. */
+async function nexus(server, method, path, { token, body, signal } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    let answer;
+    try {
+      answer = await fetch(`${server}/api/v1${path}`, {
+        method,
+        signal,
+        redirect: 'error', // Never send the token to another address.
+        headers: {
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      await pause(Math.min(1000 * 2 ** attempt, 10_000)); // No answer: the same request again.
+      continue;
+    }
+    if (answer.ok) return answer.status === 204 ? null : answer.json();
+    const problem = await answer.json().catch(() => ({}));
+    const type = problem.type ?? '';
+    if (answer.status === 401 && type === `${urn}sign-in-required`) throw new SignedOut();
+    if (answer.status === 410 && type === `${urn}client-too-old`) throw new ClientTooOld();
+    if ([429, 502, 503, 504].includes(answer.status) || (answer.status === 401 && !type)) {
+      const asked = Number(answer.headers.get('Retry-After'));
+      await pause(asked > 0 ? asked * 1000 : Math.min(1000 * 2 ** attempt, 10_000));
+      continue;
+    }
+    throw new NexusError(answer.status, type, problem); // 409 and other 4xx: do not repeat.
+  }
+}
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unknown: the person enters an address or scans a link
+    Unknown --> SignedOut: it is a Nexus that this client fits
+    Unknown --> [*]: not a Nexus, or too old or too new
+    SignedOut --> Connected: sign in, keep the token, open the stream
+    Connected --> Away: no network, sleep, background
+    Away --> Connected: open the stream again, fetch after sync
+    Connected --> Outdated: 410 client-too-old, or the server was updated
+    Outdated --> [*]: the person updates the client
+    Connected --> SignedOut: 401 sign-in-required, or signing out
+    Away --> SignedOut: 401 sign-in-required
+```
+
+### First contact
+
+Before anything else, check that the address is a Nexus, and one that this client fits. Do it when the person adds a
+server, and at every start of the client.
+
+```mermaid
+sequenceDiagram
+    participant C as Your client
+    participant N as Address entered by the person
+    C->>N: GET /version (no sign-in)
+    alt Not a Nexus: no answer, not JSON, or product is not Meety Nexus
+        N-->>C: …
+        Note over C: Say "This is not a Nexus." Store nothing
+    else A Nexus
+        N-->>C: product, version, commit
+        Note over C: Compare the version with the ones this client was built for
+        C->>N: GET /api/v1/sign-in
+        N-->>C: byEmail
+        Note over C: Show the address and the ways to sign in
+    end
+```
+
+- **Normalize the address once:** `https://`, no trailing `/`, the path prefix if Nexus runs under one. Store it as
+  the key of everything that belongs to this server.
+- **Compare versions by `major.minor`.** Before 1.0.0 a new minor version of the server may change the API so that a
+  client has to change too (see [What may change](#what-may-change)). A client built for 0.5 works with every 0.5.x
+  server. With an older minor version, say that the server is older than the client and offer what works. With a
+  newer one, try: if the server answers `410 client-too-old`, the client has to be updated.
+- **Follow no redirects** with a token, and accept no address that is not HTTPS outside the own machine.
+
+```bash
+curl -s "$NEXUS_URL/version"           # {"product":"Meety Nexus","version":"0.5.0","commit":"…"}
+curl -s "$NEXUS_URL/api/v1/sign-in"    # {"byEmail":true}
+```
+
+```js
+/** @returns the normalized address and whether this client fits, or throws if it is no Nexus. */
+async function firstContact(entered) {
+  const url = new URL(entered);
+  if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
+    throw new Error('Use an https address.');
+  }
+  const server = `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  const answer = await fetch(`${server}/version`, { redirect: 'error' }).catch(() => null);
+  const info = answer?.ok ? await answer.json().catch(() => null) : null;
+  if (info?.product !== 'Meety Nexus') throw new Error('This is not a Nexus.');
+  const [major, minor] = info.version.split('.').map(Number);
+  const fits =
+    major === BUILT_FOR.major && minor === BUILT_FOR.minor ? 'same'
+    : major < BUILT_FOR.major || (major === BUILT_FOR.major && minor < BUILT_FOR.minor) ? 'older'
+    : 'newer';
+  const { byEmail } = await nexus(server, 'GET', '/sign-in');
+  return { server, version: info.version, commit: info.commit, fits, byEmail };
+}
+```
+
+### Signing in and what it gives
+
+[Signing in](#signing-in) gives a token. Right after it, and after every `sync`, the client learns who it is and what
+the server offers:
+
+| Request | Gives | Fetch again |
+|---|---|---|
+| `GET /me` | The own device and user | When the revision grows |
+| `GET /account` | Name, picture, e-mail, `features` (messages, files, presence), the own choices | When the revision grows |
+| `GET /settings` | The settings of the user, with `version` | When `settingsVersion` in a [situation](#situation) differs |
+| `GET /calls/current` | The situation: the current call, `revision`, `settingsVersion` | After `sync`, and after `call` with a higher revision |
+| `GET /conversations` | The list, newest first, with unread counts | After `sync`, and after `conversations` |
+| `GET /presence` | Who is online, if `features` has `presence` | After `sync`, and after `presence` |
+
+Show only what `features` offers. A server without `messages` refuses every request about conversations.
+
+Signing in with a token of your own, so a lost answer can be repeated:
+
+```bash
+TOKEN=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
+curl -s -X POST "$NEXUS_URL/api/v1/devices" -H "Content-Type: application/json" \
+  -d "{\"code\":\"3AWD-G33T-AVCQ\",\"deviceName\":\"Terminal\",\"token\":\"$TOKEN\"}"
+curl -s "$NEXUS_URL/api/v1/account" -H "Authorization: Bearer $TOKEN"
+```
+
+```js
+function newToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function signIn(server, code, deviceName, secrets) {
+  const token = newToken();
+  await secrets.save(server, token); // Before sending: a repeat after a lost answer needs the same token.
+  const { device, user } = await nexus(server, 'POST', '/devices', { body: { code, deviceName, token } });
+  const account = await nexus(server, 'GET', '/account', { token });
+  return { token, device, user, features: account.features };
+}
+```
+
+### Connected
+
+While a client can be called it holds **one** event stream per server. Every event only says "something has changed";
+the client then asks.
+
+```mermaid
+sequenceDiagram
+    participant C as Your client
+    participant N as Nexus
+    C->>N: GET /events?stream=<random ID of this run>
+    N-->>C: sync
+    par after sync
+        C->>N: GET /calls/current
+        C->>N: GET /account, GET /me
+        C->>N: GET /conversations
+        C->>N: GET /presence
+    end
+    Note over C: Show what is true now
+    loop While it is open
+        N-->>C: heartbeat (every 5 s without other events)
+        N-->>C: call {revision} → GET /calls/current if higher
+        N-->>C: conversations {ids} → the list, and the changes of an open one among ids
+        N-->>C: typing → show for about 6 s
+    end
+    Note over C: 12 s of silence: close it and open a new one with the same stream ID
+```
+
+The [rules for the stream](#events) hold: one fetch at a time and once more if news came meanwhile, the highest
+revision wins, waits of 1 to 10 seconds with some chance in them.
+
+```console
+$ curl -N "$NEXUS_URL/api/v1/events?stream=$(uuidgen)" -H "Authorization: Bearer $TOKEN"
+event: sync
+data: {}
+
+event: conversations
+data: {"ids":["0193f1c2-…"]}
+```
+
+`EventSource` of browsers cannot send a token, so the example reads the stream with `fetch`. Nexus' own page uses its
+cookie instead.
+
+```js
+/** Holds the stream until `signal` ends; calls `on(event, data)` for every event. */
+async function follow(server, token, on, signal) {
+  const stream = crypto.randomUUID(); // One per run: a new stream with it closes the old one.
+  for (let attempt = 0; !signal.aborted; attempt++) {
+    const watchdog = new AbortController();
+    let silence;
+    const alive = (ms) => {
+      clearTimeout(silence);
+      silence = setTimeout(() => watchdog.abort(), ms);
+    };
+    try {
+      alive(5_000); // sync must come within 5 seconds.
+      const answer = await fetch(`${server}/api/v1/events?stream=${stream}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+        signal: AbortSignal.any([signal, watchdog.signal]),
+        redirect: 'error',
+      });
+      if (answer.status === 401) throw new SignedOut();
+      if (!answer.ok) throw new Error(`stream ${answer.status}`);
+      const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        let end;
+        while ((end = buffer.indexOf('\n\n')) >= 0) {
+          const block = buffer.slice(0, end);
+          buffer = buffer.slice(end + 2);
+          const event = /^event: (.*)$/m.exec(block)?.[1];
+          const data = JSON.parse(/^data: (.*)$/m.exec(block)?.[1] ?? '{}');
+          alive(12_000); // Any event, also heartbeat, shows the connection lives.
+          if (event === 'sync') attempt = 0;
+          if (event) on(event, data);
+        }
+      }
+    } catch (error) {
+      if (error instanceof SignedOut) throw error;
+    } finally {
+      clearTimeout(silence);
+    }
+    const wait = [1, 2, 4, 8, 10][Math.min(attempt, 4)] * 1000;
+    await pause(wait * (0.5 + Math.random() / 2)); // Some chance, so not all clients return at once.
+  }
+}
+```
+
+What to do with the events:
+
+```js
+let revision = null;
+const on = (event, data) => {
+  switch (event) {
+    case 'sync': revision = null; refreshAll(); break; // Whatever was known before.
+    case 'call': if (revision === null || data.revision > revision) fetchSituation(); break;
+    case 'conversations': fetchList(); for (const open of openConversations(data.ids)) open.catchUp(); break;
+    case 'presence': fetchPresence(); break;
+    case 'typing': showTyping(data); break;
+    default: break; // heartbeat, and events this client does not know.
+  }
+};
+```
+
+`refreshAll`, `fetchSituation` and the others stand for the requests in the table above; each runs once at a time
+and once more if it was asked again meanwhile.
+
+### Following a conversation
+
+A conversation on the screen is a window on its messages. The client reads the newest page once, and from then on
+only what changed after the `position` of that page.
+
+```mermaid
+sequenceDiagram
+    participant C as Your client
+    participant N as Nexus
+    C->>N: GET /conversations/{id}/messages
+    N-->>C: messages (newest page), complete, position "57.0"
+    Note over C: Keep the position with the messages
+    N-->>C: event conversations {ids: [id]}
+    C->>N: GET /conversations/{id}/changes?after=57.0
+    N-->>C: messages, position "60.0", hasMore false, reset false
+    Note over C: Replace by ID, keep the new position
+    C->>N: GET /conversations/{id}/messages?before=12
+    N-->>C: the page before, complete true
+```
+
+Take in an answer of `changes` like this:
+
+```mermaid
+flowchart TD
+    A[Answer of changes] --> R{reset?}
+    R -- yes --> D[Drop the messages and threads of this conversation] --> P[Read the newest page again]
+    R -- no --> E[For each message]
+    E --> T{threadId?}
+    T -- none --> M[Conversation: replace or add by ID]
+    T -- "a message" --> H[That thread, if it is open or kept: replace or add by ID]
+    M --> F[Drop messages up to visibleAfter]
+    H --> F
+    F --> K[Keep the new position]
+    K --> MORE{hasMore?}
+    MORE -- yes --> A2[Ask again at once from the new position] --> A
+    MORE -- no --> DONE[Done until the next event]
+```
+
+- **The position is a text of the server.** Keep it exactly as given, never compute it. It belongs to one
+  conversation and one user.
+- **A change older than the oldest message shown** stays aside until the page with that message is read; it must
+  not make the history look complete.
+- **Threads:** `GET /conversations/{id}/threads/{root}/replies` gives the replies and `root`, the message they
+  answer, as it is now. Their changes come with the changes of the conversation; route them by `threadId`.
+- **404** on any of these: the conversation is gone, or the own user is no longer in it. Drop everything of it.
+
+```bash
+curl -s "$NEXUS_URL/api/v1/conversations/$ID/messages" -H "Authorization: Bearer $TOKEN" \
+  | jq '{complete, position, count: (.messages | length)}'
+curl -s "$NEXUS_URL/api/v1/conversations/$ID/changes?after=57.0" -H "Authorization: Bearer $TOKEN" \
+  | jq '{position, hasMore, reset, visibleAfter, ids: [.messages[].id]}'
+curl -s "$NEXUS_URL/api/v1/conversations/$ID/threads/$ROOT/replies" -H "Authorization: Bearer $TOKEN"
+```
+
+```js
+class FollowedConversation {
+  messages = new Map(); // ID → message, of the conversation itself
+  threads = new Map(); // ID of the root → Map of its replies, for threads that are kept
+  position = null;
+  complete = false;
+
+  constructor(server, token, id) {
+    Object.assign(this, { server, token, id });
+  }
+
+  async open() {
+    const page = await nexus(this.server, 'GET', `/conversations/${this.id}/messages`, { token: this.token });
+    this.messages = new Map(page.messages.map((message) => [message.id, message]));
+    this.threads.clear();
+    this.position = page.position;
+    this.complete = page.complete;
+  }
+
+  /** After the event `conversations` names it, or after coming back. One at a time. */
+  async catchUp() {
+    if (this.position === null) return this.open();
+    for (;;) {
+      const path = `/conversations/${this.id}/changes?after=${encodeURIComponent(this.position)}`;
+      const answer = await nexus(this.server, 'GET', path, { token: this.token });
+      if (answer.reset) return this.open();
+      for (const message of answer.messages) {
+        const into = message.threadId === null ? this.messages : this.threads.get(message.threadId);
+        into?.set(message.id, message);
+        if (this.threads.has(message.id)) this.root(message); // The message of a thread changed.
+      }
+      for (const [id, message] of this.messages) {
+        if (message.sequence <= answer.visibleAfter) this.messages.delete(id);
+      }
+      this.position = answer.position;
+      if (!answer.hasMore) return;
+    }
+  }
+
+  async older() {
+    const oldest = Math.min(...[...this.messages.values()].map((message) => message.sequence));
+    const page = await nexus(this.server, 'GET', `/conversations/${this.id}/messages?before=${oldest}`, {
+      token: this.token,
+    });
+    for (const message of page.messages) {
+      if (!this.messages.has(message.id)) this.messages.set(message.id, message); // A newer change wins.
+    }
+    this.complete = page.complete;
+  }
+
+  root(message) {} // Show the new state of the message of an open thread.
+}
+```
+
+### Sending and editing
+
+A message the person has sent must not get lost or come twice, whatever the network does.
+
+```mermaid
+sequenceDiagram
+    participant P as Person
+    participant C as Your client
+    participant N as Nexus
+    P->>C: Presses Send
+    Note over C: Choose requestId now; keep text, files and requestId in the outbox
+    C->>N: POST /conversations/{id}/messages (requestId, text)
+    N--xC: no answer
+    C->>N: the same request again
+    N-->>C: 201 the message (sent once)
+    Note over C: Remove it from the outbox, show the message
+    P->>C: Edits it
+    C->>N: PATCH …/messages/{m} (text, expectedContentRevision 1)
+    alt Nobody changed it meanwhile
+        N-->>C: the message, contentRevision 2
+    else Changed elsewhere
+        N-->>C: 409 edit-conflict, message as it is now
+        Note over C: Show it, keep the person's draft; they decide and save again
+    end
+```
+
+- **Files** are uploaded first (`POST …/attachments`), then sent with the message by their IDs. Upload before the
+  person presses Send if you like; uploads not sent are removed after a day.
+- A send in the outbox **should survive a restart** of the client: keep it on disk with its `requestId`, and send it
+  again at the next start. Do not choose a new ID.
+- `request-id-reused` means a bug: the ID was used for another message.
+
+```bash
+REQUEST=$(uuidgen)   # Once, when the person presses Send; the same for every repeat.
+curl -s -X POST "$NEXUS_URL/api/v1/conversations/$ID/messages" -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d "{\"requestId\":\"$REQUEST\",\"text\":\"See you at ten.\"}"
+
+curl -s -X PATCH "$NEXUS_URL/api/v1/conversations/$ID/messages/$MESSAGE" -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"text":"See you at half past ten.","expectedContentRevision":1}'
+```
+
+```js
+/** The outbox keeps what the person sent until the server has it, also across restarts. */
+async function send(server, token, outbox, conversation, text, attachments = []) {
+  const item = { requestId: crypto.randomUUID(), conversation, text, attachments };
+  await outbox.add(item); // On disk, before the first attempt.
+  return deliver(server, token, outbox, item);
+}
+
+async function deliver(server, token, outbox, item) {
+  const { requestId, conversation, text, attachments } = item;
+  const body = attachments.length > 0 ? { requestId, text, attachments } : { requestId, text };
+  const message = await nexus(server, 'POST', `/conversations/${conversation}/messages`, { token, body });
+  await outbox.remove(requestId);
+  return message;
+}
+
+/** @returns the saved message, or the current one with `conflict: true` while the draft stays. */
+async function edit(server, token, conversation, message, draft) {
+  try {
+    const body = { text: draft, expectedContentRevision: message.contentRevision };
+    return await nexus(server, 'PATCH', `/conversations/${conversation}/messages/${message.id}`, { token, body });
+  } catch (error) {
+    if (error instanceof NexusError && error.type === `${urn}edit-conflict`) {
+      return { ...error.body.message, conflict: true };
+    }
+    throw error;
+  }
+}
+```
+
+At every start, deliver what waits: `for (const item of await outbox.all()) await deliver(server, token, outbox, item);`.
+
+### Away and back
+
+Networks drop, computers sleep, phones put apps to the background. Nothing is lost on the server; the client only has
+to ask again.
+
+```mermaid
+flowchart TD
+    W[Away: no stream] --> B[Back: network, wake, foreground]
+    B --> O[Open the stream with the same stream ID]
+    O --> S[sync]
+    S --> C1[GET /calls/current: a call that rang may be over]
+    S --> C2["GET /calls: newMissed"]
+    S --> C3[GET /conversations]
+    S --> C4["changes?after= the kept position of an open conversation"]
+    S --> C5[Send what waits in the outbox]
+```
+
+- **While away, stop presenting a call** once its `secondsLeft` is over: nobody else tells you.
+- **A kept position stays valid** across reconnects and restarts of the client. If the view changed meanwhile, for
+  example the person cleared the history on another device, `changes` answers `reset`.
+- A device that cannot hold a stream can be woken: see [Wakes](#wakes).
+
+```js
+// Network back, computer awake, app in the foreground again:
+window.addEventListener('online', () => restartStream()); // The same stream ID; do not wait 12 seconds.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') restartStream();
+});
+// After the stream's sync: GET /calls/current, GET /calls (newMissed), GET /conversations,
+// catchUp() of the open conversations, then deliver the outbox.
+```
+
+### What a client keeps
+
+| What | Keep | Where | Until |
+|---|---|---|---|
+| Address of the server | must | Settings | The person removes the server |
+| Token | must | The secret store of the system; not in backups | `401 sign-in-required`, or signing out |
+| Own user ID and device ID (`GET /me`) | must | With the address | Signing out |
+| Stream ID | should | Memory | The end of this run of the client |
+| Highest revision seen | must | Memory | `sync` (then accept the next state as it comes) |
+| `settingsVersion` and the settings | should | Disk | A different `settingsVersion` |
+| `features` of the account | must | Memory, disk may | The next `GET /account` |
+| Current call | must | Memory only | The next situation |
+| Link to the meeting, media credentials | must not | Memory only, never a log | Use, or the end of the call |
+| List of conversations | should | Memory, disk may | The next `GET /conversations` |
+| Messages of a conversation, with its `position` | should for the open one; may for others | Memory; disk may, always together with the position | `reset`, `visibleAfter`, `404` |
+| Outbox: unsent messages with `requestId`, text and file IDs | must | Disk should | The answer of the server |
+| Draft of a message or an edit, and `contentRevision` it began from | should | Memory, disk may | Sent, or given up |
+| Pictures of people, by `picture` version | may | Disk | Never changes for a version; drop when unused |
+| Downloaded files | may | Disk, only with the person's consent | The person's choice; a deleted message |
+| Version of the server (`GET /version`) | should | Memory | Every new connection |
+| One-time codes, passwords of mail | must not | Nowhere | Use them once |
+
+**Signing out, or `401 sign-in-required`:** delete the token and everything kept for this server and user, except
+the address if the person wants to sign in again.
+
+**What a client never needs to keep:** unread counts and the order of conversations (the server says them), the
+state of a call after its end (ask the history), the events themselves.
+
+### Staying compatible and up to date
+
+Servers and clients are updated by different people at different times. A client should notice early, and explain
+itself.
+
+```mermaid
+flowchart TD
+    S[Every new connection] --> V[GET /version]
+    V --> SAME{Same major.minor as built for?}
+    SAME -- yes --> OK[Work normally]
+    SAME -- "server older" --> OLD[Work; hide what answers 404 without a type of Nexus]
+    SAME -- "server newer" --> TRY[Work, and watch for 410 client-too-old]
+    TRY -- "410 client-too-old" --> UP[Say: Update this app. Stop the requests that failed]
+    ANY[Any request] -- "410 client-too-old" --> UP
+```
+
+- **`410 client-too-old`** is the server's answer to a request in a form it no longer knows. Do not repeat it. Say
+  that the client must be updated, and keep working where requests still succeed.
+- **`404` without a type of Nexus** means that the server does not know this request: an older server. Hide the
+  function.
+- **Unknown fields, states and events** come with newer servers: ignore them (see [What may change](#what-may-change)).
+- **A page that stays open for days,** like an installed web app, should compare `version` and `commit` at every new
+  connection with those it started with, and reload when they differ: the server has been updated.
+- **Where updates come from** is up to the client: a store, a release page, or what the organisation hands out. The
+  [changelog](../CHANGELOG.md) names every change of the API at the top of a release.
+
+```js
+let startedWith = null;
+/** At every new connection. */
+async function stillCompatible(server) {
+  const { version, commit } = await (await fetch(`${server}/version`, { redirect: 'error' })).json();
+  startedWith ??= { version, commit };
+  if (version !== startedWith.version || commit !== startedWith.commit) return 'server-updated';
+  const [major, minor] = version.split('.').map(Number);
+  return major === BUILT_FOR.major && minor === BUILT_FOR.minor ? 'fits' : 'check';
+}
+
+// Anywhere: a request in a form the server no longer knows.
+try {
+  await nexus(server, 'GET', `/conversations/${id}/messages`, { token });
+} catch (error) {
+  if (error instanceof ClientTooOld) showUpdateNotice(); // Do not repeat the request.
+  else throw error;
+}
+```
 
 ## A call from beginning to end
 
@@ -1039,9 +1606,7 @@ stateDiagram-v2
 | A changing network | Open a new stream with the same stream ID at once, instead of waiting for 12 seconds of silence |
 
 **An app is often newer or older than the server,** because every organisation
-updates when it wants. `GET /version` names the version of the server. A `404`
-without a type of Nexus means that the server does not know this request: hide
-the function and go on.
+updates when it wants: see [Staying compatible and up to date](#staying-compatible-and-up-to-date).
 
 ## What may change
 
@@ -1085,3 +1650,9 @@ The [changelog](../CHANGELOG.md) names every change.
 - [ ] Unknown fields, states, types of calls and events do no harm.
 - [ ] `ring.sound` is respected.
 - [ ] Before signing out the last device, the person is told.
+- [ ] The version of the server is checked at the first contact and after every new connection.
+- [ ] `410 client-too-old` says that the client must be updated, and is not repeated.
+- [ ] The `position` of a conversation is kept as given, and `reset` reads the newest page again.
+- [ ] Changes are routed by `threadId`; messages up to `visibleAfter` are dropped.
+- [ ] A message in the outbox keeps its `requestId` across failures and restarts.
+- [ ] An edit sends `expectedContentRevision`; after `edit-conflict` the person's draft stays.
