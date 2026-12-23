@@ -13,9 +13,11 @@ ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled
 
 # ---- the web client --------------------------------------------------------------------------
 FROM --platform=${BUILDPLATFORM:-linux} ${NODE_IMAGE} AS client
-WORKDIR /src
+# The folders as in the repository: the build reads the version from src/Directory.Build.props.
+WORKDIR /src/Meety.Nexus.Web
 COPY src/Meety.Nexus.Web/package.json src/Meety.Nexus.Web/package-lock.json src/Meety.Nexus.Web/.npmrc ./
 RUN npm ci --no-audit
+COPY src/Directory.Build.props /src/
 COPY src/Meety.Nexus.Web/ ./
 RUN npx tsc -b && npx vite build --outDir /out/client --emptyOutDir
 
