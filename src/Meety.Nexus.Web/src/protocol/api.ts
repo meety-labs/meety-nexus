@@ -91,6 +91,11 @@ export class ApiError extends Error {
   get signedOut() {
     return this.status === 401;
   }
+
+  /** The desktop app takes answers up to a size: the same request gets the same refusal. */
+  get tooLarge() {
+    return this.type === 'urn:meety-nexus:answer-too-large';
+  }
 }
 
 export interface ApiOptions {
@@ -385,12 +390,18 @@ export class Api {
   /** The newest page, or `before` a sequence, or the changes `since` a version. */
   async messages(
     id: string,
-    { before, since, thread }: { before?: number; since?: number; thread?: string | null } = {},
+    {
+      before,
+      since,
+      thread,
+      limit,
+    }: { before?: number; since?: number; thread?: string | null; limit?: number } = {},
     signal?: AbortSignal,
   ): Promise<MessagePage> {
     const parts = [
       thread ? `thread=${encodeURIComponent(thread)}` : '',
       before !== undefined ? `before=${before}` : since !== undefined ? `since=${since}` : '',
+      limit !== undefined ? `limit=${limit}` : '',
     ].filter(Boolean);
     const query = parts.length > 0 ? `?${parts.join('&')}` : '';
     return valid(

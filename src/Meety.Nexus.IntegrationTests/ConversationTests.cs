@@ -264,6 +264,44 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Equal(Problems.InvalidConversation, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?limit=500")).Type);
     }
 
+    /// <summary>An emoji is two characters and twelve bytes in JSON: 200 messages of 4000 would be 4.8 MB, more than the desktop app takes.</summary>
+    [Fact]
+    public async Task EscapedText_NeverMakesAnAnswerTooLarge_AndNothingIsLost()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
+        await PostgresServer.ExecuteAsync(scene.Connection, $"""
+            INSERT INTO messages (id, conversation_id, sequence, author_id, request_id, kind, text, created_at, changed_in, replies)
+            SELECT gen_random_uuid(), '{id}', n, '{scene.Alice.User}', gen_random_uuid(), 'text', repeat('😀', 2000), now(), n + 1, 0
+            FROM generate_series(1, 200) AS n;
+            UPDATE conversations SET last_sequence = 200, version = 201 WHERE id = '{id}';
+            """);
+
+        List<long> seen = [];
+        JsonElement page;
+        string at = $"/api/v1/conversations/{id}/messages?limit=100";
+        do
+        {
+            page = (await scene.Bob.GetAsync(at)).Body;
+            Assert.InRange(page.GetRawText().Length, 1, 2 * 1024 * 1024 + 1024);
+            JsonElement messages = page.GetProperty("messages");
+            Assert.InRange(messages.GetArrayLength(), 1, 99);
+            seen.InsertRange(0, messages.EnumerateArray().Select(message => message.GetProperty("sequence").GetInt64()));
+            at = $"/api/v1/conversations/{id}/messages?limit=100&before={seen[0]}";
+        }
+        while (!page.GetProperty("complete").GetBoolean());
+
+        Assert.Equal([.. Enumerable.Range(1, 200).Select(number => (long)number)], seen);
+
+        // Changes that do not fit are too many: the client loads the newest page.
+        JsonElement tooLarge = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=0")).Body;
+        Assert.Equal((false, 0), (tooLarge.GetProperty("complete").GetBoolean(), tooLarge.GetProperty("messages").GetArrayLength()));
+        JsonElement few = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=191&limit=10")).Body;
+        Assert.Equal((true, 10), (few.GetProperty("complete").GetBoolean(), few.GetProperty("messages").GetArrayLength()));
+        JsonElement tooMany = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=190&limit=10")).Body;
+        Assert.Equal((false, 0), (tooMany.GetProperty("complete").GetBoolean(), tooMany.GetProperty("messages").GetArrayLength()));
+    }
+
     [Fact]
     public async Task Owners_ManageTheGroup_AndItOutlivesThem()
     {

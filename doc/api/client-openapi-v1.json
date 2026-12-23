@@ -3934,7 +3934,7 @@
           "ConversationEndpoints"
         ],
         "summary": "Messages of a conversation",
-        "description": "Without parameters the newest page; with `before` the page before a sequence; with `since` every message that has changed since a version, also edits and deletions. Messages of the conversation only; with `thread` the message with that ID and its replies instead.",
+        "description": "Without parameters the newest page; with `before` the page before a sequence; with `since` every message that has changed since a version, also edits and deletions; `limit` counts changes too, by default up to 200. An answer stays below 2 MiB, with fewer messages if need be. Messages of the conversation only; with `thread` the message with that ID and its replies instead.",
         "operationId": "Messages",
         "parameters": [
           {

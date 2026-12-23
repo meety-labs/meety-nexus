@@ -24,6 +24,9 @@ All notable changes are recorded here. The format follows
 
 - `Location` of a new conversation, message or file is its address from the root of the server; for messages and files
   it was wrong when resolved against the request.
+- An answer with messages stays below 2 MiB, so the desktop app (4 MiB) takes every page, also of long text full of
+  emoji; `limit` counts changes too. The web client no longer repeats a request whose answer the desktop app found
+  too large: it asks for a smaller page or the newest page instead.
 - The API description declares uploads and downloads as raw bytes of any type, with `Range`, `If-Range`,
   `If-None-Match`, `206`, `304` and `416`, and that `text` may be left out of a message with files.
 - In the web client, more than three files chosen at once could be refused in the desktop app, and the message sent

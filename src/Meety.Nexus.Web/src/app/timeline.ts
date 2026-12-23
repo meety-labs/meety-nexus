@@ -35,6 +35,9 @@ export interface TimelineState {
   editFiles: readonly DraftFile[];
 }
 
+/** When the desktop app cannot take a whole page. */
+const smallPage = 10;
+
 const emptyTimeline: TimelineState = {
   messages: [],
   loaded: false,
@@ -166,13 +169,20 @@ export class Timeline {
     let page: MessagePage;
     let first = since === null;
     if (since === null) {
-      page = await this.#api.messages(this.#id, { thread }, signal);
+      page = await this.#page({ thread }, signal);
     } else {
-      page = await this.#api.messages(this.#id, { since, thread }, signal);
-      if (!page.complete) {
+      const changes = await this.#api
+        .messages(this.#id, { since, thread }, signal)
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.tooLarge) return null;
+          throw error;
+        });
+      if (changes?.complete) {
+        page = changes;
+      } else {
         // Too many changes: the newest page again, without the older ones.
         first = true;
-        page = await this.#api.messages(this.#id, { thread }, signal);
+        page = await this.#page({ thread }, signal);
       }
     }
     if (signal.aborted) return true;
@@ -202,10 +212,20 @@ export class Timeline {
     if (before === null || !pages.older) return;
     const { generation } = pages;
     const signal = AbortSignal.any([this.#paging.signal, this.#life.signal]);
-    const page = await this.#api.messages(this.#id, { before, thread: this.#thread }, signal);
+    const page = await this.#page({ before, thread: this.#thread }, signal);
     if (signal.aborted || !pages.olderPage(this.#replies(page), generation, before)) return;
     this.#took(page);
     this.#set({ messages: this.#shown(), older: pages.older });
+  }
+
+  /** A page; one the desktop app cannot take comes again with fewer messages. */
+  async #page(query: { before?: number; thread: string | null }, signal: AbortSignal) {
+    try {
+      return await this.#api.messages(this.#id, query, signal);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.tooLarge)) throw error;
+      return this.#api.messages(this.#id, { ...query, limit: smallPage }, signal);
+    }
   }
 
   /** Files for the next message: uploaded at once. */

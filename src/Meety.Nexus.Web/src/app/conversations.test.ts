@@ -69,7 +69,7 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 function fakeApi() {
   const calls = {
     lists: 0,
-    pages: [] as { before?: number; since?: number }[],
+    pages: [] as { before?: number; since?: number; limit?: number }[],
     sent: [] as { requestId: string; text: string }[],
     read: [] as number[],
     cleared: [] as number[],
@@ -93,7 +93,7 @@ function fakeApi() {
       answers.details instanceof ApiError
         ? Promise.reject(answers.details)
         : Promise.resolve(answers.details),
-    messages: (_id: string, query: { before?: number; since?: number } = {}) => {
+    messages: (_id: string, query: { before?: number; since?: number; limit?: number } = {}) => {
       calls.pages.push(query);
       const next = answers.pages.shift() ?? { messages: [], version: 0, complete: true };
       return next instanceof ApiError ? Promise.reject(next) : Promise.resolve(next);
@@ -321,6 +321,38 @@ test('an open conversation catches up with what has changed, also with old messa
   expect(calls.pages.slice(-2)).toEqual([{ since: 9, thread: null }, { thread: null }]);
   expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([300]);
   expect(state()?.open?.older).toBe(true);
+});
+
+test('an answer too large for the desktop app is not asked for again unchanged', async () => {
+  const { conversations, calls, answers, state } = start();
+  const tooLarge = () => new ApiError(502, 'urn:meety-nexus:answer-too-large');
+  conversations.follow(1);
+  answers.pages.push(tooLarge(), {
+    messages: [message(41), message(50)],
+    version: 50,
+    complete: false,
+  });
+  conversations.open('c');
+  await settle();
+  expect(calls.pages).toEqual([{ thread: null }, { thread: null, limit: 10 }]);
+  expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([41, 50]);
+
+  // Changes too large count as too many: the newest page again.
+  answers.pages.push(tooLarge(), { messages: [message(60)], version: 60, complete: false });
+  conversations.follow(2);
+  await settle();
+  expect(calls.pages.slice(-2)).toEqual([{ since: 50, thread: null }, { thread: null }]);
+  expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([60]);
+
+  // Even a small page too large: no more attempts until something changes.
+  answers.pages.push(tooLarge(), tooLarge(), tooLarge());
+  conversations.follow(3);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(calls.pages.slice(-3)).toEqual([
+    { since: 60, thread: null },
+    { thread: null },
+    { thread: null, limit: 10 },
+  ]);
 });
 
 test('messages go out in order, again with the same ID after a failure, and wait after a refusal', async () => {

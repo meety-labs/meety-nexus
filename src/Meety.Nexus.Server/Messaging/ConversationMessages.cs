@@ -15,7 +15,7 @@ public sealed partial class ConversationMessages(
     public const int PageSize = 50;
     public const int MaxPageSize = 100;
 
-    /// <summary>Changes in one answer; with more the client loads the newest page anew.</summary>
+    /// <summary>Changes in one answer unless the client asks for fewer; with more it loads the newest page anew.</summary>
     public const int MaxChanges = 200;
 
     /// <summary>The newest page, or the page before a sequence, or the changes since a version: of the messages of the
@@ -23,11 +23,12 @@ public sealed partial class ConversationMessages(
     /// <returns><see cref="ConversationOutcome.NotFound"/> if the own user is not a member,
     /// <see cref="ConversationOutcome.MessageNotFound"/> if the thread is not a visible message of the conversation.</returns>
     public Task<(ConversationOutcome Outcome, MessagePage? Page)> MessagesAsync(
-        SignedInDevice device, Guid id, Guid? thread, long? before, long? since, int limit, CancellationToken cancellationToken)
+        SignedInDevice device, Guid id, Guid? thread, long? before, long? since, int? limit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
         Guid me = device.User.Id;
-        limit = Math.Clamp(limit, 1, MaxPageSize);
+        int changes = Math.Clamp(limit ?? MaxChanges, 1, MaxChanges);
+        int size = Math.Clamp(limit ?? PageSize, 1, MaxPageSize);
         return access.ReadAsync<(ConversationOutcome, MessagePage?)>(async database =>
         {
             // One snapshot: the version and the messages belong together.
@@ -71,9 +72,9 @@ public sealed partial class ConversationMessages(
             if (since is { } version)
             {
                 List<MessageView> changed = await MessageViews.Of(database, visible.Where(message => message.ChangedIn > version)
-                    .OrderBy(message => message.ChangedIn).Take(MaxChanges + 1))
+                    .OrderBy(message => message.ChangedIn).Take(changes + 1))
                     .ToListAsync(cancellationToken).ConfigureAwait(false);
-                return changed.Count > MaxChanges
+                return changed.Count > changes
                     ? (ConversationOutcome.Done, new MessagePage([], found.Version, Complete: false, rootView))
                     : (ConversationOutcome.Done, new MessagePage(
                         await MessageViews.CompleteAsync(database, me, [.. changed.OrderBy(message => message.Sequence)], cancellationToken)
@@ -87,12 +88,12 @@ public sealed partial class ConversationMessages(
             }
 
             // One more than asked for tells whether there are older ones.
-            List<MessageView> page = await MessageViews.Of(database, visible.OrderByDescending(message => message.Sequence).Take(limit + 1))
+            List<MessageView> page = await MessageViews.Of(database, visible.OrderByDescending(message => message.Sequence).Take(size + 1))
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             return (ConversationOutcome.Done, new MessagePage(
-                await MessageViews.CompleteAsync(database, me, [.. page.Take(limit).OrderBy(message => message.Sequence)], cancellationToken)
+                await MessageViews.CompleteAsync(database, me, [.. page.Take(size).OrderBy(message => message.Sequence)], cancellationToken)
                     .ConfigureAwait(false),
-                found.Version, Complete: page.Count <= limit, rootView));
+                found.Version, Complete: page.Count <= size, rootView));
         }, cancellationToken);
     }
 

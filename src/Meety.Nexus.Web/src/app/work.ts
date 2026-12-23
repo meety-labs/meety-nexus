@@ -1,6 +1,6 @@
 import { ApiError, waitAfter } from '../protocol';
 
-/** Until it succeeds. Only a refusal that another attempt cannot change ends it earlier. */
+/** Until it succeeds. Only a refusal that another attempt cannot change ends it earlier: an answer too large is thrown. */
 export async function repeat(
   signal: AbortSignal,
   random: () => number,
@@ -16,6 +16,9 @@ export async function repeat(
       }
       if (error.signedOut || error.status === 404) {
         return;
+      }
+      if (error.tooLarge) {
+        throw error;
       }
       await pause(Math.max(waitAfter(failures, random), error.retryAfter), signal);
     }

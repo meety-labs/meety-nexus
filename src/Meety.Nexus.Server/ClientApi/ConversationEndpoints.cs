@@ -4,6 +4,8 @@ using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Messaging;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
 
 namespace Meety.Nexus.Server.ClientApi;
 
@@ -170,7 +172,8 @@ public static class ConversationEndpoints
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         conversations.MapGet("/{id:guid}/messages", MessagesAsync).WithName("Messages").WithSummary("Messages of a conversation")
             .WithDescription("Without parameters the newest page; with `before` the page before a sequence; with `since` every message that "
-                + "has changed since a version, also edits and deletions. Messages of the conversation only; with `thread` the message "
+                + "has changed since a version, also edits and deletions; `limit` counts changes too, by default up to "
+                + $"{ConversationMessages.MaxChanges}. An answer stays below {AnswerBudget.Bytes / 1024 / 1024} MiB, with fewer messages if need be. Messages of the conversation only; with `thread` the message "
                 + "with that ID and its replies instead.")
             .Produces<MessagesAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
         conversations.MapPost("/{id:guid}/messages", SendAsync).RequireRateLimiting(ClientLimits.Messages)
@@ -305,7 +308,7 @@ public static class ConversationEndpoints
         Done(await conversations.RemoveMemberAsync(context.Device(), id, user, context.RequestAborted).ConfigureAwait(false));
 
     private static async Task<IResult> MessagesAsync(
-        Guid id, Guid? thread, long? before, long? since, int? limit, ConversationMessages messages, HttpContext context)
+        Guid id, Guid? thread, long? before, long? since, int? limit, ConversationMessages messages, IOptions<JsonOptions> json, HttpContext context)
     {
         if ((before is not null && since is not null) || before <= 0 || since < 0 || limit is < 1 or > ConversationMessages.MaxPageSize)
         {
@@ -313,9 +316,17 @@ public static class ConversationEndpoints
         }
 
         (ConversationOutcome outcome, MessagePage? page) = await messages
-            .MessagesAsync(context.Device(), id, thread, before, since, limit ?? ConversationMessages.PageSize, context.RequestAborted).ConfigureAwait(false);
-        return page is null ? Refused(outcome) : TypedResults.Ok(new MessagesAnswer(
-            [.. page.Messages.Select(Item)], page.Version, page.Complete, page.Root is { } root ? Item(root) : null));
+            .MessagesAsync(context.Device(), id, thread, before, since, limit, context.RequestAborted).ConfigureAwait(false);
+        if (page is null)
+        {
+            return Refused(outcome);
+        }
+
+        // Too large for one answer: the newest of a page, with older ones still to load; changes count as too many.
+        MessageItem? root = page.Root is { } shown ? Item(shown) : null;
+        (MessageItem[] kept, bool all) = AnswerBudget.Newest([.. page.Messages.Select(Item)], root, json.Value.SerializerOptions);
+        return TypedResults.Ok(all ? new MessagesAnswer(kept, page.Version, page.Complete, root)
+            : new MessagesAnswer(since is null ? kept : [], page.Version, Complete: false, root));
     }
 
     private static async Task<IResult> SendAsync(
