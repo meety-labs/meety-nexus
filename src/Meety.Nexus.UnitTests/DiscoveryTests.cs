@@ -79,7 +79,9 @@ public sealed class DiscoveryTests
 
         Assert.Equal("https://mirror.example.com/desktop", desktop.Releases);
         Assert.Empty(desktop.Downloads);
-        Assert.Null(DiscoveryDocument.Of(Identity, "https://nexus.example.com", new DiscoveryOptions { Desktop = { Official = false } }).Clients.Desktop);
+        // What the build needs is said also without the official files.
+        DiscoveryDocument.DesktopPart bare = DiscoveryDocument.Of(Identity, "https://nexus.example.com", new DiscoveryOptions { Desktop = { Official = false } }).Clients.Desktop!;
+        Assert.Equal((ClientReleases.DesktopMinimum?.ToString(), null, 0), (bare.Minimum, bare.Releases, bare.Downloads.Count));
     }
 
     [Theory]
@@ -127,6 +129,10 @@ public sealed class DiscoveryTests
         string source = File.ReadAllText(Path.Combine(Root(), "src", "Meety.Nexus.Web", "src", "protocol", "discovery.ts"));
         Assert.Equal(ClientContract.Current, Regex.Match(source, @"export const contract = '([0-9.]+)'").Groups[1].Value);
         Assert.Equal(0, ClientContract.Compare(ClientContract.Oldest));
+        // The server is never older than the contract it speaks: its major.minor is the contract or newer.
+        int[] server = [.. ComponentIdentity.Current.Version.Split('.', '-').Take(2).Select(part => int.Parse(part, System.Globalization.CultureInfo.InvariantCulture))];
+        int[] contract = [.. ClientContract.Current.Split('.').Select(part => int.Parse(part, System.Globalization.CultureInfo.InvariantCulture))];
+        Assert.True(server[0] > contract[0] || (server[0] == contract[0] && server[1] >= contract[1]), $"{ComponentIdentity.Current.Version} is older than contract {ClientContract.Current}");
         Assert.Equal(0, ClientContract.Compare(ClientContract.Current));
     }
 

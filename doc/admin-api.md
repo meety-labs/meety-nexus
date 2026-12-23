@@ -195,13 +195,13 @@ A user looks like this:
 
 | Request | Answer | Problems |
 |---|---|---|
-| `GET /status` | `server`, `database`, `accounts`, `calls`, `meety`, `mail`, `conversations` (with `groupsWithoutOwner` and `withoutMembers`: left by accounts deleted before 0.4.9). A part that is `null` could not be determined | |
+| `GET /status` | `server`, `database`, `accounts`, `calls`, `meety`, `mail`, `conversations` (with `groupsWithoutOwner` and `withoutMembers`: left by accounts deleted before 0.5.0). A part that is `null` could not be determined | |
 | `POST /mail/test` | `address` → `failure`: why the mail server has not taken the mail, or `null` | `invalid-email`, `switched-off` |
 | `GET /audit` | `records`, `more`. The newest first, 50 at a time. `from`, `to`, `action`, `user` choose, `before` continues with older ones | `invalid-search` |
 
 ```json
 {
-  "server": { "version": "0.4.8", "commit": "d3b54d1bb9", "startedAt": "2026-12-11T06:36:19.574+00:00", "ready": true,
+  "server": { "version": "0.5.0", "commit": "d3b54d1bb9", "startedAt": "2026-12-11T06:36:19.574+00:00", "ready": true,
     "processorPercent": 0.4, "memoryBytes": 213561344, "memoryLimitBytes": null, "openStreams": 2 },
   "database": { "answerMilliseconds": 0.3, "version": "18.7", "sizeBytes": 8992447,
     "connections": 3, "maxConnections": 100, "checkedAt": "2026-12-11T06:37:26.027+00:00" },

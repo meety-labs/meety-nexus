@@ -143,9 +143,9 @@ export interface ConversationStatus {
   groups: number;
   /** All conversations between two people. */
   direct: number;
-  /** Groups with members but no owner: left behind by deleted accounts before 0.4.9. Nobody can add members, rename them or make somebody owner. */
+  /** Groups with members but no owner: left behind by deleted accounts before 0.5.0. Nobody can add members, rename them or make somebody owner. */
   groupsWithoutOwner: number;
-  /** Conversations that nobody can read any more, with their messages and files: left behind when the accounts of all members were deleted before 0.4.9. Nothing removes them on its own. */
+  /** Conversations that nobody can read any more, with their messages and files: left behind when the accounts of all members were deleted before 0.5.0. Nothing removes them on its own. */
   withoutMembers: number;
 }
 

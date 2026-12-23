@@ -6,8 +6,24 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-**Clients have to be updated:** messages are read in another way, and edits name the revision they began from.
-Clients of earlier versions get `410 client-too-old` when they read messages, and their edits are refused.
+## [0.5.0] - 2026-12-23
+
+Messages are read and edited in a new way, a discovery document tells clients whether they fit, and removed accounts,
+photo locations and push for messages come along. Tested with Meety 0.4.3 and PostgreSQL 18.
+
+**Clients have to be updated:** messages are read on new routes, and edits name the revision they began from.
+Clients of 0.4 get `410 client-too-old` when they read messages, and their edits are refused; calls keep working.
+The web client and Nexus Admin come with the server. `@meety-labs/nexus-client` 0.5.0 is part of this release, and
+Meety Nexus Desktop 0.2.0 is the first Desktop for it: Desktop 0.1.x shows calls but no messages with this server.
+
+**This release adds tables, so make a backup first.** Going back to 0.4.8 needs it. That also concerns installations
+that follow `latest`.
+
+Updating from 0.4.8, in this order: make the [backup](doc/deployment.md#update), take the files of the installation of
+this version (`git pull`), set `NEXUS_VERSION=0.5.0` and start it; then tell the people who use Desktop to update to
+0.2.0, which the server names in `/.well-known/meety-nexus`. No setting has to change, and Meety 0.4.x stays: Nexus
+0.5 begins its family before Meety does. `backup.sh` saves its sets in a new layout (see below). Open pages of Nexus
+say that they should be reloaded.
 
 ### Changed
 
@@ -26,7 +42,6 @@ Clients of earlier versions get `410 client-too-old` when they read messages, an
   their record while the store was listed.
 - Repeating a send with the same request ID answers with the message as it is now, also after an edit, and deleted
   after a deletion, instead of `request-id-reused` and `message-not-found`.
-
 - A deleted account stays as Removed user: its messages and reactions keep their author, with `removed: true`, the name
   `Removed user` and an empty login name, instead of no author. It leaves its groups and stays in its direct
   conversations, which can be read but no longer written in (`person-removed`). Name, login name, e-mail, picture,

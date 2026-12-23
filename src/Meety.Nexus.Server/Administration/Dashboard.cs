@@ -24,10 +24,10 @@ public sealed record Status(
 
 /// <param name="Groups">All groups.</param>
 /// <param name="Direct">All conversations between two people.</param>
-/// <param name="GroupsWithoutOwner">Groups with members but no owner: left behind by deleted accounts before 0.4.9. Nobody
+/// <param name="GroupsWithoutOwner">Groups with members but no owner: left behind by deleted accounts before 0.5.0. Nobody
 /// can add members, rename them or make somebody owner.</param>
 /// <param name="WithoutMembers">Conversations that nobody can read any more, with their messages and files: left behind when
-/// the accounts of all members were deleted before 0.4.9. Nothing removes them on its own.</param>
+/// the accounts of all members were deleted before 0.5.0. Nothing removes them on its own.</param>
 public sealed record ConversationStatus(int Groups, int Direct, int GroupsWithoutOwner, int WithoutMembers);
 
 /// <param name="On">A mail server is set.</param>

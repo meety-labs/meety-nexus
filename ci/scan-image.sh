@@ -7,7 +7,7 @@
 # The scanner gets the image as a file. It must not get the socket of Docker, which would let it control
 # the whole computer, and its image is named by its digest, so that nobody can exchange it.
 #
-# Usage: ci/scan-image.sh IMAGE    for example russlank/meety-nexus:0.4.8. Needs Docker and the internet.
+# Usage: ci/scan-image.sh IMAGE    for example russlank/meety-nexus:0.5.0. Needs Docker and the internet.
 set -euo pipefail
 
 scanner="anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"

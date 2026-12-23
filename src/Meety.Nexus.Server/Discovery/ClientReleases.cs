@@ -6,11 +6,11 @@ public static class ClientReleases
 {
     public const string DesktopReleases = "https://github.com/russlank/meety-nexus-desktop/releases";
 
-    /// <summary>The oldest Desktop that speaks <see cref="ClientContract.Oldest"/>. <c>null</c> until it is released.</summary>
-    public static readonly ClientVersion? DesktopMinimum;
+    /// <summary>The oldest Desktop that speaks <see cref="ClientContract.Oldest"/>.</summary>
+    public static readonly ClientVersion? DesktopMinimum = new ClientVersion(0, 2, 0);
 
-    /// <summary>The Desktop that this release was tested with. <c>null</c> until it is released.</summary>
-    public static readonly ClientVersion? DesktopRecommended;
+    /// <summary>The Desktop that this release was tested with.</summary>
+    public static readonly ClientVersion? DesktopRecommended = new ClientVersion(0, 2, 0);
 
     /// <summary>The files of an official release of Desktop, as its release workflow names them.</summary>
     public static IReadOnlyList<DownloadOptions> DesktopDownloads(ClientVersion version)

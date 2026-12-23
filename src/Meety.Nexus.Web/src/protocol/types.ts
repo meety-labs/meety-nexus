@@ -10,7 +10,7 @@ import type {
   MessageKind,
 } from './generated';
 
-/** Servers before 0.4.9 do not say whether they remove the location from photos, and do not; nor do
+/** Servers before 0.5.0 do not say whether they remove the location from photos, and do not; nor do
  * they notify of messages. */
 export type OwnAccount = Omit<AccountAnswer, 'removesPhotoLocation' | 'notifiesMessages'> & {
   removesPhotoLocation?: boolean;

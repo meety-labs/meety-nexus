@@ -32,7 +32,7 @@ folder of the installation, `deploy/compose`.
 
 ```console
 $ ./nexus status
-Nexus     0.4.8 (d3b54d1bb9), since 2026-12-11 06:36 UTC, ready
+Nexus     0.5.0 (d3b54d1bb9), since 2026-12-11 06:36 UTC, ready
 Database  PostgreSQL 18.7, 8 MB, 3 of 100 connections
 Accounts  2 users, 0 disabled, 2 devices, 1 connected
 Calls     0 now, 2 in the last 24 hours
@@ -71,7 +71,7 @@ Mail      last sent 2026-12-11 06:30 UTC
 
 | Command | Effect |
 |---|---|
-| `status` | State of the server, the database, calls, Meety, mail and conversations. It names groups without owner and conversations without members that accounts deleted before 0.4.9 left behind |
+| `status` | State of the server, the database, calls, Meety, mail and conversations. It names groups without owner and conversations without members that accounts deleted before 0.5.0 left behind |
 | `mail test <address>` | Sends a test mail now, and says what is wrong if the mail server does not take it |
 | `revoke-all --yes` | Signs out all devices of all users, withdraws all codes and invitations, and ends all calls |
 | `cleanup [--yes]` | After restoring a backup: shows, or removes, temporary data from before the last start |
@@ -120,7 +120,7 @@ still has them; the others show as lost.
 20 3 * * * /opt/meety-nexus/deploy/compose/backup.sh >>/var/log/nexus-backup.log 2>&1
 ```
 
-Sets of versions before 0.4.9 are single files such as `backups/2026-12-11-0320.dump`. `backup.sh` leaves them
+Sets of versions before 0.5.0 are single files such as `backups/2026-12-11-0320.dump`. `backup.sh` leaves them
 alone: delete them when you no longer need them.
 
 - **Copy the folder to another machine.** A backup on the same disk does not

@@ -479,14 +479,15 @@ docker compose up -d --wait
 
 | `NEXUS_VERSION` | Follows |
 |---|---|
-| `0.4.8` | Nothing. Recommended |
-| `0.4` | Every release of 0.4. They can change the tables, as 0.4.4 does. Only with backups that you have tried |
+| `0.5.0` | Nothing. Recommended |
+| `0.5` | Every release of 0.5. They can change the tables. Only with backups that you have tried |
 | `latest` | Every release. Only with backups that you have tried |
 
 ### Which Meety
 
 **Take the same first two numbers:** every Nexus 0.4.x works with every Meety 0.4.x.
-The last number may differ.
+The last number may differ. Nexus 0.5 begins its family before Meety does: until there is a Meety 0.5, take
+Meety 0.4.x with Nexus 0.5.x (the integration with Meety did not change).
 
 - **Updating: Meety first, then Nexus.** With `compose.meety.yaml` both come
   together, unless `MEETY_IMAGE` is set.
@@ -496,6 +497,7 @@ Other pairs that were tried:
 
 | Nexus | Meety | Result |
 |---|---|---|
+| 0.5.0 | 0.4.3 | Works |
 | 0.1.0 | 0.4.0 | Works |
 | 0.4.2 | 0.4.1 | Works; meeting tabs stay open after leaving |
 | 0.4.0 | 0.3.2 | Calls work. [Clients that show the conversation themselves](client-api.md#with-a-client-of-your-own) do not |

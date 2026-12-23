@@ -106,7 +106,7 @@ export function SettingsView({
   onWakes?: (on: boolean) => void;
   /** The server offers messages: their sound can be chosen. */
   messages?: boolean;
-  /** Whether devices are notified of new messages; unknown to servers before 0.4.9. */
+  /** Whether devices are notified of new messages; unknown to servers before 0.5.0. */
   notifyMessages?: boolean;
   onNotifyMessages?: (on: boolean) => void;
   problem: string;

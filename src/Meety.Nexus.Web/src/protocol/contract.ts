@@ -107,7 +107,7 @@ export function isAccount(value: unknown): value is AccountAnswer {
     isTextOrNull(email) &&
     isTextOrNull(emailToConfirm) &&
     typeof showsPresence === 'boolean' &&
-    // Servers before 0.4.9 do not know it.
+    // Servers before 0.5.0 do not know it.
     (removesPhotoLocation === undefined || typeof removesPhotoLocation === 'boolean') &&
     (notifiesMessages === undefined || typeof notifiesMessages === 'boolean') &&
     isObject(features) &&

@@ -1099,7 +1099,7 @@ It stays open as long as the client can be called.
 | `sync` | `{}` | First event of every stream. Forgets the revision it knows and the answers it still waits for, and fetches `GET /calls/current` |
 | `call` | `{"revision":44}` | Fetches `GET /calls/current` if the number is higher than the one it knows |
 | `presence` | `{}` | Fetches `GET /presence`. Also after `sync`. Only servers whose `features` in `GET /account` contain `presence` send it |
-| `conversations` | `{"ids":["…"]}` or `{}` | Something has changed in these [conversations](#conversations) of the user: fetch the list, and the changes of an open conversation if it is among `ids`. Without `ids` (more than 16 changed at once, or servers before 0.4.9) any may have changed. Also after `sync` |
+| `conversations` | `{"ids":["…"]}` or `{}` | Something has changed in these [conversations](#conversations) of the user: fetch the list, and the changes of an open conversation if it is among `ids`. Without `ids` (more than 16 changed at once, or servers before 0.5.0) any may have changed. Also after `sync` |
 | `typing` | `{"conversation":"…","user":"…","thread":null}` | A member is [typing](#conversations) in a conversation, or in the thread of a message (`thread`). Show it for about 6 seconds; it repeats while they type |
 | `heartbeat` | `{}` | Nothing. It comes after 5 seconds without another event, so silence means that the connection is broken |
 

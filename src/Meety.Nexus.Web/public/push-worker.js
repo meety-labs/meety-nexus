@@ -31,7 +31,7 @@ async function show() {
   const signal = AbortSignal.timeout(lookupTime);
   const [found, news] = await Promise.all([
     describe(signal).catch(() => null),
-    // Servers before 0.4.9 do not know it.
+    // Servers before 0.5.0 do not know it.
     ask('/api/v1/devices/current/news', signal).then(
       ({ conversations }) => conversations,
       () => null,
