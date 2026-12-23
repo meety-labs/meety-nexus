@@ -314,6 +314,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
             (HttpMethod.Post, "files/sweep", new { dryRun = false, force = true }),
             (HttpMethod.Post, "files/quarantine/restore", null),
             (HttpMethod.Post, "files/quarantine/empty", null),
+            (HttpMethod.Put, "settings", new { newUsersRemovePhotoLocation = false }),
             (HttpMethod.Post, "session/confirmation", new { password = AdminPage.Password }),
             (HttpMethod.Put, "me/password", new { password = "another long password" }),
             (HttpMethod.Post, "session", new { name = "root", password = AdminPage.Password }),

@@ -79,7 +79,7 @@ public sealed record MessageView(
 }
 
 /// <summary>A file as members see it. <c>Available</c> is <c>false</c> once its bytes are lost: it is shown, not opened.</summary>
-public sealed record AttachmentView(Guid Id, string Name, string ContentType, long Size, int? Width, int? Height, bool Available);
+public sealed record AttachmentView(Guid Id, string Name, string ContentType, long Size, int? Width, int? Height, bool Available, bool? LocationRemoved = null);
 
 /// <summary>An emoji on a message: how many put it there, whether the own user did, and the first of them.</summary>
 public sealed record ReactionView(string Emoji, int Count, bool Mine, IReadOnlyList<Guid> Users);

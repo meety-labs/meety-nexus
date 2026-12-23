@@ -5,10 +5,11 @@ import { PersonAvatar } from './PersonAvatar';
 import { smallPicture } from './smallPicture';
 import { useAction, useLatest } from './useAction';
 
-/** The own account: picture, e-mail address, and whether contacts see the user connected. Shows
+/** The own account: picture, e-mail address, the location in photos, and whether contacts see the
+ * user connected. Shows
  * only what it is given. */
 function AccountView({
-  own: { user, email, emailToConfirm, showsPresence, features },
+  own: { user, email, emailToConfirm, showsPresence, removesPhotoLocation, features },
   canChange,
   onPicture,
   onGravatar,
@@ -23,6 +24,8 @@ function AccountView({
   emailProblem,
   onShowPresence,
   presenceProblem,
+  onRemovePhotoLocation,
+  photoProblem,
 }: {
   own: OwnAccount;
   canChange: boolean;
@@ -41,6 +44,8 @@ function AccountView({
   emailProblem: string;
   onShowPresence: (shows: boolean) => void;
   presenceProblem: string;
+  onRemovePhotoLocation: (remove: boolean) => void;
+  photoProblem: string;
 }) {
   const file = useRef<HTMLInputElement>(null);
   const waiting = emailToConfirm !== null && !editingEmail;
@@ -143,6 +148,22 @@ function AccountView({
           }
         />
       )}
+      {features.attachments && removesPhotoLocation !== undefined && (
+        <ItemRow
+          title="Remove location from photos"
+          labelFor="photo-location"
+          meta="JPEG, PNG and WebP. Other files are sent as they are."
+          trailing={
+            <Switch
+              id="photo-location"
+              checked={removesPhotoLocation}
+              disabled={!canChange}
+              onChange={({ target }) => onRemovePhotoLocation(target.checked)}
+            />
+          }
+          below={photoProblem && <ErrorMessage>{photoProblem}</ErrorMessage>}
+        />
+      )}
       {features.presence && (
         <ItemRow
           title="Show when I am connected"
@@ -221,6 +242,7 @@ export function Account({
   const picture = useAction();
   const email = useAction();
   const presence = useLatest();
+  const photo = useLatest();
   const [editingEmail, setEditingEmail] = useState(false);
   const send = async (file: Blob) => client.setPicture(await smallPicture(file));
 
@@ -243,6 +265,8 @@ export function Account({
       emailProblem={email.problem}
       onShowPresence={(shows) => void presence.run(() => client.showPresence(shows))}
       presenceProblem={presence.problem}
+      onRemovePhotoLocation={(remove) => void photo.run(() => client.removePhotoLocation(remove))}
+      photoProblem={photo.problem}
     />
   );
 }

@@ -1,4 +1,5 @@
 import type {
+  AccountAnswer,
   AttachmentItem,
   CallAnswer,
   CallState,
@@ -9,8 +10,12 @@ import type {
   MessageKind,
 } from './generated';
 
+/** Servers before 0.4.9 do not say whether they remove the location from photos, and do not. */
+export type OwnAccount = Omit<AccountAnswer, 'removesPhotoLocation'> & {
+  removesPhotoLocation?: boolean;
+};
+
 export type {
-  AccountAnswer as OwnAccount,
   AttachmentItem as Attachment,
   AttachmentsAnswer as AttachmentLimits,
   CallFailure,

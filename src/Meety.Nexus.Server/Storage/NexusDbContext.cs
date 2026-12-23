@@ -12,6 +12,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<Instance> Instances => Set<Instance>();
 
+    public DbSet<InstallationSettings> InstallationSettings => Set<InstallationSettings>();
+
     public DbSet<User> Users => Set<User>();
 
     public DbSet<Device> Devices => Set<Device>();
@@ -71,6 +73,14 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             instance.Property(row => row.Id).ValueGeneratedNever();
         });
 
+        modelBuilder.Entity<InstallationSettings>(settings =>
+        {
+            settings.ToTable("installation_settings", table => table.HasCheckConstraint("ck_installation_settings_one_row", "id = 1"));
+            settings.Property(row => row.Id).ValueGeneratedNever();
+            settings.Property(row => row.NewUsersRemovePhotoLocation).HasDefaultValue(true);
+            settings.HasData(new InstallationSettings());
+        });
+
         modelBuilder.Entity<User>(user =>
         {
             user.ToTable("users");
@@ -81,6 +91,7 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             user.Property(row => row.Email).HasMaxLength(User.MaxEmailLength);
             user.Property(row => row.EmailKey).HasMaxLength(User.MaxEmailLength);
             user.Property(row => row.ShowsPresence).HasDefaultValue(true);
+            user.Property(row => row.RemovesPhotoLocation).HasDefaultValue(true);
             user.Property(row => row.Picture).HasMaxLength(Picture.MaxVersionLength);
 
             // A deleted account is found, listed, called and signed in as nobody. Only what shows the messages and members of

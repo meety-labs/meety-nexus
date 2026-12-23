@@ -28,6 +28,10 @@ public sealed class User
     /// <summary>People who saved each other may see that this user is connected.</summary>
     public bool ShowsPresence { get; set; } = true;
 
+    /// <summary>The server removes the location from photos that this user sends. New users get the default of the
+    /// installation (<see cref="InstallationSettings"/>).</summary>
+    public bool RemovesPhotoLocation { get; set; } = true;
+
     /// <summary>The version of the picture (see <see cref="Picture"/>); <c>null</c> if there is none.</summary>
     public string? Picture { get; set; }
 

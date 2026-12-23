@@ -703,6 +703,33 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.InstallationSettings", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("NewUsersRemovePhotoLocation")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("new_users_remove_photo_location");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("installation_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_installation_settings_one_row", "id = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = (short)1,
+                            NewUsersRemovePhotoLocation = true
+                        });
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.Instance", b =>
                 {
                     b.Property<short>("Id")
@@ -1073,6 +1100,12 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.Property<DateTimeOffset?>("RemovedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("removed_at");
+
+                    b.Property<bool>("RemovesPhotoLocation")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("removes_photo_location");
 
                     b.Property<long>("Revision")
                         .HasColumnType("bigint")

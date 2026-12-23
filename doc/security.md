@@ -196,7 +196,9 @@ neither text nor names of conversations to its log. Switch them off with `NEXUS_
 acceptable for your users. That somebody is typing is passed on to the other members at once, with IDs only, and not
 stored.
 
-**Files** in messages are kept as they were uploaded, in the volume `files`, without encryption, and their names in the
+**Files** in messages are kept as they were uploaded, except that the server removes the location (the GPS part of EXIF,
+and XMP) from JPEG, PNG and WebP pictures of users who have not switched that off. New accounts begin with the default
+set in Nexus Admin; HEIC photos and videos keep theirs. They are in the volume `files`, without encryption, and their names in the
 database: whoever can read the volume, the database or their backups can read them. Only members who see the message
 can download a file, and its uploader before it is sent. Files come as downloads; only PNG, JPEG, GIF and WebP pictures
 and sound and video that browsers play are shown in the page, and nothing in a file can run there. A file is deleted

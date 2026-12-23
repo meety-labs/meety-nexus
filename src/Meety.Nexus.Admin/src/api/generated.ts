@@ -50,7 +50,8 @@ export type AuditAction =
   | 'verifyFiles'
   | 'sweepFiles'
   | 'restoreFiles'
-  | 'emptyQuarantine';
+  | 'emptyQuarantine'
+  | 'changeSettings';
 
 export interface AuditAnswer {
   /** The newest first. */
@@ -270,6 +271,11 @@ export interface FileUser {
   files: number;
   /** Together. */
   bytes: number;
+}
+
+export interface InstallationDefaultsInfo {
+  /** New accounts begin with the location removed from their photos. Existing accounts keep their own choice. */
+  newUsersRemovePhotoLocation: boolean;
 }
 
 /** An invitation as administrators see it. The code is not in it: only its hash is kept. */

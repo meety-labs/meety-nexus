@@ -21,6 +21,10 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- The server removes the location (the GPS part of EXIF, and XMP) from JPEG, PNG and WebP photos that users send,
+  without encoding them again. Each user decides in **Settings** (`removesPhotoLocation` on `/account`); new accounts
+  begin with the default in Nexus Admin (**Users → New users**, `/admin/v1/settings`), which is on. An upload answers
+  `locationRemoved`. HEIC and video are sent as they are.
 - `@meety-labs/nexus-client` contains `openapi.json`, the description of the Client API of its release.
 - The event `conversations` names the conversations that have changed (`ids`), so a client reads an open conversation
   only when it is among them.

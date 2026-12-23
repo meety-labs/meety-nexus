@@ -116,6 +116,9 @@ Click on the login name of a user:
 | Let them in again | **Enable**, then **Create code** | Their directory, history and settings are still there, their devices are not |
 | Remove a person for good | **Delete** | Everything personal is deleted: name, login name, e-mail, picture, devices, settings, personal list. Others keep their messages with them, shown as Removed user, and their calls without a name. In groups that this person owned alone, all other members become owners. The login name is free again. **It cannot be undone** |
 
+Under **New users** on **Users**, **Remove location from photos** sets what new accounts begin with. Users can change
+it in their own settings; existing accounts keep their choice.
+
 Signing out a device, disabling and deleting are asked for twice. For deleting,
 Nexus also wants your password, as for changing the e-mail address, if you have not entered it in the last 10 minutes.
 

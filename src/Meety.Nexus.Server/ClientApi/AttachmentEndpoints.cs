@@ -19,7 +19,10 @@ public static class AttachmentEndpoints
     /// <param name="Available">`false` once the file was lost: show that something was there, without a link.</param>
     /// <param name="Inline">`true` if the browser shows it with `inline=true`: pictures, and sound and video of types that browsers
     /// play. Others only come as a download.</param>
-    public sealed record AttachmentItem(Guid Id, string Name, string ContentType, long Size, int? Width, int? Height, bool Available, bool Inline);
+    /// <param name="LocationRemoved">Only in the answer to an upload: `true` if it is a photo whose location was removed, or that had
+    /// none; `false` if it was kept, because the own setting is off or the file is no JPEG, PNG or WebP that the server can read.</param>
+    public sealed record AttachmentItem(
+        Guid Id, string Name, string ContentType, long Size, int? Width, int? Height, bool Available, bool Inline, bool? LocationRemoved = null);
 
     internal static void MapAttachmentEndpoints(this RouteGroupBuilder conversations)
     {
@@ -51,7 +54,8 @@ public static class AttachmentEndpoints
     }
 
     internal static AttachmentItem Item(AttachmentView file) =>
-        new(file.Id, file.Name, file.ContentType, file.Size, file.Width, file.Height, file.Available, AttachmentContent.MayShowInline(file.ContentType));
+        new(file.Id, file.Name, file.ContentType, file.Size, file.Width, file.Height, file.Available, AttachmentContent.MayShowInline(file.ContentType),
+            file.LocationRemoved);
 
     private static async Task<IResult> UploadAsync(Guid id, string? name, Attachments attachments, LinkGenerator links, HttpContext context)
     {

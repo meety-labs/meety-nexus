@@ -946,6 +946,87 @@
         ]
       }
     },
+    "/admin/v1/settings": {
+      "get": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "The defaults of the installation",
+        "operationId": "InstallationSettings",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationDefaultsInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "Change the defaults of the installation",
+        "description": "They apply to accounts made from now on. Existing accounts keep their own choices.",
+        "operationId": "ChangeInstallationSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallationDefaultsInfo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationDefaultsInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
     "/admin/v1/users/{id}": {
       "get": {
         "tags": [
@@ -1937,7 +2018,8 @@
           "verifyFiles",
           "sweepFiles",
           "restoreFiles",
-          "emptyQuarantine"
+          "emptyQuarantine",
+          "changeSettings"
         ],
         "type": "string",
         "description": "What was done. Stored and shown as words, so existing names stay as they are."
@@ -2570,6 +2652,18 @@
             "type": "integer",
             "description": "Together.",
             "format": "int64"
+          }
+        }
+      },
+      "InstallationDefaultsInfo": {
+        "required": [
+          "newUsersRemovePhotoLocation"
+        ],
+        "type": "object",
+        "properties": {
+          "newUsersRemovePhotoLocation": {
+            "type": "boolean",
+            "description": "New accounts begin with the location removed from their photos. Existing accounts keep their own choice."
           }
         }
       },

@@ -31,11 +31,14 @@ public static class OwnAccountEndpoints
     /// <param name="EmailToConfirm">The address that a code was sent to; <c>null</c> if none is waiting.</param>
     /// <param name="ShowsPresence">Whether people who saved each other may see this user connected.</param>
     /// <param name="Features">What this server offers.</param>
-    public sealed record AccountAnswer(Person User, string? Email, string? EmailToConfirm, bool ShowsPresence, FeaturesAnswer Features);
+    /// <param name="RemovesPhotoLocation">Whether the server removes the location from photos that the own user sends (JPEG, PNG and
+    /// WebP; other files are sent as they are). New accounts get the default of the installation.</param>
+    public sealed record AccountAnswer(Person User, string? Email, string? EmailToConfirm, bool ShowsPresence, FeaturesAnswer Features, bool RemovesPhotoLocation);
 
     /// <summary>Only what is named changes.</summary>
     /// <param name="ShowsPresence">Whether people who saved each other may see this user connected.</param>
-    public sealed record ChangeAccountRequest(bool? ShowsPresence = null);
+    /// <param name="RemovesPhotoLocation">Whether the server removes the location from photos that the own user sends from now on.</param>
+    public sealed record ChangeAccountRequest(bool? ShowsPresence = null, bool? RemovesPhotoLocation = null);
 
     /// <param name="Address">Where the code is sent.</param>
     public sealed record EmailRequest(string? Address);
@@ -102,14 +105,20 @@ public static class OwnAccountEndpoints
                 emails.IsOn && meetings.Value.OnRequest && meetings.Value.InviteOthers, conversations.IsOn,
                 conversations.IsOn && attachments.IsOn
                     ? new AttachmentsAnswer(attachments.Limits.MaxFileBytes, attachments.Limits.MaxPerMessage, attachments.Limits.QuotaBytes)
-                    : null));
+                    : null),
+            await attachments.RemovesPhotoLocationAsync(me, context.RequestAborted).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> ChangeAsync(ChangeAccountRequest request, PresenceService presence, HttpContext context)
+    private static async Task<IResult> ChangeAsync(ChangeAccountRequest request, PresenceService presence, Attachments attachments, HttpContext context)
     {
         if (request.ShowsPresence is { } show)
         {
             await presence.ShowAsync(context.Device(), show, context.RequestAborted).ConfigureAwait(false);
+        }
+
+        if (request.RemovesPhotoLocation is { } remove)
+        {
+            await attachments.SetRemovesPhotoLocationAsync(context.Device(), remove, context.RequestAborted).ConfigureAwait(false);
         }
 
         return TypedResults.NoContent();

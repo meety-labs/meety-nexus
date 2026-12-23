@@ -17,7 +17,7 @@ public static class MessagingRegistration
         services.AddOptions<AttachmentOptions>().Bind(configuration.GetSection(AttachmentOptions.SectionName)).ValidateDataAnnotations();
         services.AddFileStore(configuration);
         services.AddSingleton<IAttachmentPolicy, AcceptAllAttachments>();
-        services.AddSingleton<IUploadTransform, KeepAsUploaded>();
+        services.AddSingleton<IUploadTransform, PhotoLocation>();
         services.AddSingleton<AttachmentStore>();
         services.AddSingleton<FileStates>();
         services.AddSingleton<Attachments>();

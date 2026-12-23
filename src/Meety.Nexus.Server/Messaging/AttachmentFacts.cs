@@ -6,7 +6,8 @@ namespace Meety.Nexus.Server.Messaging;
 /// <param name="Name">The cleaned name.</param>
 /// <param name="DeclaredType">What the client says it is; not to be trusted.</param>
 /// <param name="DeclaredSize">What the client says its size is, if it says.</param>
-public sealed record UploadFacts(Guid Uploader, Guid Conversation, string Name, string? DeclaredType, long? DeclaredSize);
+/// <param name="RemoveLocation">The uploader wants the location removed from photos.</param>
+public sealed record UploadFacts(Guid Uploader, Guid Conversation, string Name, string? DeclaredType, long? DeclaredSize, bool RemoveLocation = false);
 
 /// <summary>What is known of a file once its bytes are stored.</summary>
 /// <param name="Upload">What was known before.</param>

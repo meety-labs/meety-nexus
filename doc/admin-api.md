@@ -252,6 +252,13 @@ When to use them: [After an incident](operations.md#after-an-incident).
 
 How they work together: [Files](operations.md#files-in-messages).
 
+### Defaults
+
+| Request | Answer | Problems |
+|---|---|---|
+| `GET /settings` | `newUsersRemovePhotoLocation` | |
+| `PUT /settings` | `newUsersRemovePhotoLocation` → the same. For accounts made from now on; recorded as `changeSettings` when it changes | |
+
 Creating, resetting and removing administrators, and new encryption keys, exist
 only on the command line. They are not part of this API.
 

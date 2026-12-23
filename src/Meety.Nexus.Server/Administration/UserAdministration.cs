@@ -95,7 +95,8 @@ public sealed class UserAdministration(
                 DisplayName = displayName,
                 CreatedAt = change.Now,
                 Email = email,
-                EmailKey = email is null ? null : EmailAddresses.Key(email)
+                EmailKey = email is null ? null : EmailAddresses.Key(email),
+                RemovesPhotoLocation = await change.Database.NewUsersRemovePhotoLocationAsync().ConfigureAwait(false),
             });
             await change.RecordAsync(actor, AuditAction.CreateUser, id).ConfigureAwait(false);
             return (AdministrationOutcome.Done, change.Now);

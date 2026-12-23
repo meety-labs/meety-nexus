@@ -224,6 +224,17 @@ describe('the overview', () => {
   });
 });
 
+describe('the defaults', () => {
+  it('change what new users get', async () => {
+    await openSignedIn('#/users');
+    const box = await screen.findByRole('checkbox', { name: 'Remove location from photos' });
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    await waitFor(() => expect(server.newUsersRemovePhotoLocation).toBe(false));
+    await waitFor(() => expect(box).not.toBeChecked());
+  });
+});
+
 describe('a user', () => {
   it('gets a code that is shown only once', async () => {
     await openSignedIn(`#/users/${alice.id}`);

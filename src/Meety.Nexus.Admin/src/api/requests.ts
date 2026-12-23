@@ -3,6 +3,7 @@ import type {
   CodeAnswer,
   EmptiedAnswer,
   FileStatus,
+  InstallationDefaultsInfo,
   InvitationsAnswer,
   Leftovers,
   NewInvitationAnswer,
@@ -123,6 +124,11 @@ export class Requests {
       note: wanted.note || null,
     });
   withdrawInvitation = (id: string) => this.#send<undefined>('DELETE', `invitations/${id}`);
+
+  settings = (signal?: AbortSignal) =>
+    this.#send<InstallationDefaultsInfo>('GET', 'settings', undefined, signal);
+  changeSettings = (wanted: InstallationDefaultsInfo) =>
+    this.#send<InstallationDefaultsInfo>('PUT', 'settings', wanted);
 
   revokeAll = () => this.#send<RevokedSignIns>('POST', 'recovery/revoke-all');
   leftovers = (signal?: AbortSignal) =>

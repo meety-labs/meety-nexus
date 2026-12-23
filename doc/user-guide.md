@@ -268,6 +268,12 @@ cannot see it.
 If you change or remove the address, the old one gets a mail about it. Whoever can read your
 mails can perhaps sign in as you, so protect the mailbox well.
 
+### Remove location from photos
+
+On by default: the server removes where a photo was taken, and similar details, from the JPEG, PNG and WebP pictures
+you send. The picture itself stays as it was. Other files, such as HEIC photos and videos, are sent as they are; switch
+your phone's camera off from saving the location if that matters. Switched off, photos are sent as they are.
+
 ### Show when I am connected
 
 Switch it off if your contacts should not see it. You still see them, and they can still call you.

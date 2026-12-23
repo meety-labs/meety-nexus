@@ -354,6 +354,7 @@ export class Client {
   watchOwn = () => this.#own.watch();
 
   showPresence = (shows: boolean) => this.#api.showPresence(shows);
+  removePhotoLocation = (remove: boolean) => this.#api.removePhotoLocation(remove);
 
   requestEmail = (address: string) => this.#api.requestEmail(address);
 

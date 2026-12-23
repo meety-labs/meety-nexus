@@ -92,12 +92,14 @@ export function isAccount(value: unknown): value is AccountAnswer {
   if (!isObject(value)) {
     return false;
   }
-  const { user, email, emailToConfirm, showsPresence, features } = value;
+  const { user, email, emailToConfirm, showsPresence, removesPhotoLocation, features } = value;
   return (
     isPerson(user) &&
     isTextOrNull(email) &&
     isTextOrNull(emailToConfirm) &&
     typeof showsPresence === 'boolean' &&
+    // Servers before 0.4.9 do not know it.
+    (removesPhotoLocation === undefined || typeof removesPhotoLocation === 'boolean') &&
     isObject(features) &&
     ['email', 'gravatar', 'presence', 'meetings'].every(
       (name) => typeof features[name] === 'boolean',

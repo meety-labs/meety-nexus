@@ -27,6 +27,7 @@ public static class AdminEndpoints
         api.MapOperationEndpoints();
         api.MapFileEndpoints();
         api.MapAdministratorEndpoints();
+        api.MapSettingsEndpoints();
     }
 
     /// <summary>Who administers always comes from the sign-in, never from the content of a request.</summary>

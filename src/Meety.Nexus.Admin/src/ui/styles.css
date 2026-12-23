@@ -295,6 +295,16 @@ a.button {
   align-items: end;
 }
 
+.check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.hint {
+  color: var(--soft);
+}
+
 .careful,
 .careful [role='group'] {
   display: grid;

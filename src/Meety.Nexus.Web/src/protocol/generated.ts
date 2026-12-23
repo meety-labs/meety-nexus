@@ -11,6 +11,8 @@ export interface AccountAnswer {
   showsPresence: boolean;
   /** What this server offers. */
   features: FeaturesAnswer;
+  /** Whether the server removes the location from photos that the own user sends (JPEG, PNG and WebP; other files are sent as they are). New accounts get the default of the installation. */
+  removesPhotoLocation: boolean;
 }
 
 export interface ActionAnswer {
@@ -46,6 +48,8 @@ export interface AttachmentItem {
   available: boolean;
   /** `true` if the browser shows it with `inline=true`: pictures, and sound and video of types that browsers play. Others only come as a download. */
   inline: boolean;
+  /** Only in the answer to an upload: `true` if it is a photo whose location was removed, or that had none; `false` if it was kept, because the own setting is off or the file is no JPEG, PNG or WebP that the server can read. */
+  locationRemoved?: null | boolean;
 }
 
 export interface AttachmentsAnswer {
@@ -106,6 +110,8 @@ export type CallType = 'audio' | 'video';
 export interface ChangeAccountRequest {
   /** Whether people who saved each other may see this user connected. */
   showsPresence?: null | boolean;
+  /** Whether the server removes the location from photos that the own user sends from now on. */
+  removesPhotoLocation?: null | boolean;
 }
 
 export interface ChangeConversationRequest {

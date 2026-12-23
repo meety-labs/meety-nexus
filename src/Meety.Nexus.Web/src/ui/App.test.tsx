@@ -755,6 +755,27 @@ test('an e-mail address is confirmed with the code, and others can be kept from 
   expect(server.requests[0]).toMatchObject({ path: '/account', content: { showsPresence: false } });
 });
 
+test('the location in photos is removed where the server can send files', async () => {
+  open();
+  const account = ownAccount();
+  server.account = ownAccount({
+    features: {
+      ...account.features,
+      attachments: { maxFileBytes: 1000, maxPerMessage: 10, quotaBytes: 10_000 },
+    },
+  });
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: null });
+  await goTo('Settings');
+  server.requests = [];
+  fireEvent.click(screen.getByLabelText('Remove location from photos'));
+  expect(server.requests.at(-1)).toMatchObject({
+    path: '/account',
+    content: { removesPhotoLocation: false },
+  });
+});
+
 test('a code to sign in by e-mail, where the server offers it', async () => {
   open();
   server.byEmail = true;

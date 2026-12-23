@@ -74,6 +74,7 @@ export const actionTexts: Record<AuditAction, string> = {
   sweepFiles: 'Set aside unknown files',
   restoreFiles: 'Put back files',
   emptyQuarantine: 'Delete files set aside',
+  changeSettings: 'Change defaults',
 };
 
 export const mailTexts: Record<MailFailure, string> = {

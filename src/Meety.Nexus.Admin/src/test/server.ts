@@ -99,6 +99,7 @@ export class Server {
   ends = 0;
   status: Status = status;
   user: UserInfo = alice;
+  newUsersRemovePhotoLocation = true;
   invitations: InvitationInfo[] = [];
   mail = true;
   readonly asked: Asked[] = [];
@@ -188,6 +189,11 @@ export class Server {
         return [200, this.status];
       case 'GET /users':
         return [200, { users: url.searchParams.get('after') ? [] : [this.user], more: false }];
+      case 'GET /settings':
+        return [200, { newUsersRemovePhotoLocation: this.newUsersRemovePhotoLocation }];
+      case 'PUT /settings':
+        this.newUsersRemovePhotoLocation = String(content?.newUsersRemovePhotoLocation) === 'true';
+        return [200, { newUsersRemovePhotoLocation: this.newUsersRemovePhotoLocation }];
       case `GET /users/${alice.id}`:
         return [200, this.user];
       case `PATCH /users/${alice.id}`:

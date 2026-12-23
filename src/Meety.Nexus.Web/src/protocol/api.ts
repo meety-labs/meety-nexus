@@ -271,6 +271,12 @@ export class Api {
     await this.#json('PATCH', '/account', { content });
   }
 
+  /** For the photos sent from now on. */
+  async removePhotoLocation(removesPhotoLocation: boolean): Promise<void> {
+    const content: ChangeAccountRequest = { removesPhotoLocation };
+    await this.#json('PATCH', '/account', { content });
+  }
+
   /** Sends a code there. The present address stays until `confirmEmail`. */
   async requestEmail(address: string): Promise<void> {
     const content: EmailRequest = { address };

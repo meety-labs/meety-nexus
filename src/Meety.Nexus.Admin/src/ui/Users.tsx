@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { Session, UserInfo } from '../api';
+import type { InstallationDefaultsInfo, Session, UserInfo } from '../api';
 import { useAction, useLoaded } from './hooks';
 import { Field, PageTitle, ProblemLine } from './parts';
 
@@ -38,6 +38,7 @@ export function Users({ session }: { session: Session }) {
         !problem && <p>Loading…</p>
       )}
       <NewUser session={session} />
+      <Defaults session={session} />
     </main>
   );
 }
@@ -152,5 +153,34 @@ function NewUser({ session }: { session: Session }) {
       </div>
       <ProblemLine text={problem} />
     </form>
+  );
+}
+
+function Defaults({ session }: { session: Session }) {
+  const load = useCallback((signal: AbortSignal) => session.requests.settings(signal), [session]);
+  const { value, problem: loadProblem } = useLoaded(session, load);
+  const [changed, setChanged] = useState<InstallationDefaultsInfo>();
+  const { busy, problem, run } = useAction(session);
+  const shown = changed ?? value;
+  return (
+    <section className="card" aria-labelledby="defaults">
+      <h2 id="defaults">New users</h2>
+      {shown && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={shown.newUsersRemovePhotoLocation}
+            disabled={busy}
+            onChange={(event) => {
+              const wanted = { newUsersRemovePhotoLocation: event.target.checked };
+              void run(async () => setChanged(await session.requests.changeSettings(wanted)));
+            }}
+          />
+          Remove location from photos
+        </label>
+      )}
+      <p className="hint">Users can change it in their settings.</p>
+      <ProblemLine text={problem ?? loadProblem} />
+    </section>
   );
 }

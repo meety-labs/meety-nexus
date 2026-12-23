@@ -525,8 +525,8 @@ are possible in many places and not repeated here; see [Problems](#problems).
 
 | Request | Body → answer | Problems |
 |---|---|---|
-| `GET /account` | → `user`, `email`, `emailToConfirm`, `showsPresence`, `features` | |
-| `PATCH /account` | `showsPresence` → `204` | |
+| `GET /account` | → `user`, `email`, `emailToConfirm`, `showsPresence`, `features`, `removesPhotoLocation` | |
+| `PATCH /account` | `showsPresence`, `removesPhotoLocation` (each optional) → `204` | |
 | `POST /account/email` | `address` → `202`. Sends a code to it | `invalid-email`, `switched-off`, `too-many-requests` |
 | `POST /account/email/confirmation` | `code` from the mail → `204`. The address counts from now on | `code-not-valid`, `email-taken` |
 | `DELETE /account/email/confirmation` | → `204`. Withdraws a new address that waits for its code. The present one stays | |
@@ -648,7 +648,7 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `PUT /conversations/{id}/messages/{message}/reactions` | `emoji`, `on` (`true` or `false`) → the message. Every member; repeating it changes nothing | `invalid-reaction`, `message-not-found`, `too-many-reactions`, `too-many-requests` |
 | `POST /conversations/{id}/typing` | optional `threadId` → `204`. Nothing is saved; the other members get the event `typing` | `message-not-found`, `too-many-requests` |
 | `PUT /conversations/{id}/read` | `upTo` (a sequence) → `204`, on all devices of the user | `invalid-conversation` |
-| `POST /conversations/{id}/attachments?name={name}` | the file as the body, raw bytes, its type as `Content-Type` → `201` the file, `Location` its download | `invalid-attachment`, `file-too-large`, `quota-exceeded`, `attachment-refused`, `storage-full`, `files-unavailable`, `switched-off`, `too-many-requests` |
+| `POST /conversations/{id}/attachments?name={name}` | the file as the body, raw bytes, its type as `Content-Type` → `201` the file with `locationRemoved`, `Location` its download. With `removesPhotoLocation`, the location is removed from JPEG, PNG and WebP | `invalid-attachment`, `file-too-large`, `quota-exceeded`, `attachment-refused`, `storage-full`, `files-unavailable`, `switched-off`, `too-many-requests` |
 | `GET /conversations/{id}/attachments/{attachment}` | → the bytes, as a download; `inline=true` shows a picture, sound or video. One `Range` → `206`, outside the file `416`; `If-None-Match` with its `ETag` → `304`; `If-Range` too | `attachment-not-found`, `attachment-lost`, `files-unavailable`, `switched-off` |
 | `DELETE /conversations/{id}/attachments/{attachment}` | → `204`. Takes back an own upload that was not sent | `attachment-not-found`, `switched-off` |
 

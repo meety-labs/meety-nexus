@@ -214,6 +214,7 @@ public sealed partial class AccountService(
                         CreatedAt = change.Now,
                         Email = email,
                         EmailKey = emailKey,
+                        RemovesPhotoLocation = await change.Database.NewUsersRemovePhotoLocationAsync().ConfigureAwait(false),
                     });
                     await change.Database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
                     change.Database.Devices.Add(new Device

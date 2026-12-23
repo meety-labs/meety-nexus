@@ -62,9 +62,12 @@ public sealed partial class Attachments(
         }
 
         Attachment? row = null;
+        bool removeLocation = false;
         ConversationOutcome begun = await access.AsMemberAsync(device, id, [], async scope =>
         {
             Guid me = scope.Me.UserId;
+            removeLocation = await scope.Database.Users.Where(user => user.Id == me).Select(user => user.RemovesPhotoLocation)
+                .SingleAsync(CancellationToken.None).ConfigureAwait(false);
             long used = await scope.Database.Attachments
                 .Where(file => file.UploaderId == me && (file.State == AttachmentState.Uploading || file.State == AttachmentState.Ready))
                 .SumAsync(file => file.Size, CancellationToken.None).ConfigureAwait(false);
@@ -95,7 +98,34 @@ public sealed partial class Attachments(
             return (begun, null, null);
         }
 
-        return await StoreAsync(row, facts, content, cancellationToken).ConfigureAwait(false);
+        return await StoreAsync(row, facts with { RemoveLocation = removeLocation }, content, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether the location is removed from the photos of the own user.</summary>
+    public async Task<bool> RemovesPhotoLocationAsync(SignedInDevice device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return await access.ReadAsync(async database => await database.Users.Where(user => user.Id == device.User.Id)
+            .Select(user => (bool?)user.RemovesPhotoLocation).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false), cancellationToken)
+            .ConfigureAwait(false) ?? throw new SignedOutException();
+    }
+
+    /// <summary>For the uploads from now on. The own devices learn of it with a new revision.</summary>
+    public Task SetRemovesPhotoLocationAsync(SignedInDevice device, bool remove, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Guid me = device.User.Id;
+        return changes.RunAsync([me], async change =>
+        {
+            await change.RequireSignedInAsync(device).ConfigureAwait(false);
+            if (await change.Database.Users.Where(user => user.Id == me && user.RemovesPhotoLocation != remove)
+                .ExecuteUpdateAsync(set => set.SetProperty(user => user.RemovesPhotoLocation, remove), CancellationToken.None).ConfigureAwait(false) > 0)
+            {
+                await change.RaiseRevisionsAsync(me).ConfigureAwait(false);
+            }
+
+            return true;
+        }, cancellationToken);
     }
 
     /// <summary>A file of a message that the own user sees, or an own file not sent yet.</summary>
@@ -275,7 +305,8 @@ public sealed partial class Attachments(
     private async Task<(ConversationOutcome, AttachmentView?, string?)> StoreAsync(
         Attachment row, UploadFacts facts, Stream content, CancellationToken cancellationToken)
     {
-        MeasuredStream measured = new(transform.Apply(content, facts), Settings.MaxFileBytes);
+        TransformedUpload transformed = await transform.ApplyAsync(content, facts, cancellationToken).ConfigureAwait(false);
+        MeasuredStream measured = new(transformed.Content, Settings.MaxFileBytes);
         await using (measured.ConfigureAwait(false))
         {
             try
@@ -322,7 +353,8 @@ public sealed partial class Attachments(
 
             Metrics.AttachmentsStored.Add(1);
             Metrics.AttachmentBytesStored.Add(measured.Count);
-            return (ConversationOutcome.Done, new AttachmentView(row.Id, row.Name, found.ContentType, measured.Count, found.Width, found.Height, true), null);
+            return (ConversationOutcome.Done, new AttachmentView(
+                row.Id, row.Name, found.ContentType, measured.Count, found.Width, found.Height, true, transformed.LocationRemoved), null);
         }
     }
 

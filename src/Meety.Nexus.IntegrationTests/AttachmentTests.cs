@@ -74,6 +74,43 @@ public sealed class AttachmentTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task PhotoLocation_IsRemovedAsEachUserChose_AndNewUsersGetTheDefault()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        byte[] xmp = [.. "http://ns.adobe.com/xap/1.0/\0<exif:GPSLatitude>59,13</exif:GPSLatitude>"u8];
+        byte[] photo = [0xFF, 0xD8, 0xFF, 0xE1, 0, (byte)(xmp.Length + 2), .. xmp, 0xFF, 0xDA, 0, 4, 1, 2, 0xFF, 0xD9];
+        Assert.True((await scene.Alice.GetAsync("/api/v1/account")).Body.GetProperty("removesPhotoLocation").GetBoolean());
+
+        JsonElement cleaned = (await UploadAsync(scene.Alice, id, "photo.jpg", photo, "image/jpeg")).Body;
+        Assert.True(cleaned.GetProperty("locationRemoved").GetBoolean());
+        using (HttpResponseMessage own = await DownloadAsync(scene.Alice, id, cleaned.GetProperty("id").GetGuid()))
+        {
+            Assert.Equal([0xFF, 0xD8, 0xFF, 0xDA, 0, 4, 1, 2, 0xFF, 0xD9], await own.Content.ReadAsByteArrayAsync(Cancelled));
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.PatchAsync("/api/v1/account", new { removesPhotoLocation = false })).Status);
+        Assert.False((await scene.Alice.GetAsync("/api/v1/account")).Body.GetProperty("removesPhotoLocation").GetBoolean());
+        JsonElement kept = (await UploadAsync(scene.Alice, id, "photo.jpg", photo, "image/jpeg")).Body;
+        Assert.False(kept.GetProperty("locationRemoved").GetBoolean());
+        using (HttpResponseMessage own = await DownloadAsync(scene.Alice, id, kept.GetProperty("id").GetGuid()))
+        {
+            Assert.Equal(photo, await own.Content.ReadAsByteArrayAsync(Cancelled));
+        }
+
+        // The default of the installation applies to new accounts only.
+        AdminPage page = await AdminPage.SignInAsync(scene.Server);
+        Assert.True((await page.GetAsync("settings")).Body.GetProperty("newUsersRemovePhotoLocation").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await page.SendAsync(HttpMethod.Put, "settings", new { newUsersRemovePhotoLocation = false })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await page.SendAsync(HttpMethod.Put, "settings", new { newUsersRemovePhotoLocation = false })).Status);
+        Assert.False((await page.GetAsync("settings")).Body.GetProperty("newUsersRemovePhotoLocation").GetBoolean());
+        Assert.Equal(1L, await PostgresServer.ReadAsync<long>(scene.Connection, "SELECT count(*) FROM audit_records WHERE action = 'changesettings'"));
+        Device dave = await scene.SignInAsync("dave");
+        Assert.False((await dave.GetAsync("/api/v1/account")).Body.GetProperty("removesPhotoLocation").GetBoolean());
+        Assert.True((await scene.Bob.GetAsync("/api/v1/account")).Body.GetProperty("removesPhotoLocation").GetBoolean());
+    }
+
+    [Fact]
     public async Task DeclaredVideo_IsPlayedInline_ButNeverReadAsAPage()
     {
         await using Scene scene = await SceneAsync();
