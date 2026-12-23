@@ -175,6 +175,7 @@ public static partial class NexusServer
         builder.Services.AddSingleton<Dashboard>();
         builder.Services.AddHostedService<Housekeeping>();
         builder.Services.AddHostedService<DeadlineTimer>();
+        builder.Services.AddHostedService<CallUpkeep>();
         builder.Services.AddSingleton<DeviceContacts>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<DeviceContacts>());
         builder.Services.AddAuthentication(DeviceSignIn.SchemeName)

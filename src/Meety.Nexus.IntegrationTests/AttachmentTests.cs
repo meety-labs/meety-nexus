@@ -149,6 +149,37 @@ public sealed class AttachmentTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task FileThatCannotBeDeleted_HoldsUpNoOther_AndIsTriedAgainLater()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene, scene.Bob);
+        await SendFileAsync(scene, id, "one.txt");
+        await SendFileAsync(scene, id, "two.txt");
+        foreach (JsonElement message in (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("messages").EnumerateArray())
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{message.GetProperty("id").GetGuid()}")).Status);
+        }
+
+        // One object cannot be deleted for as long as a folder stands in its place.
+        string stuck = StoredFiles(scene)[0];
+        File.Delete(stuck);
+        Directory.CreateDirectory(stuck);
+        await File.WriteAllBytesAsync(Path.Combine(stuck, "inside"), [1], Cancelled);
+
+        await CleanAsync(scene);
+        Assert.Equal(1L, await scene.CountAsync("attachments")); // The other one went.
+        Directory.Delete(stuck, recursive: true);
+        await File.WriteAllBytesAsync(stuck, [1], Cancelled);
+        await CleanAsync(scene);
+        Assert.Equal(1L, await scene.CountAsync("attachments")); // It waits before it is tried again.
+
+        scene.Clock.Forward(AttachmentHousekeeping.RetryAfter + TimeSpan.FromMinutes(1));
+        await CleanAsync(scene);
+        Assert.Equal(0L, await scene.CountAsync("attachments"));
+        Assert.Empty(StoredFiles(scene));
+    }
+
+    [Fact]
     public async Task RepeatedSend_IsTheSameOnlyWithTheSameFiles()
     {
         await using Scene scene = await SceneAsync();

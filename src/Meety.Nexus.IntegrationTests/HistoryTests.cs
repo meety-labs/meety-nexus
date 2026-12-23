@@ -333,5 +333,5 @@ public sealed class HistoryTests(PostgresServer postgres)
         $"{call.GetProperty("otherUser").GetProperty("displayName")} {call.GetProperty("role")} {call.GetProperty("state")} {call.GetProperty("missed").GetBoolean()}");
 
     private async Task<Scene> SceneAsync(bool withTimer = false) => await Scene.CreateAsync(await postgres.CreateDatabaseAsync(), builder =>
-        RunningServer.Without(builder, withTimer ? [typeof(MeetingWorker)] : [typeof(DeadlineTimer), typeof(MeetingWorker)]));
+        RunningServer.Without(builder, withTimer ? [typeof(MeetingWorker)] : [typeof(DeadlineTimer), typeof(CallUpkeep), typeof(MeetingWorker)]));
 }

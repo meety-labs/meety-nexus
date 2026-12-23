@@ -39,7 +39,7 @@ public sealed class Attachment
 
     public AttachmentState State { get; set; }
 
-    /// <summary>When it came into its present state.</summary>
+    /// <summary>When it came into its present state; while deleting after a failed attempt, when it is tried again.</summary>
     public required DateTimeOffset StateSince { get; set; }
 
     /// <summary>The cleaned name, shown to members only. Never in keys or logs.</summary>

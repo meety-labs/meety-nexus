@@ -138,7 +138,7 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
     }
 
     /// <summary>For tests in which the server may do nothing by itself.</summary>
-    public static void WithoutBackgroundWork(WebApplicationBuilder builder) => Without(builder, typeof(DeadlineTimer), typeof(MeetingWorker));
+    public static void WithoutBackgroundWork(WebApplicationBuilder builder) => Without(builder, typeof(DeadlineTimer), typeof(CallUpkeep), typeof(MeetingWorker));
 
     public static void Without(WebApplicationBuilder builder, params Type[] background)
     {

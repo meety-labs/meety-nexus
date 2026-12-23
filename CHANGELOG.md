@@ -22,6 +22,11 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- Deleting old calls once an hour no longer delays calls whose time is over: it has a loop of its own.
+- File bytes that cannot be deleted no longer stop the deletion of other files; they are tried again 15 minutes later.
+- The daily sweep keeps at most 10,000 objects without a file in memory; it counts the rest.
+- Push wakes: devices already woken at the front of a long list no longer hold back later calls; each round goes on
+  where the last one stopped.
 - In the web client, messages still on their way were given up when another conversation was opened. They are now
   sent on, each once, and wait in their conversation until they are delivered, sent again or discarded; signing out
   gives them up. Nothing is stored on the device.

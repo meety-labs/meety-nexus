@@ -208,7 +208,7 @@ The bytes of files are in the volume `files`; the database knows each of them. N
 
 | When | What | What it does |
 |---|---|---|
-| Every minute | Housekeeping | Removes files of deleted messages and conversations, and uploads not sent within a day |
+| Every minute | Housekeeping | Removes files of deleted messages and conversations, and uploads not sent within a day. Bytes that cannot be deleted are tried again 15 minutes later, with a warning in the log; the others go on |
 | Every hour | Verification, a share of the files | A file without its bytes becomes **lost**: the message shows it greyed. Bytes that are back make it ready again. Every file is checked within 7 days |
 | Once a day | The sweep | Objects in the store that no file has, older than a day, are **set aside** (quarantine). After 30 days they are deleted |
 
@@ -216,7 +216,8 @@ Objects without a file come from a restore of an older database, or from copying
 not deleted, because the database may be the wrong one. Two brakes stop the sweep and leave the decision to you:
 
 - **Many at once:** more than 1,000 objects, or more than 5% of the store, are not moved. `./nexus files` says
-  `STOPPED: too many`. Check that Nexus uses the right database; then `./nexus files sweep --yes --force`.
+  `STOPPED: too many`. Check that Nexus uses the right database; then `./nexus files sweep --yes --force`. One
+  sweep moves at most 10,000 objects; run it again for the rest.
 - **After a restore:** `cleanup` makes the sweep wait (`WAITING`). Look with `./nexus files sweep`, then
   `./nexus files sweep --yes`.
 

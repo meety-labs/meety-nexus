@@ -41,6 +41,10 @@ public sealed partial class FileChecks(
 
     private const int Batch = 200;
 
+    /// <summary>Objects without a file kept in memory in one sweep at most; beyond, they are only counted. A forced sweep moves
+    /// these, and the next one the rest.</summary>
+    internal const int MaxKept = 10_000;
+
     private readonly SemaphoreSlim _running = new(1, 1);
 
     private AttachmentOptions Settings => options.Value;
@@ -140,12 +144,12 @@ public sealed partial class FileChecks(
                 return null;
             }
 
-            (int listed, List<string> orphans) = await FindOrphansAsync(cancellationToken).ConfigureAwait(false);
-            bool tripped = orphans.Count > BreakerObjects || (orphans.Count > BreakerFloor && orphans.Count * 100L > listed * (long)BreakerPercent);
+            (int listed, int orphans, List<string> kept) = await FindOrphansAsync(cancellationToken).ConfigureAwait(false);
+            bool tripped = orphans > BreakerObjects || (orphans > BreakerFloor && orphans * 100L > listed * (long)BreakerPercent);
             int moved = 0;
             if (!dryRun && (!tripped || force))
             {
-                foreach (string key in orphans)
+                foreach (string key in kept)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     await store.Files.QuarantineAsync(key, cancellationToken).ConfigureAwait(false);
@@ -155,13 +159,13 @@ public sealed partial class FileChecks(
                 Metrics.AttachmentsQuarantined.Add(moved);
             }
 
-            SweepOutcome outcome = new(listed, orphans.Count, moved, tripped && !force);
+            SweepOutcome outcome = new(listed, orphans, moved, tripped && !force);
             if (!dryRun)
             {
                 await RecordAsync(outcome, scheduled, cancellationToken).ConfigureAwait(false);
                 if (outcome.Tripped)
                 {
-                    Tripped(logger, orphans.Count, listed);
+                    Tripped(logger, orphans, listed);
                 }
                 else if (moved > 0)
                 {
@@ -207,12 +211,28 @@ public sealed partial class FileChecks(
         }
     }
 
-    private async Task<(int Listed, List<string> Orphans)> FindOrphansAsync(CancellationToken cancellationToken)
+    /// <returns>All counted, at most <see cref="MaxKept"/> of the orphans named.</returns>
+    private async Task<(int Listed, int Orphans, List<string> Kept)> FindOrphansAsync(CancellationToken cancellationToken)
     {
         DateTimeOffset before = time.GetUtcNow() - TimeSpan.FromHours(Settings.GraceHours);
         int listed = 0;
-        List<string> orphans = [];
+        int orphans = 0;
+        List<string> kept = [];
         List<string> page = [];
+        async Task TakeAsync()
+        {
+            foreach (string key in await WithoutRowsAsync(page, cancellationToken).ConfigureAwait(false))
+            {
+                orphans++;
+                if (kept.Count < MaxKept)
+                {
+                    kept.Add(key);
+                }
+            }
+
+            page.Clear();
+        }
+
         await foreach (StoredObject stored in store.Files.ListAsync(cancellationToken).ConfigureAwait(false))
         {
             listed++;
@@ -223,13 +243,12 @@ public sealed partial class FileChecks(
 
             if (page.Count == Batch)
             {
-                orphans.AddRange(await WithoutRowsAsync(page, cancellationToken).ConfigureAwait(false));
-                page.Clear();
+                await TakeAsync().ConfigureAwait(false);
             }
         }
 
-        orphans.AddRange(await WithoutRowsAsync(page, cancellationToken).ConfigureAwait(false));
-        return (listed, orphans);
+        await TakeAsync().ConfigureAwait(false);
+        return (listed, orphans, kept);
     }
 
     private async Task<IEnumerable<string>> WithoutRowsAsync(List<string> page, CancellationToken cancellationToken)

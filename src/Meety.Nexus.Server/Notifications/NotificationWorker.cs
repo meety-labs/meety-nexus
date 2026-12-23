@@ -53,6 +53,8 @@ public sealed partial class NotificationWorker(
     private static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan LongestPause = TimeSpan.FromSeconds(30);
 
+    /// <summary>For each kind, the page where the next round begins.</summary>
+    private readonly int[] _from = new int[Kinds.Length];
     private readonly Dictionary<(Guid Call, Guid Binding, long Generation, bool Missed), Attempt> _attempts = [];
     private readonly HashSet<Task> _running = [];
     private readonly Lock _lock = new();
@@ -100,18 +102,16 @@ public sealed partial class NotificationWorker(
                 }
             }
 
-            foreach (bool missed in Kinds)
+            for (int kind = 0; kind < Kinds.Length; kind++)
             {
                 // Rows already sent or waiting are skipped; the pages go on until the free places are taken.
-                for (int page = 0; page < MaxPages && Free() > 0; page++)
+                bool missed = Kinds[kind];
+                _from[kind] = await ScanAsync(_from[kind], MaxPages, async page =>
                 {
                     WakePage found = await notifications.WakesAsync(missed, page * PageSize, PageSize, stoppingToken).ConfigureAwait(false);
                     Start(found.Wakes, ownership, stoppingToken);
-                    if (!found.More)
-                    {
-                        break;
-                    }
-                }
+                    return found.More;
+                }, () => Free() > 0).ConfigureAwait(false);
             }
 
             _failing = false;
@@ -125,6 +125,43 @@ public sealed partial class NotificationWorker(
             }
         }
 #pragma warning restore CA1031
+    }
+
+    /// <summary>Reads at most <paramref name="maxPages"/> pages while there is room, beginning at <paramref name="from"/> and
+    /// going on at the first page after the last one: candidates already tried at the front cannot hold back later ones.</summary>
+    /// <param name="from">The page where the last round stopped.</param>
+    /// <param name="maxPages">Pages in one round at most.</param>
+    /// <param name="page">Reads a page; returns whether more come after it.</param>
+    /// <param name="room">Whether more can be started.</param>
+    /// <returns>Where the next round begins: where this one stopped, or the first page when it has seen them all.</returns>
+    internal static async Task<int> ScanAsync(int from, int maxPages, Func<int, Task<bool>> page, Func<bool> room)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(room);
+        int current = from;
+        bool wrapped = false;
+        for (int looked = 0; looked < maxPages && room(); looked++)
+        {
+            if (wrapped && current >= from)
+            {
+                return 0;
+            }
+
+            if (await page(current).ConfigureAwait(false))
+            {
+                current++;
+            }
+            else if (from == 0 || wrapped)
+            {
+                return 0;
+            }
+            else
+            {
+                (wrapped, current) = (true, 0);
+            }
+        }
+
+        return wrapped && current >= from ? 0 : current;
     }
 
     private int Free()
