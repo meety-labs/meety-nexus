@@ -642,9 +642,11 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `POST /conversations/{id}/members` | `users` → `204`. Owners of a group | `user-not-found`, `too-many-members`, `owners-only`, `direct-conversation` |
 | `PATCH /conversations/{id}/members/{user}` | `role` `owner` or `member` → `204`. Owners; the last owner stays one | `user-not-found`, `owners-only` |
 | `DELETE /conversations/{id}/members/{user}` | → `204`. Owners remove others, everybody can leave | `owners-only`, `direct-conversation` |
-| `GET /conversations/{id}/messages` | → `messages` (oldest first), `version`, `complete`, `root` (for a thread). The newest page; `before={sequence}` for older ones, `since={version}` for changes; `limit` up to 100, for changes 200 without it. An answer stays below 2 MiB: a page then has fewer messages and `complete` `false`, changes count as too many. Messages of the conversation; with `thread={message}` that message and its replies | `invalid-conversation`, `message-not-found` |
+| `GET /conversations/{id}/messages` | → `messages` (oldest first), `complete`, `position`. The newest page of the conversation, without replies; `before={sequence}` for older ones; `limit` up to 100. An answer stays below 2 MiB: a page then has fewer messages and `complete` `false` | `invalid-conversation`, `client-too-old` |
+| `GET /conversations/{id}/threads/{root}/replies` | → `root` (the message as it is now), `messages` (its replies, oldest first), `complete`, `position`. `before` and `limit` as above | `invalid-conversation`, `message-not-found` |
+| `GET /conversations/{id}/changes?after={position}` | → `messages`, `position`, `hasMore`, `reset`, `visibleAfter`. Every message and reply that changed after the position; `limit` up to 200, also without it | `invalid-conversation` |
 | `POST /conversations/{id}/messages` | `requestId`, `text` (with files it may be left out), optional `threadId` (a reply), optional `attachments` (IDs of uploads) → `201` the message, `Location` its address | `invalid-message`, `message-not-found`, `nested-thread`, `person-removed`, `request-id-reused`, `attachment-not-found`, `too-many-attachments`, `files-unavailable`, `too-many-requests` |
-| `PATCH /conversations/{id}/messages/{message}` | `text`, optional `attachments` (all files afterwards) → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author`, `attachment-not-found`, `too-many-attachments`, `files-unavailable` |
+| `PATCH /conversations/{id}/messages/{message}` | `text`, `expectedContentRevision`, optional `attachments` (all files afterwards) → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author`, `precondition-required`, `edit-conflict`, `attachment-not-found`, `too-many-attachments`, `files-unavailable` |
 | `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text and files | `message-not-found`, `not-the-author` |
 | `PUT /conversations/{id}/messages/{message}/reactions` | `emoji`, `on` (`true` or `false`) → the message. Every member; repeating it changes nothing | `invalid-reaction`, `message-not-found`, `too-many-reactions`, `too-many-requests` |
 | `POST /conversations/{id}/typing` | optional `threadId` → `204`. Nothing is saved; the other members get the event `typing` | `message-not-found`, `too-many-requests` |
@@ -658,7 +660,7 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   "id": "0193f1c2-7c4e-7a10-9f3e-5b2d1c0a9e88", "sequence": 42,
   "author": { "id": "4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "loginName": "alice", "displayName": "Alice Berg", "picture": null },
   "kind": "text", "text": "See you at ten.", "createdAt": "2026-12-21T09:58:02.114+00:00",
-  "editedAt": null, "deletedAt": null, "changedIn": 57,
+  "editedAt": null, "deletedAt": null, "changedIn": 57, "contentRevision": 1,
   "threadId": null, "replies": 2, "lastReplyAt": "2026-12-21T10:03:40.551+00:00",
   "reactions": [{ "emoji": "👍", "count": 2, "mine": true, "users": ["4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "9d1c5e70-3a8b-4f0e-b7a2-6c2f1e8d4b13"] }],
   "attachments": [{ "id": "0193f1c2-6a01-7b22-8c11-2f4e5d6a7b8c", "name": "plan.png", "contentType": "image/png", "size": 48213, "width": 800, "height": 600, "available": true, "inline": true }]
@@ -667,13 +669,21 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 
 - **Plain text only.** Show `text` as text, never as markup; keep its line breaks. 1 to 4000 characters.
 - **Sending:** choose a new `requestId` for each message, and repeat it after a lost answer. The same ID with the same
-  thread, text and files answers with the same message, so nothing is sent twice. Anything else, or a repeat after the
-  message was edited, is `request-id-reused`; after it was deleted, `message-not-found`.
+  conversation, thread, text and files answers with the message as it is now, so nothing is sent twice: edited if it was
+  edited meanwhile, deleted if it was deleted. Anything else is `request-id-reused`.
+- **Editing:** send the `contentRevision` that the edit began from as `expectedContentRevision`. It grows with each
+  change of text or files and with the deletion, not with reactions or replies. If the message changed meanwhile, the
+  answer is `409 edit-conflict` with the message as it is now in `message`: show it, and keep what the user wrote.
 - **Order:** `sequence` is the place of a message: 1, 2, 3 in each conversation. Show messages in this order, not by time.
-- **Catching up:** remember `version` of the last answer. After the event `conversations` that names it (or no
-  conversation), or `sync`, ask `messages?since={version}`: it returns every message that is new, edited or deleted since, and the new `version`.
-  Replace messages by `id`. With `complete: false` there were too many changes: load the newest page again.
+- **Catching up:** keep `position` of the first page as it is. After the event `conversations` that names it (or no
+  conversation), or `sync`, ask `changes?after={position}`: it returns every message and reply that is new, edited or
+  deleted since, or has other reactions, files or replies, and the next `position`. Replace messages by `id`; a message
+  with `threadId` belongs to that thread, the others to the conversation. Drop those up to `visibleAfter`. With `hasMore`
+  ask again at once: what changed together always comes in one answer. With `reset` the own view is another one, for
+  example after clearing on another device: drop the messages of the conversation and its threads, and load the newest
+  page again.
 - **Older messages:** `before={sequence of the oldest shown}` until `complete` is `true`.
+- **Old clients:** `messages?since=` and `messages?thread=` answer `410 client-too-old`. Tell the user to update.
 - **Unknown kinds:** later servers may add a `kind` besides `text`. Show such a message as not supported by this version,
   and do not fail.
 - **History of new members:** a group's `history` is `joined` (members see what is written after they join) or `all`.
@@ -693,15 +703,14 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 - **Read:** `PUT /read` with the `sequence` of the newest message seen. It only moves forward and counts for all devices;
   `unread` in the list counts the messages of others after it, at most 99.
 - **Threads:** a reply has `threadId`, the message of the conversation it answers; threads have one level. The
-  conversation (`messages` without `thread`) has no replies; its messages show `replies` and `lastReplyAt`, and a new
-  reply changes them, so `since` brings the message again. `messages?thread={id}` has the message and its replies, with
-  `before` and `since` as above. Every answer for a thread also has `root`, the message it answers as it is now, with
-  its `replies`: show it from there. Among `messages` it comes only in the oldest page and in changes. Replies neither
-  move the conversation up in the list nor count as unread.
+  conversation (`messages`) has no replies; its messages show `replies` and `lastReplyAt`, and a new reply changes them,
+  so `changes` brings the message again. `threads/{id}/replies` has the replies, with `before` as above, and `root`, the
+  message they answer as it is now, with its `replies`: show it from there. The changes of a thread come with those of
+  the conversation. Replies neither move the conversation up in the list nor count as unread.
 - **Reactions:** each member puts each emoji once on a message; `reactions` lists them in the order they were first
   put there, with `count`, whether the own user did (`mine`) and the IDs of the first 10 who did. One emoji per
   request, with its modifiers (skin tone, flag, keycap); at most 20 different ones on a message. A change of reactions
-  is a change of the message, so `since` brings it again; it is no news of the conversation. Deleted messages have none.
+  is a change of the message, so `changes` brings it again; it is no news of the conversation. Deleted messages have none.
 - **Typing:** while the user types, send `POST /typing` at most every 3 seconds, with `threadId` in a thread. Show
   "… is typing" for about 6 seconds after the last `typing` event of a member, and stop when their message arrives.
 - `author` is `null` when that account was deleted.
@@ -730,7 +739,7 @@ Servers with `features.attachments` in `GET /account` take files with messages; 
   page from running anything in them.
 - **Lost files:** if the server lost the bytes of a file, it stays in the message with `available: false`, and
   downloading answers `410 attachment-lost`. Show it greyed, without a link. A message whose file is found lost
-  changes, so `since` brings it again.
+  changes, so `changes` brings it again.
 - **Quota:** all files of a user, sent or not, count towards `quotaBytes`, from the start of an upload. Files of
   deleted messages and conversations stop counting. Send `Content-Length`: without it the upload holds `maxFileBytes`
   until it ends, so a small file can be refused near the quota.
@@ -874,10 +883,13 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `busy`, `unavailable` | 503 | Nothing was changed. Repeat after `Retry-After` |
 | `result-unknown` | 503 | The change was saved, or not. Repeat the same request, or look |
 | `conversation-not-found` | 404 | There is no such conversation, or the own user is not in it. The answer does not say which |
-| `invalid-conversation` | 400 | A field is missing or does not fit, for example `before` together with `since` |
+| `invalid-conversation` | 400 | A field is missing or does not fit, for example a `position` that is not one |
 | `invalid-message` | 400 | The text is empty, longer than 4000 characters or has control characters, or `requestId` is missing |
 | `message-not-found` | 404 | No such message in this conversation that the own user can see, or it is deleted |
 | `not-the-author` | 409 | Only the author can change a message |
+| `precondition-required` | 428 | An edit without `expectedContentRevision` |
+| `edit-conflict` | 409 | The message changed since the edit began. `message` has it as it is now |
+| `client-too-old` | 410 | The client asks in a form that this server no longer knows. Update it |
 | `nested-thread` | 409 | Threads have one level: reply to the message of the conversation, not to a reply |
 | `person-removed` | 409 | The other person of this direct conversation was removed: it can be read, not written in |
 | `invalid-reaction` | 400 | `emoji` is not one emoji, or `on` is missing |

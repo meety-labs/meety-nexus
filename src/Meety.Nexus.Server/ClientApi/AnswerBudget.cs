@@ -27,5 +27,18 @@ internal static class AnswerBudget
         return first == 0 ? ([.. messages], true) : ([.. messages.Skip(first)], false);
     }
 
+    /// <summary>How many of the first changes fit, at least one.</summary>
+    public static int OldestThatFit(IReadOnlyList<MessageItem> messages, JsonSerializerOptions options)
+    {
+        long left = Bytes;
+        int count = 0;
+        while (count < messages.Count && (left -= Size(messages[count], options) + 1) >= 0)
+        {
+            count++;
+        }
+
+        return Math.Max(count, Math.Min(1, messages.Count));
+    }
+
     private static int Size(MessageItem message, JsonSerializerOptions options) => JsonSerializer.SerializeToUtf8Bytes(message, options).Length;
 }

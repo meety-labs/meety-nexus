@@ -78,7 +78,8 @@ export function MessagesPage({
     onResend: (requestId) => client.resendMessage(requestId, inThread),
     onDiscard: (requestId) => client.discardMessage(requestId, inThread),
     onTyped: () => client.typed(inThread),
-    onEdit: (messageId, text, keep) => client.editMessage(messageId, text, keep, inThread),
+    onEdit: (messageId, revision, text, keep) =>
+      client.editMessage(messageId, revision, text, keep, inThread),
     onAttachToEdit: filesOn ? (files) => client.attachToEdit(files, inThread) : undefined,
     onDetachFromEdit: (key) => client.detachFromEdit(key, inThread),
     onRetryFiles: (inEdit) => client.retryFiles(inThread, inEdit),

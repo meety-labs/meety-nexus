@@ -6,6 +6,7 @@ import type {
   ConversationSummary,
   Typing,
 } from '../protocol';
+import { EditConflict } from '../protocol';
 import { ConversationList, noList, type ListState } from './conversationList';
 import { Outboxes } from './outbox';
 import type { Platform, ShownMessages } from './platform';
@@ -242,16 +243,31 @@ export class Conversations {
 
   /**
    * With `keep`, the message keeps only those of its files and gets the new files of the edit as well;
-   * without it, its files stay as they are.
+   * without it, its files stay as they are. `revision` is the content revision that the edit began from: if the
+   * message changed since, it shows as it is now, and the edit fails with `EditConflict`.
    */
-  async edit(messageId: string, text: string, keep?: readonly string[], inThread = false) {
+  async edit(
+    messageId: string,
+    revision: number,
+    text: string,
+    keep?: readonly string[],
+    inThread = false,
+  ) {
     const open = this.#state.open;
     const timeline = this.#timeline(inThread);
     if (!open || !timeline) return;
     const added = timeline.editUploads;
     if (added === null) return; // Not while files still upload.
     const files = keep ? [...keep, ...added] : undefined;
-    const message = await this.#api.editMessage(open.id, messageId, text, files);
+    const message = await this.#api
+      .editMessage(open.id, messageId, revision, text, files)
+      .catch((error: unknown) => {
+        if (error instanceof EditConflict) {
+          this.#chat?.show(error.current);
+          this.#thread?.show(error.current);
+        }
+        throw error;
+      });
     timeline.editSaved();
     this.#chat?.show(message);
     this.#thread?.show(message);

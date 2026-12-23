@@ -130,6 +130,19 @@ export interface ChangeMemberRequest {
   role: MemberRole;
 }
 
+export interface ChangesAnswer {
+  /** In the order of the changes: messages of the conversation and replies (with `threadId`), deleted ones as deleted. Replace what is known by ID. */
+  messages: MessageItem[];
+  /** Ask from here next time. */
+  position: string;
+  /** Ask again from `position` now. */
+  hasMore: boolean;
+  /** The view is another one, for example after clearing on another device: drop the messages of the conversation and read the newest page again. `messages` is empty then. */
+  reset: boolean;
+  /** Messages up to this sequence are not visible to the own user. */
+  visibleAfter: number;
+}
+
 export interface ClearRequest {
   /** The sequence of the newest message that the user has seen: newer ones stay. */
   upTo: number;
@@ -270,6 +283,8 @@ export interface EditRequest {
   text: string;
   /** All files of the message afterwards: those left out go, new IDs are own uploads in this conversation that were not sent yet. Omit it to keep the files. */
   attachments?: null | string[];
+  /** The `contentRevision` of the message that the edit began from. Required; if the message has changed since, the edit is refused with `edit-conflict` and the message as it is now. */
+  expectedContentRevision?: null | number;
 }
 
 export interface EmailRequest {
@@ -408,22 +423,21 @@ export interface MessageItem {
   lastReplyAt: null | string;
   /** Each emoji once, in the order in which it was first put on the message. Empty once deleted. */
   reactions: ReactionItem[];
-  /** Files, in the order of their upload. Empty once deleted. Missing from servers before files existed. */
+  /** Files, in the order of their upload. Empty once deleted. */
   attachments: AttachmentItem[];
+  /** Grows only with the text and the files, and on deletion. An edit names the one it began from. */
+  contentRevision: number;
 }
 
 export type MessageKind = 'text';
 
 export interface MessagesAnswer {
-  /** Oldest first. */
+  /** Oldest first; messages of the conversation, without replies. */
   messages: MessageItem[];
-  /** Ask for the changes since it with `since`. */
-  version: number;
-  /** A page of history: `false` if there are older messages. Changes: `false` if there were too many; then load the newest page again. */
+  /** `false` if there are older messages: ask with `before` the oldest sequence. */
   complete: boolean;
-  /** For a thread: the message it answers as it is now, with its count of replies, in every answer. It is also
-    among the messages of the oldest page and of the changes. `null` for a conversation. */
-  root: null | MessageItem;
+  /** Where the changes after this page begin, for `changes?after=`. Keep it as it is. */
+  position: string;
 }
 
 export interface NewsAnswer {
@@ -589,6 +603,17 @@ export interface RegisterRequest {
 
 export interface RenameDeviceRequest {
   name: string;
+}
+
+export interface RepliesAnswer {
+  /** The message of the thread as it is now, with its count of replies. It is in no page. */
+  root: MessageItem;
+  /** Oldest first. */
+  messages: MessageItem[];
+  /** `false` if there are older replies: ask with `before` the oldest sequence. */
+  complete: boolean;
+  /** Where the changes after this page begin, for `changes?after=`. */
+  position: string;
 }
 
 export interface SeenRequest {

@@ -825,6 +825,7 @@ const withChats = async (unread = 0, files = false) => {
     editedAt: null,
     deletedAt: null,
     changedIn: 1,
+    contentRevision: 1,
     threadId: null,
     replies: 0,
     lastReplyAt: null,
@@ -1232,6 +1233,29 @@ test('messages: an edit removes files of a message and attaches new ones', async
   expect(chats.changes).toContain('PATCH /conversations/k/messages/m1');
   expect(first?.attachments?.map(({ name }) => name)).toEqual(['new.txt']);
   expect(within(chat).getByRole('link', { name: 'Download new.txt, 4 bytes' })).toBeInTheDocument();
+});
+
+test('messages: an edit of a message changed elsewhere keeps the draft and shows the message as it is', async () => {
+  const chats = await withChats(0);
+  const [first] = chats.messages.k ?? [];
+  if (first) first.author = chats.details[0]?.members[0]?.user ?? null;
+  await goTo('Messages');
+  await press('Carol');
+  const chat = screen.getByRole('region', { name: 'Carol' });
+  await act(async () => {
+    fireEvent.click(within(chat).getByRole('button', { name: 'Edit' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  if (first) Object.assign(first, { text: 'From elsewhere', contentRevision: 2, changedIn: 99 });
+  const box = within(chat).getByRole('textbox', { name: 'Message' });
+  fireEvent.change(box, { target: { value: 'Mine' } });
+  await press('Save');
+  expect(within(chat).getByText('Changed meanwhile. Check, then save again.')).toBeInTheDocument();
+  expect(within(chat).getByRole('textbox', { name: 'Message' })).toHaveValue('Mine');
+
+  await press('Save');
+  expect(first?.text).toBe('Mine');
+  expect(first?.contentRevision).toBe(3);
 });
 
 test('messages: no files where the server takes none', async () => {

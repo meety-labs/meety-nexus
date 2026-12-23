@@ -179,6 +179,7 @@ public sealed class EntranceTests(PostgresServer postgres)
             .Replace("{deviceId:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
             .Replace("{user:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
             .Replace("{message:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+            .Replace("{root:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
             .Replace("{attachment:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
             .Replace("{version}", "0123456789abcdef", StringComparison.Ordinal)
             .Replace("{provider}", "web-push", StringComparison.Ordinal);

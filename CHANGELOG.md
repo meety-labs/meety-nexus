@@ -6,7 +6,21 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+**Clients have to be updated:** messages are read in another way, and edits name the revision they began from.
+Clients of earlier versions get `410 client-too-old` when they read messages, and their edits are refused.
+
 ### Changed
+
+- Messages are read on three routes. `GET …/messages` has the history of the conversation without replies,
+  `GET …/threads/{message}/replies` the replies with their `root`, and `GET …/changes?after={position}` every message
+  and reply that changed after a position, with `hasMore`, `reset` and `visibleAfter`. What changed together always
+  comes in one answer, also when the answer would be too large. `since` and `thread` are gone, and so are `version`
+  and `root` in answers of the conversation.
+- An edit needs `expectedContentRevision`, the `contentRevision` of the message that it began from; without it the
+  answer is `428 precondition-required`. If the message changed since, the edit is refused with `409 edit-conflict`
+  and the message as it is now. The web client then shows it and keeps the draft.
+- Repeating a send with the same request ID answers with the message as it is now, also after an edit, and deleted
+  after a deletion, instead of `request-id-reused` and `message-not-found`.
 
 - A deleted account stays as Removed user: its messages and reactions keep their author, with `removed: true`, the name
   `Removed user` and an empty login name, instead of no author. It leaves its groups and stays in its direct
@@ -33,7 +47,6 @@ All notable changes are recorded here. The format follows
 - `@meety-labs/nexus-client` contains `openapi.json`, the description of the Client API of its release.
 - The event `conversations` names the conversations that have changed (`ids`), so a client reads an open conversation
   only when it is among them.
-- Answers for a thread have `root`: the message it answers as it is now, with its count of replies, on every page.
 
 ### Fixed
 

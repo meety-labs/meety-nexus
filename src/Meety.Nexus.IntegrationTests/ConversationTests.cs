@@ -66,11 +66,11 @@ public sealed class ConversationTests(PostgresServer postgres)
             [
                 await scene.Carol.GetAsync(at),
                 await scene.Carol.GetAsync($"{at}/messages"),
-                await scene.Carol.GetAsync($"{at}/messages?since=0"),
-                await scene.Carol.GetAsync($"{at}/messages?thread={message}"),
+                await scene.Carol.GetAsync($"{at}/changes?after=0.0"),
+                await scene.Carol.GetAsync($"{at}/threads/{message}/replies"),
                 await scene.Carol.PostAsync($"{at}/typing", new { }),
                 await scene.Carol.PostAsync($"{at}/messages", new { requestId = Guid.NewGuid(), text = "Hi" }),
-                await scene.Carol.PatchAsync($"{at}/messages/{message}", new { text = "Changed" }),
+                await scene.Carol.PatchAsync($"{at}/messages/{message}", new { text = "Changed", expectedContentRevision = 1 }),
                 await scene.Carol.DeleteAsync($"{at}/messages/{message}"),
                 await scene.Carol.PutAsync($"{at}/messages/{message}/reactions", new { emoji = "👍", on = true }),
                 await scene.Carol.PutAsync($"{at}/read", new { upTo = 1 }),
@@ -102,7 +102,7 @@ public sealed class ConversationTests(PostgresServer postgres)
         JsonElement summary = Assert.Single(await ListAsync(scene.Carol));
         Assert.Equal((JsonValueKind.Null, 0), (summary.GetProperty("last").ValueKind, summary.GetProperty("unread").GetInt32()));
         Assert.Equal(2L, (await scene.Carol.GetAsync($"/api/v1/conversations/{id}")).Body.GetProperty("visibleAfter").GetInt64());
-        Assert.Empty((await scene.Carol.GetAsync($"/api/v1/conversations/{id}/messages?since=0")).Body.GetProperty("messages").EnumerateArray());
+        Assert.Empty((await ChangesAsync(scene.Carol, id, "0.2")).GetProperty("messages").EnumerateArray());
 
         await SendAsync(scene.Alice, id, "Welcome Carol");
         Assert.Equal(["Welcome Carol"], await TextsAsync(scene.Carol, id));
@@ -139,12 +139,16 @@ public sealed class ConversationTests(PostgresServer postgres)
         Accounts.Answer asReply = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once", threadId = once });
         Assert.Equal(Problems.RequestIdReused, asReply.Type);
 
-        // After an edit or a deletion a repeat is no longer the same send.
-        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{once}", new { text = "Once more" })).Status);
-        Assert.Equal(Problems.RequestIdReused, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once" })).Type);
+        // A repeat is the same send also after an edit and a deletion: the answer is the message as it is now.
+        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{once}", new { text = "Once more", expectedContentRevision = 1 })).Status);
+        Accounts.Answer afterEdit = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once" });
+        Assert.Equal((HttpStatusCode.Created, once, "Once more", 2L), (afterEdit.Status, afterEdit.Body.GetProperty("id").GetGuid(),
+            afterEdit.Body.GetProperty("text").GetString(), afterEdit.Body.GetProperty("contentRevision").GetInt64()));
+        Assert.Equal(Problems.RequestIdReused, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once more" })).Type);
         Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{once}")).Status);
         Accounts.Answer gone = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = request, text = "Once" });
-        Assert.Equal((HttpStatusCode.NotFound, Problems.MessageNotFound), (gone.Status, gone.Type));
+        Assert.Equal((HttpStatusCode.Created, false, 3L), (gone.Status, gone.Body.GetProperty("deletedAt").ValueKind == JsonValueKind.Null,
+            gone.Body.GetProperty("contentRevision").GetInt64()));
         Assert.Equal(1L, await scene.CountAsync("messages"));
 
         foreach (string? text in (string?[])[null, "", "   ", new string('x', 4001), "bell\a"])
@@ -173,28 +177,37 @@ public sealed class ConversationTests(PostgresServer postgres)
         }
 
         JsonElement page = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body;
-        long version = page.GetProperty("version").GetInt64();
+        string position = page.GetProperty("position").GetString()!;
         Guid first = page.GetProperty("messages")[0].GetProperty("id").GetGuid();
         Guid second = page.GetProperty("messages")[1].GetProperty("id").GetGuid();
+        string at = $"/api/v1/conversations/{id}/messages/{first}";
 
-        Accounts.Answer foreign = await scene.Bob.PatchAsync($"/api/v1/conversations/{id}/messages/{first}", new { text = "Bob's" });
+        Accounts.Answer foreign = await scene.Bob.PatchAsync(at, new { text = "Bob's", expectedContentRevision = 1 });
         Assert.Equal((HttpStatusCode.Conflict, Problems.NotTheAuthor), (foreign.Status, foreign.Type));
-        Accounts.Answer edited = await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{first}", new { text = "One, corrected" });
-        Assert.Equal(HttpStatusCode.OK, edited.Status);
+        Accounts.Answer unsure = await scene.Alice.PatchAsync(at, new { text = "One, corrected" });
+        Assert.Equal(((HttpStatusCode)428, Problems.PreconditionRequired), (unsure.Status, unsure.Type));
+        Accounts.Answer edited = await scene.Alice.PatchAsync(at, new { text = "One, corrected", expectedContentRevision = 1 });
+        Assert.Equal((HttpStatusCode.OK, 2L), (edited.Status, edited.Body.GetProperty("contentRevision").GetInt64()));
         Assert.NotEqual(JsonValueKind.Null, edited.Body.GetProperty("editedAt").ValueKind);
-        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{second}")).Status);
-        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{second}")).Status);
-        Assert.Equal(Problems.MessageNotFound, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{second}", new { text = "Back" })).Type);
 
-        JsonElement changes = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since={version}")).Body;
-        Assert.True(changes.GetProperty("complete").GetBoolean());
-        Assert.Equal(version + 2, changes.GetProperty("version").GetInt64());
+        // An edit that began before the other one is refused with the message as it is now.
+        Accounts.Answer late = await scene.Alice.PatchAsync(at, new { text = "One, again", expectedContentRevision = 1 });
+        Assert.Equal((HttpStatusCode.Conflict, Problems.EditConflict, "One, corrected", 2L), (late.Status, late.Type,
+            late.Body.GetProperty("message").GetProperty("text").GetString(), late.Body.GetProperty("message").GetProperty("contentRevision").GetInt64()));
+        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.PatchAsync(at, new { text = "One, corrected", expectedContentRevision = 2 })).Status); // The same text: no change.
+
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{second}")).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{second}")).Status);
+        Assert.Equal(Problems.MessageNotFound, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{second}", new { text = "Back", expectedContentRevision = 2 })).Type);
+
+        JsonElement changes = await ChangesAsync(scene.Bob, id, position);
+        Assert.Equal((false, false), (changes.GetProperty("hasMore").GetBoolean(), changes.GetProperty("reset").GetBoolean()));
         JsonElement[] changed = [.. changes.GetProperty("messages").EnumerateArray()];
         Assert.Equal([first, second], [.. changed.Select(message => message.GetProperty("id").GetGuid())]);
         Assert.Equal("One, corrected", changed[0].GetProperty("text").GetString());
-        Assert.Equal(JsonValueKind.Null, changed[1].GetProperty("text").ValueKind);
+        Assert.Equal((JsonValueKind.Null, 2L), (changed[1].GetProperty("text").ValueKind, changed[1].GetProperty("contentRevision").GetInt64()));
         Assert.NotEqual(JsonValueKind.Null, changed[1].GetProperty("deletedAt").ValueKind);
-        Assert.Empty((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since={version + 2}")).Body.GetProperty("messages").EnumerateArray());
+        Assert.Empty((await ChangesAsync(scene.Bob, id, changes.GetProperty("position").GetString()!)).GetProperty("messages").EnumerateArray());
         Assert.Contains(messages[2], (await MessagesAsync(scene.Bob, id)).Select(message => message.GetProperty("id").GetGuid()));
     }
 
@@ -215,21 +228,20 @@ public sealed class ConversationTests(PostgresServer postgres)
             UPDATE messages SET replies = {replies}, changed_in = {replies + 2} WHERE id = '{root}';
             UPDATE conversations SET last_sequence = {replies + 1}, version = {replies + 2} WHERE id = '{id}';
             """);
-        string at = $"/api/v1/conversations/{id}/messages?thread={root}";
+        string at = $"/api/v1/conversations/{id}/threads/{root}/replies";
 
         JsonElement newest = (await scene.Bob.GetAsync(at)).Body;
         Assert.Equal((root, replies), (newest.GetProperty("root").GetProperty("id").GetGuid(), newest.GetProperty("root").GetProperty("replies").GetInt32()));
         Guid[] shown = [.. newest.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("id").GetGuid())];
-        Assert.Equal(replies < 50, shown.Contains(root)); // As before: in the oldest page only.
-        Assert.Equal(replies < 50, newest.GetProperty("complete").GetBoolean());
+        Assert.Equal((Math.Min(replies, 50), false), (shown.Length, shown.Contains(root)));
+        Assert.Equal(replies <= 50, newest.GetProperty("complete").GetBoolean());
+        Assert.Equal($"{replies + 2}.0", newest.GetProperty("position").GetString());
 
-        JsonElement changes = (await scene.Bob.GetAsync($"{at}&since={replies + 2}")).Body;
-        Assert.Equal((root, 0), (changes.GetProperty("root").GetProperty("id").GetGuid(), changes.GetProperty("messages").GetArrayLength()));
+        Assert.Empty((await ChangesAsync(scene.Bob, id, newest.GetProperty("position").GetString()!)).GetProperty("messages").EnumerateArray());
 
         Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/conversations/{id}/messages/{root}")).Status);
         JsonElement deleted = (await scene.Bob.GetAsync(at)).Body.GetProperty("root");
         Assert.Equal((JsonValueKind.Null, false), (deleted.GetProperty("text").ValueKind, deleted.GetProperty("deletedAt").ValueKind == JsonValueKind.Null));
-        Assert.Equal(JsonValueKind.Null, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("root").ValueKind);
     }
 
     [Fact]
@@ -257,11 +269,46 @@ public sealed class ConversationTests(PostgresServer postgres)
         }
 
         Assert.Equal([.. Enumerable.Range(1, 260).Select(number => (long)number)], seen);
-        JsonElement tooMany = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=0")).Body;
-        Assert.Equal((false, 0, 261L), (tooMany.GetProperty("complete").GetBoolean(), tooMany.GetProperty("messages").GetArrayLength(), tooMany.GetProperty("version").GetInt64()));
-        Assert.Equal(60, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=201")).Body.GetProperty("messages").GetArrayLength());
-        Assert.Equal(Problems.InvalidConversation, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=1&before=5")).Type);
+        JsonElement many = await ChangesAsync(scene.Bob, id, "0.0");
+        Assert.Equal((true, 200, "201.0"), (many.GetProperty("hasMore").GetBoolean(), many.GetProperty("messages").GetArrayLength(), many.GetProperty("position").GetString()));
+        JsonElement rest = await ChangesAsync(scene.Bob, id, "201.0");
+        Assert.Equal((false, 60, "261.0"), (rest.GetProperty("hasMore").GetBoolean(), rest.GetProperty("messages").GetArrayLength(), rest.GetProperty("position").GetString()));
+
+        // Another floor or a version from the future: the view is another one.
+        foreach (string other in (string[])["0.5", "262.0"])
+        {
+            JsonElement reset = await ChangesAsync(scene.Bob, id, other);
+            Assert.Equal((true, 0, "261.0"), (reset.GetProperty("reset").GetBoolean(), reset.GetProperty("messages").GetArrayLength(), reset.GetProperty("position").GetString()));
+        }
+
+        foreach (string wrong in (string[])["changes", "changes?after=1", "changes?after=1.x", "changes?after=1.0&limit=201"])
+        {
+            Assert.Equal(Problems.InvalidConversation, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/{wrong}")).Type);
+        }
+
+        Accounts.Answer old = await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=1");
+        Assert.Equal((HttpStatusCode.Gone, Problems.ClientTooOld), (old.Status, old.Type));
         Assert.Equal(Problems.InvalidConversation, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?limit=500")).Type);
+    }
+
+    [Fact]
+    public async Task WhatChangedTogether_ComesTogether()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
+        await PostgresServer.ExecuteAsync(scene.Connection, $"""
+            INSERT INTO messages (id, conversation_id, sequence, author_id, request_id, kind, text, created_at, changed_in, replies)
+            SELECT gen_random_uuid(), '{id}', n, '{scene.Alice.User}', gen_random_uuid(), 'text', 'Message ' || n, now(), CASE WHEN n <= 3 THEN 2 ELSE 3 END, 0
+            FROM generate_series(1, 5) AS n;
+            UPDATE conversations SET last_sequence = 5, version = 3 WHERE id = '{id}';
+            """);
+
+        JsonElement cut = await ChangesAsync(scene.Bob, id, "0.0&limit=4");
+        Assert.Equal((3, true, "2.0"), (cut.GetProperty("messages").GetArrayLength(), cut.GetProperty("hasMore").GetBoolean(), cut.GetProperty("position").GetString()));
+        JsonElement tooFew = await ChangesAsync(scene.Bob, id, "0.0&limit=2");
+        Assert.Equal((0, true), (tooFew.GetProperty("messages").GetArrayLength(), tooFew.GetProperty("reset").GetBoolean()));
+        JsonElement whole = await ChangesAsync(scene.Bob, id, "0.0&limit=5");
+        Assert.Equal((5, false, "3.0"), (whole.GetProperty("messages").GetArrayLength(), whole.GetProperty("hasMore").GetBoolean(), whole.GetProperty("position").GetString()));
     }
 
     /// <summary>An emoji is two characters and twelve bytes in JSON: 200 messages of 4000 would be 4.8 MB, more than the desktop app takes.</summary>
@@ -293,13 +340,21 @@ public sealed class ConversationTests(PostgresServer postgres)
 
         Assert.Equal([.. Enumerable.Range(1, 200).Select(number => (long)number)], seen);
 
-        // Changes that do not fit are too many: the client loads the newest page.
-        JsonElement tooLarge = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=0")).Body;
-        Assert.Equal((false, 0), (tooLarge.GetProperty("complete").GetBoolean(), tooLarge.GetProperty("messages").GetArrayLength()));
-        JsonElement few = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=191&limit=10")).Body;
-        Assert.Equal((true, 10), (few.GetProperty("complete").GetBoolean(), few.GetProperty("messages").GetArrayLength()));
-        JsonElement tooMany = (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=190&limit=10")).Body;
-        Assert.Equal((false, 0), (tooMany.GetProperty("complete").GetBoolean(), tooMany.GetProperty("messages").GetArrayLength()));
+        // Changes that do not fit come in more answers, each below the budget.
+        List<long> changed = [];
+        string position = "0.0";
+        JsonElement changes;
+        do
+        {
+            changes = await ChangesAsync(scene.Bob, id, position);
+            Assert.InRange(changes.GetRawText().Length, 1, 2 * 1024 * 1024 + 1024);
+            Assert.InRange(changes.GetProperty("messages").GetArrayLength(), 1, 99);
+            changed.AddRange(changes.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("sequence").GetInt64()));
+            position = changes.GetProperty("position").GetString()!;
+        }
+        while (changes.GetProperty("hasMore").GetBoolean());
+
+        Assert.Equal([.. Enumerable.Range(1, 200).Select(number => (long)number)], changed);
     }
 
     [Fact]
@@ -356,7 +411,7 @@ public sealed class ConversationTests(PostgresServer postgres)
         await using Scene scene = await SceneAsync();
         Guid id = await GroupAsync(scene.Alice, "Trip", scene.Bob);
         Guid root = (await SendAsync(scene.Alice, id, "Where to?")).Body.GetProperty("id").GetGuid();
-        long before = (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("version").GetInt64();
+        string before = (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("position").GetString()!;
         Guid yes = (await ReplyAsync(scene.Bob, id, root, "The sea")).Body.GetProperty("id").GetGuid();
         Accounts.Answer reply = await ReplyAsync(scene.Alice, id, root, "Yes!");
         Assert.Equal(root, reply.Body.GetProperty("threadId").GetGuid());
@@ -366,9 +421,12 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Equal((root, 2), (shown.GetProperty("id").GetGuid(), shown.GetProperty("replies").GetInt32()));
         Assert.NotEqual(JsonValueKind.Null, shown.GetProperty("lastReplyAt").ValueKind);
         Assert.Equal(["Where to?", "The sea", "Yes!"], await ThreadAsync(scene.Alice, id, root));
-        JsonElement changed = Assert.Single((await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages?since={before}")).Body
-            .GetProperty("messages").EnumerateArray()); // The count is a change of the message; replies are not.
-        Assert.Equal((root, 2), (changed.GetProperty("id").GetGuid(), changed.GetProperty("replies").GetInt32()));
+        JsonElement[] changed = [.. (await ChangesAsync(scene.Alice, id, before)).GetProperty("messages").EnumerateArray()];
+        // Replies too, each message once, as it is now: in the order of the changes.
+        Assert.Equal([yes, root, reply.Body.GetProperty("id").GetGuid()], changed.Select(message => message.GetProperty("id").GetGuid()));
+        JsonElement count = Assert.Single(changed, message => message.GetProperty("threadId").ValueKind == JsonValueKind.Null); // The count is a change of the message.
+        Assert.Equal((root, 2), (count.GetProperty("id").GetGuid(), count.GetProperty("replies").GetInt32()));
+        Assert.Equal(2, changed.Count(message => message.GetProperty("threadId").ValueKind != JsonValueKind.Null));
 
         // Replies are no news of the conversation: not unread, not the newest message.
         JsonElement item = Assert.Single(await ListAsync(scene.Alice));
@@ -377,7 +435,7 @@ public sealed class ConversationTests(PostgresServer postgres)
         // One level, in the own conversation only.
         Assert.Equal(Problems.NestedThread, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages",
             new { requestId = Guid.NewGuid(), text = "Deeper", threadId = yes })).Type);
-        Assert.Equal(Problems.MessageNotFound, (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages?thread={yes}")).Type);
+        Assert.Equal(Problems.MessageNotFound, (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/threads/{yes}/replies")).Type);
         Guid other = await GroupAsync(scene.Alice, null, scene.Carol);
         Assert.Equal(Problems.MessageNotFound, (await scene.Alice.PostAsync($"/api/v1/conversations/{other}/messages",
             new { requestId = Guid.NewGuid(), text = "Elsewhere", threadId = root })).Type);
@@ -388,7 +446,7 @@ public sealed class ConversationTests(PostgresServer postgres)
 
         // Who joins later does not see the old thread, as they do not see its message.
         await AddAsync(scene.Alice, id, scene.Carol);
-        Assert.Equal(Problems.MessageNotFound, (await scene.Carol.GetAsync($"/api/v1/conversations/{id}/messages?thread={root}")).Type);
+        Assert.Equal(Problems.MessageNotFound, (await scene.Carol.GetAsync($"/api/v1/conversations/{id}/threads/{root}/replies")).Type);
         Assert.Equal(Problems.MessageNotFound, (await scene.Carol.PostAsync($"/api/v1/conversations/{id}/messages",
             new { requestId = Guid.NewGuid(), text = "Me too", threadId = root })).Type);
     }
@@ -399,7 +457,7 @@ public sealed class ConversationTests(PostgresServer postgres)
         await using Scene scene = await SceneAsync();
         Guid id = await GroupAsync(scene.Alice, "Lunch", scene.Bob, scene.Carol);
         Guid message = (await SendAsync(scene.Alice, id, "Pizza?")).Body.GetProperty("id").GetGuid();
-        long before = (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("version").GetInt64();
+        string before = (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("position").GetString()!;
         string at = $"/api/v1/conversations/{id}/messages/{message}/reactions";
 
         Accounts.Answer answer = await scene.Bob.PutAsync(at, new { emoji = "👍", on = true });
@@ -410,7 +468,7 @@ public sealed class ConversationTests(PostgresServer postgres)
         await scene.Carol.PutAsync(at, new { emoji = "👨‍👩‍👧", on = true });
 
         // As Bob sees them: in the order they were first put there, with who put them.
-        JsonElement shown = Assert.Single((await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since={before}")).Body
+        JsonElement shown = Assert.Single((await ChangesAsync(scene.Bob, id, before))
             .GetProperty("messages").EnumerateArray()); // A reaction is a change of the message.
         JsonElement[] reactions = [.. shown.GetProperty("reactions").EnumerateArray()];
         Assert.Equal(["👍", "👍🏽", "👨‍👩‍👧"], reactions.Select(reaction => reaction.GetProperty("emoji").GetString()));
@@ -524,7 +582,7 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PutAsync($"/api/v1/conversations/{id}/cleared", new { upTo = 3 })).Status);
         Assert.Equal(["Three"], await TextsAsync(scene.Bob, id));
         Assert.Equal(["One", "Two", "Three"], await TextsAsync(scene.Alice, id)); // Hers stay.
-        Assert.Equal(HttpStatusCode.NotFound, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?thread={root}")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/threads/{root}/replies")).Status);
         Accounts.Answer reply = await scene.Bob.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "Late", threadId = root });
         Assert.Equal(Problems.MessageNotFound, reply.Type);
 
@@ -596,9 +654,20 @@ public sealed class ConversationTests(PostgresServer postgres)
         return sent;
     }
 
-    private static async Task<string?[]> ThreadAsync(Device device, Guid id, Guid root) =>
-        [.. (await device.GetAsync($"/api/v1/conversations/{id}/messages?thread={root}")).Body.GetProperty("messages").EnumerateArray()
+    /// <summary>The text of the message of the thread, then of its replies.</summary>
+    private static async Task<string?[]> ThreadAsync(Device device, Guid id, Guid root)
+    {
+        JsonElement page = (await device.GetAsync($"/api/v1/conversations/{id}/threads/{root}/replies")).Body;
+        return [page.GetProperty("root").GetProperty("text").GetString(), .. page.GetProperty("messages").EnumerateArray()
             .Select(message => message.GetProperty("text").GetString())];
+    }
+
+    private static async Task<JsonElement> ChangesAsync(Device device, Guid id, string after)
+    {
+        Accounts.Answer answer = await device.GetAsync($"/api/v1/conversations/{id}/changes?after={after}");
+        Assert.Equal(HttpStatusCode.OK, answer.Status);
+        return answer.Body;
+    }
 
     private static async Task<JsonElement[]> ListAsync(Device device) =>
         [.. (await device.GetAsync("/api/v1/conversations")).Body.GetProperty("conversations").EnumerateArray()];

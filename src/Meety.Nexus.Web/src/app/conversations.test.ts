@@ -1,9 +1,11 @@
 import {
   ApiError,
+  EditConflict,
   type Api,
   type ChatMessage,
   type ConversationDetails,
   type ConversationSummary,
+  type MessageChanges,
   type MessagePage,
 } from '../protocol';
 import { fakePlatform } from '../test/platform';
@@ -22,6 +24,7 @@ const message = (sequence: number, rest: Partial<ChatMessage> = {}): ChatMessage
   editedAt: null,
   deletedAt: null,
   changedIn: sequence,
+  contentRevision: 1,
   threadId: null,
   replies: 0,
   lastReplyAt: null,
@@ -69,11 +72,12 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 function fakeApi() {
   const calls = {
     lists: 0,
-    pages: [] as { before?: number; since?: number; limit?: number }[],
+    pages: [] as { before?: number; after?: string; thread?: string | null; limit?: number }[],
     sent: [] as { requestId: string; text: string }[],
     read: [] as number[],
     cleared: [] as number[],
     deleted: [] as string[],
+    edits: [] as { messageId: string; revision: number; text: string }[],
   };
   const answers = {
     list: [summary('c', 2), summary('d', 3)],
@@ -83,6 +87,12 @@ function fakeApi() {
     details: details() as ConversationDetails | ApiError,
     /** Holds the answer to marking as read until it resolves. */
     readGate: null as Promise<void> | null,
+    /** The refusal of the next edit. */
+    edit: null as ApiError | null,
+  };
+  const next = () => {
+    const answer = answers.pages.shift() ?? { messages: [], position: '0.0', complete: true };
+    return answer instanceof ApiError ? Promise.reject(answer) : Promise.resolve(answer);
   };
   const api = {
     conversations: () => {
@@ -93,10 +103,25 @@ function fakeApi() {
       answers.details instanceof ApiError
         ? Promise.reject(answers.details)
         : Promise.resolve(answers.details),
-    messages: (_id: string, query: { before?: number; since?: number; limit?: number } = {}) => {
-      calls.pages.push(query);
-      const next = answers.pages.shift() ?? { messages: [], version: 0, complete: true };
-      return next instanceof ApiError ? Promise.reject(next) : Promise.resolve(next);
+    messages: (_id: string, query: { before?: number; limit?: number } = {}) => {
+      calls.pages.push({ thread: null, ...query });
+      return next();
+    },
+    replies: (_id: string, root: string, query: { before?: number; limit?: number } = {}) => {
+      calls.pages.push({ thread: root, ...query });
+      return next();
+    },
+    /** Changes come from the same answers; one that is not `complete` is a reset. */
+    changes: async (_id: string, after: string, limit?: number): Promise<MessageChanges> => {
+      calls.pages.push(limit === undefined ? { after } : { after, limit });
+      const page = await next();
+      return {
+        messages: page.messages,
+        position: page.position,
+        hasMore: false,
+        reset: !page.complete,
+        visibleAfter: 0,
+      };
     },
     sendMessage: (_id: string, requestId: string, text: string) => {
       calls.sent.push({ requestId, text });
@@ -108,6 +133,14 @@ function fakeApi() {
     clearConversation: (_id: string, upTo: number) => {
       calls.cleared.push(upTo);
       return Promise.resolve();
+    },
+    editMessage: (_id: string, messageId: string, revision: number, text: string) => {
+      calls.edits.push({ messageId, revision, text });
+      const refusal = answers.edit;
+      answers.edit = null;
+      return refusal
+        ? Promise.reject(refusal)
+        : Promise.resolve(message(1, { text, contentRevision: revision + 1 }));
     },
     deleteConversation: (id: string) => {
       calls.deleted.push(id);
@@ -201,7 +234,7 @@ test('a burst of changes reads the open conversation twice, not once per change'
   await settle();
   for (let news = 3; news < 10; news++) conversations.follow(news, ['c']);
   await settle();
-  open({ messages: [], version: 0, complete: true });
+  open({ messages: [], position: '0.0', complete: true });
   await settle();
   expect(calls.pages).toHaveLength(3);
 });
@@ -210,7 +243,7 @@ test('an older page that arrives after a clear brings nothing back', async () =>
   const { conversations, answers, state } = start();
   const shown = () => state()?.open?.messages.map(({ sequence }) => sequence);
   conversations.follow(1);
-  answers.pages.push({ messages: range(51, 100), version: 100, complete: false });
+  answers.pages.push({ messages: range(51, 100), position: '100.0', complete: false });
   conversations.open('c');
   await settle();
 
@@ -220,12 +253,12 @@ test('an older page that arrives after a clear brings nothing back', async () =>
   await settle();
 
   answers.details = { ...details(), visibleAfter: 100 };
-  answers.pages.push({ messages: [], version: 101, complete: true });
+  answers.pages.push({ messages: [], position: '101.0', complete: true });
   await conversations.clear();
   await settle();
   expect(shown()).toEqual([]);
 
-  arrive({ messages: range(1, 50), version: 100, complete: true });
+  arrive({ messages: range(1, 50), position: '100.0', complete: true });
   await older;
   await settle();
   expect(shown()).toEqual([]);
@@ -235,20 +268,20 @@ test('an edit to an older message leaves no gap in the history', async () => {
   const { conversations, calls, answers, state } = start();
   const shown = () => state()?.open?.messages.map(({ sequence }) => sequence);
   conversations.follow(1);
-  answers.pages.push({ messages: range(51, 100), version: 100, complete: false });
+  answers.pages.push({ messages: range(51, 100), position: '100.0', complete: false });
   conversations.open('c');
   await settle();
 
   answers.pages.push({
     messages: [message(10, { text: 'better', changedIn: 101 })],
-    version: 101,
+    position: '101.0',
     complete: true,
   });
   conversations.follow(2);
   await settle();
   expect(shown()?.[0]).toBe(51);
 
-  answers.pages.push({ messages: range(1, 50), version: 101, complete: true });
+  answers.pages.push({ messages: range(1, 50), position: '101.0', complete: true });
   await conversations.older();
   expect(calls.pages.at(-1)).toEqual({ before: 51, thread: null });
   expect(shown()).toEqual(range(1, 100).map(({ sequence }) => sequence));
@@ -259,7 +292,7 @@ test('a long thread shows its root once and first, whatever page of replies is l
   const { conversations, answers, state } = start();
   const shown = () => state()?.open?.thread?.messages.map(({ sequence }) => sequence);
   conversations.follow(1);
-  answers.pages.push({ messages: [message(1)], version: 1, complete: true });
+  answers.pages.push({ messages: [message(1)], position: '1.0', complete: true });
   conversations.open('c');
   await settle();
 
@@ -267,30 +300,73 @@ test('a long thread shows its root once and first, whatever page of replies is l
   const reply = (sequence: number) => message(sequence, { threadId: root.id });
   const replies = (from: number, to: number) =>
     range(from, to).map(({ sequence }) => reply(sequence));
-  answers.pages.push({ messages: replies(53, 102), version: 103, complete: false, root });
+  answers.pages.push({ messages: replies(53, 102), position: '103.0', complete: false, root });
   conversations.openThread(root.id);
   await settle();
   expect(shown()?.slice(0, 2)).toEqual([1, 53]);
   expect(state()?.open?.thread?.messages[0]?.replies).toBe(101);
 
-  answers.pages.push({ messages: replies(3, 52), version: 103, complete: false, root });
+  answers.pages.push({ messages: replies(3, 52), position: '103.0', complete: false, root });
   await conversations.older(true);
-  answers.pages.push({ messages: [root, reply(2)], version: 103, complete: true, root });
+  answers.pages.push({ messages: [reply(2)], position: '103.0', complete: true, root });
   await conversations.older(true);
   expect(shown()).toEqual([1, ...range(2, 102).map(({ sequence }) => sequence)]);
 
   const edited = { ...root, text: 'better', changedIn: 104 };
-  answers.pages.push({ messages: [edited], version: 104, complete: true, root: edited });
+  answers.pages.push({ messages: [edited], position: '104.0', complete: true, root: edited });
   conversations.follow(2);
   await settle();
   expect(shown()?.filter((sequence) => sequence === 1)).toHaveLength(1);
   expect(state()?.open?.thread?.messages[0]?.text).toBe('better');
 });
 
+test('changes go to the conversation or to the open thread, as they belong', async () => {
+  const { conversations, answers, state } = start();
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(1)], position: '1.0', complete: true });
+  conversations.open('c');
+  await settle();
+  answers.pages.push({ messages: [], position: '1.0', complete: true, root: message(1) });
+  conversations.openThread('m1');
+  await settle();
+
+  const counted = message(1, { replies: 1, changedIn: 2 });
+  const reply = message(2, { threadId: 'm1', changedIn: 2 });
+  for (let both = 0; both < 2; both++) {
+    answers.pages.push({ messages: [counted, reply], position: '2.0', complete: true });
+  }
+  conversations.follow(2);
+  await settle();
+  expect(state()?.open?.messages.map(({ sequence, replies }) => [sequence, replies])).toEqual([
+    [1, 1],
+  ]);
+  expect(state()?.open?.thread?.messages.map(({ sequence }) => sequence)).toEqual([1, 2]);
+  expect(state()?.open?.thread?.messages[0]?.replies).toBe(1);
+});
+
+test('an edit of a message changed meanwhile shows it as it is now, and fails', async () => {
+  const { conversations, calls, answers, state } = start();
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(1)], position: '1.0', complete: true });
+  conversations.open('c');
+  await settle();
+
+  const theirs = message(1, { text: 'changed', changedIn: 2, contentRevision: 2 });
+  answers.edit = new EditConflict(409, theirs);
+  await expect(conversations.edit('m1', 1, 'mine')).rejects.toBeInstanceOf(EditConflict);
+  expect(state()?.open?.messages[0]?.text).toBe('changed');
+
+  await conversations.edit('m1', 2, 'mine');
+  expect(calls.edits).toEqual([
+    { messageId: 'm1', revision: 1, text: 'mine' },
+    { messageId: 'm1', revision: 2, text: 'mine' },
+  ]);
+});
+
 test('an open conversation catches up with what has changed, also with old messages', async () => {
   const { conversations, calls, answers, state } = start();
   conversations.follow(1);
-  answers.pages.push({ messages: [message(5), message(6)], version: 6, complete: false });
+  answers.pages.push({ messages: [message(5), message(6)], position: '6.0', complete: false });
   conversations.open('c');
   await settle();
   expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([5, 6]);
@@ -303,22 +379,22 @@ test('an open conversation catches up with what has changed, also with old messa
       message(6, { text: null, deletedAt: '2026-12-21T10:06:00Z', changedIn: 8 }),
       message(9, { changedIn: 9 }),
     ],
-    version: 9,
+    position: '9.0',
     complete: true,
   });
   conversations.follow(2);
   await settle();
-  expect(calls.pages.at(-1)).toEqual({ since: 6, thread: null });
+  expect(calls.pages.at(-1)).toEqual({ after: '6.0' });
   const shown = state()?.open?.messages;
   expect(shown?.map(({ text }) => text)).toEqual(['better', null, 'text 9']);
   expect(state()?.open?.older).toBe(true);
 
   // Too many changes: the newest page again.
-  answers.pages.push({ messages: [], version: 400, complete: false });
-  answers.pages.push({ messages: [message(300)], version: 400, complete: false });
+  answers.pages.push({ messages: [], position: '400.0', complete: false });
+  answers.pages.push({ messages: [message(300)], position: '400.0', complete: false });
   conversations.follow(3);
   await settle();
-  expect(calls.pages.slice(-2)).toEqual([{ since: 9, thread: null }, { thread: null }]);
+  expect(calls.pages.slice(-2)).toEqual([{ after: '9.0' }, { thread: null }]);
   expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([300]);
   expect(state()?.open?.older).toBe(true);
 });
@@ -329,7 +405,7 @@ test('an answer too large for the desktop app is not asked for again unchanged',
   conversations.follow(1);
   answers.pages.push(tooLarge(), {
     messages: [message(41), message(50)],
-    version: 50,
+    position: '50.0',
     complete: false,
   });
   conversations.open('c');
@@ -337,19 +413,35 @@ test('an answer too large for the desktop app is not asked for again unchanged',
   expect(calls.pages).toEqual([{ thread: null }, { thread: null, limit: 10 }]);
   expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([41, 50]);
 
-  // Changes too large count as too many: the newest page again.
-  answers.pages.push(tooLarge(), { messages: [message(60)], version: 60, complete: false });
+  // Changes too large come again a few at a time.
+  answers.pages.push(tooLarge(), { messages: [message(51)], position: '51.0', complete: true });
   conversations.follow(2);
   await settle();
-  expect(calls.pages.slice(-2)).toEqual([{ since: 50, thread: null }, { thread: null }]);
+  expect(calls.pages.slice(-2)).toEqual([{ after: '50.0' }, { after: '50.0', limit: 10 }]);
+  expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([41, 50, 51]);
+
+  // Even a few too large: the newest page again.
+  answers.pages.push(tooLarge(), tooLarge(), {
+    messages: [message(60)],
+    position: '60.0',
+    complete: false,
+  });
+  conversations.follow(3);
+  await settle();
+  expect(calls.pages.slice(-3)).toEqual([
+    { after: '51.0' },
+    { after: '51.0', limit: 10 },
+    { thread: null },
+  ]);
   expect(state()?.open?.messages.map(({ sequence }) => sequence)).toEqual([60]);
 
   // Even a small page too large: no more attempts until something changes.
-  answers.pages.push(tooLarge(), tooLarge(), tooLarge());
-  conversations.follow(3);
+  answers.pages.push(tooLarge(), tooLarge(), tooLarge(), tooLarge());
+  conversations.follow(4);
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(calls.pages.slice(-3)).toEqual([
-    { since: 60, thread: null },
+  expect(calls.pages.slice(-4)).toEqual([
+    { after: '60.0' },
+    { after: '60.0', limit: 10 },
     { thread: null },
     { thread: null, limit: 10 },
   ]);
@@ -445,7 +537,7 @@ test('what was on a visible screen counts as read, once', async () => {
   const visible = { now: false, listeners: new Set<() => void>() };
   const { conversations, calls, answers, state } = start(visible);
   conversations.follow(1);
-  answers.pages.push({ messages: [message(1), message(2)], version: 2, complete: true });
+  answers.pages.push({ messages: [message(1), message(2)], position: '2.0', complete: true });
   conversations.open('c');
   await settle();
   expect(calls.read).toEqual([]);
@@ -465,13 +557,13 @@ test('what comes while it is marking as read is marked right afterwards', async 
   let answer: () => void = () => undefined;
   answers.readGate = new Promise<void>((resolve) => (answer = resolve));
   conversations.follow(1);
-  answers.pages.push({ messages: [message(1)], version: 1, complete: true });
+  answers.pages.push({ messages: [message(1)], position: '1.0', complete: true });
   conversations.open('c');
   await settle();
   expect(calls.read).toEqual([1]);
 
   answers.details = details(0);
-  answers.pages.push({ messages: [message(2)], version: 2, complete: true });
+  answers.pages.push({ messages: [message(2)], position: '2.0', complete: true });
   conversations.follow(2);
   await settle();
   expect(calls.read).toEqual([1]); // Still waiting for the answer.
@@ -495,12 +587,12 @@ test('a conversation without the user is gone, and closing forgets it', async ()
 test('clearing goes up to what is on the screen, and then the screen starts anew', async () => {
   const { conversations, calls, answers, state } = start();
   conversations.follow(1);
-  answers.pages.push({ messages: [message(1), message(2)], version: 2, complete: true });
+  answers.pages.push({ messages: [message(1), message(2)], position: '2.0', complete: true });
   conversations.open('c');
   await settle();
 
   answers.details = { ...details(2), visibleAfter: 2 };
-  answers.pages.push({ messages: [], version: 3, complete: true });
+  answers.pages.push({ messages: [], position: '3.0', complete: true });
   await conversations.clear();
   await settle();
   expect(calls.cleared).toEqual([2]);
@@ -511,12 +603,12 @@ test('clearing goes up to what is on the screen, and then the screen starts anew
 test('cleared on another device: the old messages go here, too', async () => {
   const { conversations, calls, answers, state } = start();
   conversations.follow(1);
-  answers.pages.push({ messages: [message(1)], version: 1, complete: true });
+  answers.pages.push({ messages: [message(1)], position: '1.0', complete: true });
   conversations.open('c');
   await settle();
 
   answers.details = { ...details(1), visibleAfter: 1 };
-  answers.pages.push({ messages: [message(2)], version: 2, complete: true });
+  answers.pages.push({ messages: [message(2)], position: '2.0', complete: true });
   conversations.follow(2);
   await settle();
   expect(calls.pages.at(-1)).toEqual({ thread: null });

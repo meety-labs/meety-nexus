@@ -109,12 +109,22 @@ export interface ConversationPage {
   next: string | null;
 }
 
-/** Oldest first. `version`: ask for the changes since it. `complete`: no older messages, or for changes: not too
- * many. */
+/** History or replies, oldest first. `complete`: no older ones. `position`: ask for the changes after it. */
 export interface MessagePage {
   messages: ChatMessage[];
-  version: number;
   complete: boolean;
-  /** For a thread: the message it answers, as it is now, in every answer; missing from servers before 0.4.9. */
-  root?: ChatMessage | null;
+  position: string;
+  /** For a thread: the message it answers, as it is now. It is in no page. */
+  root?: ChatMessage;
+}
+
+/** What changed after a position: messages of the conversation and replies, in the order of the changes. */
+export interface MessageChanges {
+  messages: ChatMessage[];
+  position: string;
+  /** Ask again from `position` at once. */
+  hasMore: boolean;
+  /** The view is another one: load the newest page again. */
+  reset: boolean;
+  visibleAfter: number;
 }

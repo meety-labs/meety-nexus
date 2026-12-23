@@ -63,13 +63,16 @@ public enum ConversationOutcome
 
     /// <summary>A message would have neither text nor files.</summary>
     EmptyMessage,
+
+    /// <summary>The message was changed since the revision that the edit began from.</summary>
+    EditConflict,
 }
 
 /// <summary>A message as a member sees it: without author once the account was deleted, without text once deleted. See the
 /// Client API for the fields.</summary>
 public sealed record MessageView(
     Guid Id, long Sequence, Person? Author, MessageKind Kind, string? Text, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
-    DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt)
+    DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt, long ContentRevision)
 {
     /// <summary>Each emoji once, in the order in which it was first put on the message.</summary>
     public IReadOnlyList<ReactionView> Reactions { get; init; } = [];
@@ -97,8 +100,11 @@ public sealed record ConversationDetails(
     Guid Id, ConversationKind Kind, string? Name, HistoryRule History, MemberRole Role, IReadOnlyList<MemberView> Members,
     long VisibleAfter, long ReadUpTo, long LastSequence, long Version, DateTimeOffset CreatedAt);
 
-/// <summary>Messages, oldest first, and the version up to which they are complete. <c>Complete</c> is <c>false</c> for history
-/// when there are older messages, and for changes when there were too many. For a thread, <c>Root</c> is the message it answers,
-/// as it is now, with its count of replies, whatever page it is; the root is also among the messages of the oldest page and of the
-/// changes, as before.</summary>
-public sealed record MessagePage(IReadOnlyList<MessageView> Messages, long Version, bool Complete, MessageView? Root = null);
+/// <summary>A page of history, oldest first. <c>Complete</c>: there is nothing older. <c>Position</c>: where the changes begin
+/// that came after the page. For replies, <c>Root</c> is the message of the thread as it is now; it is in no page.</summary>
+public sealed record MessagePage(IReadOnlyList<MessageView> Messages, bool Complete, MessagePosition Position, MessageView? Root = null);
+
+/// <summary>What changed after a position, in the order of the changes: messages of the conversation and replies alike, deleted
+/// ones as deleted. <c>HasMore</c>: ask again from <c>Position</c>. <c>Reset</c>: the view is another one now; drop the
+/// messages and read the newest page again. <c>VisibleAfter</c>: the floor of the view.</summary>
+public sealed record ChangePage(IReadOnlyList<MessageView> Messages, MessagePosition Position, bool HasMore, bool Reset, long VisibleAfter);

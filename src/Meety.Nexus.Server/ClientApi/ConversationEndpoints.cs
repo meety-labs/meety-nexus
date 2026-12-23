@@ -45,11 +45,12 @@ public static class ConversationEndpoints
     /// <param name="Replies">For a message of the conversation: how many replies its thread has, deleted ones not counted.</param>
     /// <param name="LastReplyAt">When the newest reply that is not deleted was written.</param>
     /// <param name="Reactions">Each emoji once, in the order in which it was first put on the message. Empty once deleted.</param>
-    /// <param name="Attachments">Files, in the order of their upload. Empty once deleted. Missing from servers before files existed.</param>
+    /// <param name="Attachments">Files, in the order of their upload. Empty once deleted.</param>
+    /// <param name="ContentRevision">Grows only with the text and the files, and on deletion. An edit names the one it began from.</param>
     public sealed record MessageItem(
         Guid Id, long Sequence, Person? Author, MessageKind Kind, string? Text, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
         DateTimeOffset? DeletedAt, long ChangedIn, Guid? ThreadId, int Replies, DateTimeOffset? LastReplyAt, IReadOnlyList<ReactionItem> Reactions,
-        IReadOnlyList<AttachmentEndpoints.AttachmentItem> Attachments);
+        IReadOnlyList<AttachmentEndpoints.AttachmentItem> Attachments, long ContentRevision);
 
     /// <param name="Emoji">One emoji, with its modifiers.</param>
     /// <param name="Count">How many members put it there.</param>
@@ -57,13 +58,25 @@ public static class ConversationEndpoints
     /// <param name="Users">The IDs of the first of them, at most 10, in the order in which they reacted.</param>
     public sealed record ReactionItem(string Emoji, int Count, bool Mine, IReadOnlyList<Guid> Users);
 
+    /// <param name="Messages">Oldest first; messages of the conversation, without replies.</param>
+    /// <param name="Complete">`false` if there are older messages: ask with `before` the oldest sequence.</param>
+    /// <param name="Position">Where the changes after this page begin, for `changes?after=`. Keep it as it is.</param>
+    public sealed record MessagesAnswer(IReadOnlyList<MessageItem> Messages, bool Complete, string Position);
+
+    /// <param name="Root">The message of the thread as it is now, with its count of replies. It is in no page.</param>
     /// <param name="Messages">Oldest first.</param>
-    /// <param name="Version">Ask for the changes since it with `since`.</param>
-    /// <param name="Complete">A page of history: `false` if there are older messages. Changes: `false` if there were too many; then
-    /// load the newest page again.</param>
-    /// <param name="Root">For a thread: the message it answers as it is now, with its count of replies, in every answer. It is also
-    /// among the messages of the oldest page and of the changes. `null` for a conversation.</param>
-    public sealed record MessagesAnswer(IReadOnlyList<MessageItem> Messages, long Version, bool Complete, MessageItem? Root);
+    /// <param name="Complete">`false` if there are older replies: ask with `before` the oldest sequence.</param>
+    /// <param name="Position">Where the changes after this page begin, for `changes?after=`.</param>
+    public sealed record RepliesAnswer(MessageItem Root, IReadOnlyList<MessageItem> Messages, bool Complete, string Position);
+
+    /// <param name="Messages">In the order of the changes: messages of the conversation and replies (with `threadId`), deleted
+    /// ones as deleted. Replace what is known by ID.</param>
+    /// <param name="Position">Ask from here next time.</param>
+    /// <param name="HasMore">Ask again from `position` now.</param>
+    /// <param name="Reset">The view is another one, for example after clearing on another device: drop the messages of the
+    /// conversation and read the newest page again. `messages` is empty then.</param>
+    /// <param name="VisibleAfter">Messages up to this sequence are not visible to the own user.</param>
+    public sealed record ChangesAnswer(IReadOnlyList<MessageItem> Messages, string Position, bool HasMore, bool Reset, long VisibleAfter);
 
     /// <param name="User">Who.</param>
     /// <param name="Role">`owner` or `member`.</param>
@@ -115,7 +128,9 @@ public static class ConversationEndpoints
     /// <param name="Text">Plain text, 1 to 4000 characters after trimming; may be empty while the message has files.</param>
     /// <param name="Attachments">All files of the message afterwards: those left out go, new IDs are own uploads in this
     /// conversation that were not sent yet. Omit it to keep the files.</param>
-    public sealed record EditRequest(string? Text, IReadOnlyList<Guid>? Attachments = null);
+    /// <param name="ExpectedContentRevision">The `contentRevision` of the message that the edit began from. Required; if the message
+    /// has changed since, the edit is refused with `edit-conflict` and the message as it is now.</param>
+    public sealed record EditRequest(string? Text, IReadOnlyList<Guid>? Attachments = null, long? ExpectedContentRevision = null);
 
     /// <param name="Emoji">One emoji, with its modifiers, such as a skin tone.</param>
     /// <param name="On">`true` to put it on the message, `false` to take it away.</param>
@@ -170,15 +185,24 @@ public static class ConversationEndpoints
             .WithDescription("Owners remove others; everybody can remove themselves. Without owners, the longest member becomes owner; without "
                 + "members, the conversation is deleted.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
-        conversations.MapGet("/{id:guid}/messages", MessagesAsync).WithName("Messages").WithSummary("Messages of a conversation")
-            .WithDescription("Without parameters the newest page; with `before` the page before a sequence; with `since` every message that "
-                + "has changed since a version, also edits and deletions; `limit` counts changes too, by default up to "
-                + $"{ConversationMessages.MaxChanges}. An answer stays below {AnswerBudget.Bytes / 1024 / 1024} MiB, with fewer messages if need be. Messages of the conversation only; with `thread` the message "
-                + "with that ID and its replies instead.")
-            .Produces<MessagesAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+        conversations.MapGet("/{id:guid}/messages", MessagesAsync).WithName("Messages").WithSummary("Messages of a conversation, a page at a time")
+            .WithDescription($"The newest page; with `before` the page before a sequence; `limit` up to {ConversationMessages.MaxPageSize}. Replies are "
+                + $"in their threads. An answer stays below {AnswerBudget.Bytes / 1024 / 1024} MiB, with fewer messages if need be. Clients that "
+                + "still ask with `since` or `thread` get `410 client-too-old`.")
+            .Produces<MessagesAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status410Gone);
+        conversations.MapGet("/{id:guid}/threads/{root:guid}/replies", RepliesAsync).WithName("Replies").WithSummary("Replies of a thread, a page at a time")
+            .WithDescription("The newest page with the message of the thread as it is now; with `before` the page before a sequence.")
+            .Produces<RepliesAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+        conversations.MapGet("/{id:guid}/changes", ChangesAsync).WithName("MessageChanges").WithSummary("What changed after a position")
+            .WithDescription("Every message and reply that changed after `after` (a `position` of an earlier answer): new, edited, deleted, "
+                + $"with other reactions, files or counts of replies. `limit` up to {ConversationMessages.MaxChanges}, which is also the default. What "
+                + "changed together comes together; with `hasMore` ask again at once. With `reset` begin again with the newest page.")
+            .Produces<ChangesAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
         conversations.MapPost("/{id:guid}/messages", SendAsync).RequireRateLimiting(ClientLimits.Messages)
             .WithName("SendMessage").WithSummary("Write a message")
-            .WithDescription("Repeating the request ID with the same text answers with the same message. With `threadId` it is a reply: "
+            .WithDescription("Repeating the request ID with the same conversation, thread, text and files answers with the message as it is "
+                + "now, also after an edit, and deleted after a deletion; anything else is `request-id-reused`. With `threadId` it is a reply: "
                 + "it raises the count of replies of that message, and neither moves the conversation up nor counts as unread. Files are "
                 + "uploaded first, then named in `attachments`.")
             .Produces<MessageItem>(StatusCodes.Status201Created).NamesCreated("The address of the message, to change or delete it.")
@@ -189,7 +213,8 @@ public static class ConversationEndpoints
         conversations.MapPatch("/{id:guid}/messages/{message:guid}", EditAsync).RequireRateLimiting(ClientLimits.Messages)
             .WithName("EditMessage").WithSummary("Change the text and the files of an own message")
             .WithDescription("With `attachments`, the message gets exactly these files: those left out are deleted, new ones are own uploads "
-                + "not sent yet. Without it the files stay. The text may be empty while the message has files.")
+                + "not sent yet. Without it the files stay. The text may be empty while the message has files. `expectedContentRevision` is "
+                + "required: an edit of a message that changed since is refused with `edit-conflict`, with the message as it is now in `message`.")
             .Produces<MessageItem>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
         conversations.MapDelete("/{id:guid}/messages/{message:guid}", DeleteAsync).WithName("DeleteMessage").WithSummary("Delete an own message")
@@ -307,26 +332,76 @@ public static class ConversationEndpoints
     private static async Task<IResult> RemoveMemberAsync(Guid id, Guid user, Conversations conversations, HttpContext context) =>
         Done(await conversations.RemoveMemberAsync(context.Device(), id, user, context.RequestAborted).ConfigureAwait(false));
 
-    private static async Task<IResult> MessagesAsync(
-        Guid id, Guid? thread, long? before, long? since, int? limit, ConversationMessages messages, IOptions<JsonOptions> json, HttpContext context)
+    private static async Task<IResult> MessagesAsync(Guid id, long? before, int? limit, ConversationMessages messages, IOptions<JsonOptions> json, HttpContext context)
     {
-        if ((before is not null && since is not null) || before <= 0 || since < 0 || limit is < 1 or > ConversationMessages.MaxPageSize)
+        if (context.Request.Query.ContainsKey("since") || context.Request.Query.ContainsKey("thread"))
         {
-            return Invalid($"Give `before` (a sequence) or `since` (a version), not both; `limit` from 1 to {ConversationMessages.MaxPageSize}.");
+            return Problems.Create(StatusCodes.Status410Gone, Problems.ClientTooOld, "Update Nexus.");
+        }
+
+        if (before <= 0 || limit is < 1 or > ConversationMessages.MaxPageSize)
+        {
+            return Invalid($"`before` is a sequence; `limit` from 1 to {ConversationMessages.MaxPageSize}.");
         }
 
         (ConversationOutcome outcome, MessagePage? page) = await messages
-            .MessagesAsync(context.Device(), id, thread, before, since, limit, context.RequestAborted).ConfigureAwait(false);
+            .HistoryAsync(context.Device(), id, before, limit, context.RequestAborted).ConfigureAwait(false);
         if (page is null)
         {
             return Refused(outcome);
         }
 
-        // Too large for one answer: the newest of a page, with older ones still to load; changes count as too many.
-        MessageItem? root = page.Root is { } shown ? Item(shown) : null;
-        (MessageItem[] kept, bool all) = AnswerBudget.Newest([.. page.Messages.Select(Item)], root, json.Value.SerializerOptions);
-        return TypedResults.Ok(all ? new MessagesAnswer(kept, page.Version, page.Complete, root)
-            : new MessagesAnswer(since is null ? kept : [], page.Version, Complete: false, root));
+        // Too large for one answer: the newest of the page, with the older ones still to load.
+        (MessageItem[] kept, bool all) = AnswerBudget.Newest([.. page.Messages.Select(Item)], null, json.Value.SerializerOptions);
+        return TypedResults.Ok(new MessagesAnswer(kept, all && page.Complete, page.Position.ToString()));
+    }
+
+    private static async Task<IResult> RepliesAsync(
+        Guid id, Guid root, long? before, int? limit, ConversationMessages messages, IOptions<JsonOptions> json, HttpContext context)
+    {
+        if (before <= 0 || limit is < 1 or > ConversationMessages.MaxPageSize)
+        {
+            return Invalid($"`before` is a sequence; `limit` from 1 to {ConversationMessages.MaxPageSize}.");
+        }
+
+        (ConversationOutcome outcome, MessagePage? page) = await messages
+            .RepliesAsync(context.Device(), id, root, before, limit, context.RequestAborted).ConfigureAwait(false);
+        if (page?.Root is not { } shown)
+        {
+            return Refused(outcome);
+        }
+
+        MessageItem rootItem = Item(shown);
+        (MessageItem[] kept, bool all) = AnswerBudget.Newest([.. page.Messages.Select(Item)], rootItem, json.Value.SerializerOptions);
+        return TypedResults.Ok(new RepliesAnswer(rootItem, kept, all && page.Complete, page.Position.ToString()));
+    }
+
+    private static async Task<IResult> ChangesAsync(Guid id, string? after, int? limit, ConversationMessages messages, IOptions<JsonOptions> json, HttpContext context)
+    {
+        if (MessagePosition.Parse(after) is not { } position || limit is < 1 or > ConversationMessages.MaxChanges)
+        {
+            return Invalid($"Give `after`, a `position` of an earlier answer; `limit` from 1 to {ConversationMessages.MaxChanges}.");
+        }
+
+        (ConversationOutcome outcome, ChangePage? page) = await messages
+            .ChangesAsync(context.Device(), id, position, limit, context.RequestAborted).ConfigureAwait(false);
+        if (page is null)
+        {
+            return Refused(outcome);
+        }
+
+        // Too large for one answer: the oldest whole versions that fit, the rest in the next one.
+        MessageItem[] items = [.. page.Messages.Select(Item)];
+        int fit = AnswerBudget.OldestThatFit(items, json.Value.SerializerOptions);
+        if (fit == items.Length)
+        {
+            return TypedResults.Ok(new ChangesAnswer(items, page.Position.ToString(), page.HasMore, page.Reset, page.VisibleAfter));
+        }
+
+        MessageItem[] whole = [.. items.Take(fit).Where(item => item.ChangedIn < items[fit].ChangedIn)];
+        return TypedResults.Ok(whole.Length == 0
+            ? new ChangesAnswer([], page.Position.ToString(), HasMore: false, Reset: true, page.VisibleAfter)
+            : new ChangesAnswer(whole, new MessagePosition(whole[^1].ChangedIn, page.VisibleAfter).ToString(), HasMore: true, Reset: false, page.VisibleAfter));
     }
 
     private static async Task<IResult> SendAsync(
@@ -356,9 +431,22 @@ public static class ConversationEndpoints
             return InvalidText();
         }
 
-        (ConversationOutcome outcome, MessageView? edited) = await messages.EditAsync(context.Device(), id, message, text, files, context.RequestAborted)
+        if (request?.ExpectedContentRevision is not { } expected)
+        {
+            return Problems.Create(StatusCodes.Status428PreconditionRequired, Problems.PreconditionRequired,
+                "Give `expectedContentRevision`, the `contentRevision` that the edit began from.");
+        }
+
+        (ConversationOutcome outcome, MessageView? edited) = await messages.EditAsync(context.Device(), id, message, text, files, expected, context.RequestAborted)
             .ConfigureAwait(false);
-        return outcome == ConversationOutcome.Done && edited is not null ? TypedResults.Ok(Item(edited)) : Refused(outcome);
+        return (outcome, edited) switch
+        {
+            (ConversationOutcome.Done, { } done) => TypedResults.Ok(Item(done)),
+            (ConversationOutcome.EditConflict, { } current) => TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict, type: Problems.EditConflict, title: "The message was changed meanwhile.",
+                extensions: new Dictionary<string, object?> { ["message"] = Item(current) }),
+            _ => Refused(outcome),
+        };
     }
 
     private static async Task<IResult> ReactAsync(Guid id, Guid message, ReactRequest? request, ConversationMessages messages, HttpContext context)
@@ -400,7 +488,7 @@ public static class ConversationEndpoints
         new(message.Id, message.Sequence, message.Author, message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt,
             message.ChangedIn, message.ThreadId, message.Replies, message.LastReplyAt,
             [.. message.Reactions.Select(reaction => new ReactionItem(reaction.Emoji, reaction.Count, reaction.Mine, reaction.Users))],
-            [.. message.Attachments.Select(AttachmentEndpoints.Item)]);
+            [.. message.Attachments.Select(AttachmentEndpoints.Item)], message.ContentRevision);
 
     private static ConversationAnswer Answer(ConversationDetails details) =>
         new(details.Id, details.Kind, details.Name, details.History, details.Role,

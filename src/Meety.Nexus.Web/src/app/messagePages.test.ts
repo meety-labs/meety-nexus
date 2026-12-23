@@ -11,6 +11,7 @@ const message = (sequence: number, rest: Partial<ChatMessage> = {}): ChatMessage
   editedAt: null,
   deletedAt: null,
   changedIn: sequence,
+  contentRevision: 1,
   threadId: null,
   replies: 0,
   lastReplyAt: null,
@@ -23,7 +24,7 @@ const range = (from: number, to: number) =>
 
 const page = (messages: ChatMessage[], version: number, complete = true): MessagePage => ({
   messages,
-  version,
+  position: `${version}.0`,
   complete,
 });
 
@@ -52,7 +53,7 @@ describe('MessagePages', () => {
 
     pages.reset(100); // Cleared up to 100.
     expect(pages.rows).toEqual([]);
-    expect(pages.version).toBeNull();
+    expect(pages.position).toBeNull();
     expect(pages.olderPage(page(range(1, 50), 100), before, 51)).toBe(false);
     expect(pages.changes(page([message(99, { changedIn: 102 })], 102), before)).toBe(false);
     expect(pages.rows).toEqual([]);

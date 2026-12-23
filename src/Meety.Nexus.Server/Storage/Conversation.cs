@@ -114,6 +114,14 @@ public sealed class Message
     /// <summary>The <see cref="Conversation.Version"/> of its last change.</summary>
     public required long ChangedIn { get; set; }
 
+    /// <summary>Grows only when the text or the files change, or the message is deleted: an edit names the revision it
+    /// began from. Reactions and replies leave it.</summary>
+    public long ContentRevision { get; set; } = 1;
+
+    /// <summary>SHA-256 of what was sent: conversation, thread, text and files. A repeated send is compared with it, so a
+    /// retry after an edit is still the same send. Missing for messages from before it was kept.</summary>
+    public byte[]? RequestHash { get; init; }
+
     /// <summary>For a reply: the message of the conversation that the thread belongs to. Threads have one level, so it
     /// is never a reply itself.</summary>
     public Guid? ThreadId { get; init; }

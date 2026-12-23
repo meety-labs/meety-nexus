@@ -1,21 +1,27 @@
 import type { ChatMessage, MessagePage } from '../protocol';
 
+/** Changes of this view, from where it was. */
+export interface ViewChanges {
+  messages: readonly ChatMessage[];
+  position: string;
+}
+
 /**
  * What one view knows of the messages of a conversation or a thread: the rows it shows, how far back
- * they reach without a gap, and the version of the changes it has taken in. It decides which answers
+ * they reach without a gap, and the position of the changes it has taken in. It decides which answers
  * still fit; it asks nobody itself.
  *
  * - The history goes back from `oldest`, the oldest row of the pages read so far. A change to an
  *   older message does not move it: it waits until the page with that message arrives.
- * - Every answer belongs to a generation. `reset` begins a new one, after a clear, a removal or too
- *   many changes: answers to requests of before are dropped, also late ones.
+ * - Every answer belongs to a generation. `reset` begins a new one, after a clear, a removal or when
+ *   the server says so: answers to requests of before are dropped, also late ones.
  * - Nothing up to `floor`, the last message cleared away for the user, is shown.
  */
 export class MessagePages {
   #rows: readonly ChatMessage[] = [];
   #oldest: number | null = null;
   #older = false;
-  #version: number | null = null;
+  #position: string | null = null;
   #floor = 0;
   #generation = 0;
   /** Changes to messages older than `oldest`, for the page that brings them. */
@@ -37,8 +43,8 @@ export class MessagePages {
   }
 
   /** Of the changes taken in; `null` until the first page: then the newest page is read. */
-  get version() {
-    return this.#version;
+  get position() {
+    return this.#position;
   }
 
   /** Give it to a request, and its answer back. */
@@ -52,7 +58,7 @@ export class MessagePages {
    */
   reset(floor = this.#floor) {
     this.#generation++;
-    this.#version = null;
+    this.#position = null;
     this.#floor = Math.max(this.#floor, floor);
     this.#rows = this.#rows.filter(({ sequence }) => sequence > this.#floor);
     this.#ahead.clear();
@@ -64,13 +70,13 @@ export class MessagePages {
     this.#rows = this.#visible(page.messages);
     this.#oldest = lowest(page.messages);
     this.#older = !page.complete && page.messages.length > 0;
-    this.#version = page.version;
+    this.#position = page.position;
     this.#ahead.clear();
     return true;
   }
 
-  /** Changes since `version`: new rows, and newer states of rows. @returns whether it was taken in. */
-  changes(page: MessagePage, generation: number) {
+  /** Changes after `position`: new rows, and newer states of rows. @returns whether it was taken in. */
+  changes(page: ViewChanges, generation: number) {
     if (generation !== this.#generation) return false;
     const loaded = new Set(this.#rows.map(({ id }) => id));
     const now: ChatMessage[] = [];
@@ -82,7 +88,7 @@ export class MessagePages {
       }
     }
     this.#rows = merged(this.#rows, this.#visible(now));
-    this.#version = page.version;
+    this.#position = page.position;
     return true;
   }
 

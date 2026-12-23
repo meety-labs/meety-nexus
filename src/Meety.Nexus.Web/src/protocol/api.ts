@@ -15,7 +15,9 @@ import {
   isLink,
   isListOf,
   isMeeting,
+  isMessageChanges,
   isMessagePage,
+  isReplyPage,
   isNewCode,
   isObject,
   isOwnDevice,
@@ -59,6 +61,7 @@ import type {
   ConversationPage,
   HistoryRule,
   MemberRole,
+  MessageChanges,
   MessagePage,
   HistoryPage,
   Meeting,
@@ -80,12 +83,16 @@ export class ApiError extends Error {
   /** How long the server wants to be left alone. */
   readonly retryAfter: number;
 
-  constructor(status: number, type: string, retryAfter = 0) {
+  /** Further fields of the problem. */
+  readonly extra: Readonly<Record<string, unknown>>;
+
+  constructor(status: number, type: string, retryAfter = 0, extra: Record<string, unknown> = {}) {
     super(`${status} ${type}`);
     this.name = 'ApiError';
     this.status = status;
     this.type = type;
     this.retryAfter = retryAfter;
+    this.extra = extra;
   }
 
   get signedOut() {
@@ -399,27 +406,36 @@ export class Api {
     await this.#json('DELETE', `${conversationPath(id)}/members/${encodeURIComponent(userId)}`, {});
   }
 
-  /** The newest page, or `before` a sequence, or the changes `since` a version. */
-  async messages(
-    id: string,
-    {
-      before,
-      since,
-      thread,
-      limit,
-    }: { before?: number; since?: number; thread?: string | null; limit?: number } = {},
-    signal?: AbortSignal,
-  ): Promise<MessagePage> {
-    const parts = [
-      thread ? `thread=${encodeURIComponent(thread)}` : '',
-      before !== undefined ? `before=${before}` : since !== undefined ? `since=${since}` : '',
-      limit !== undefined ? `limit=${limit}` : '',
-    ].filter(Boolean);
-    const query = parts.length > 0 ? `?${parts.join('&')}` : '';
+  /** The newest page of the conversation, without replies, or the page `before` a sequence. */
+  async messages(id: string, page: PageQuery = {}, signal?: AbortSignal): Promise<MessagePage> {
     return valid(
-      (await this.#json('GET', `${conversationPath(id)}/messages${query}`, { signal })).body,
+      (await this.#json('GET', `${conversationPath(id)}/messages${pageQuery(page)}`, { signal }))
+        .body,
       isMessagePage,
     );
+  }
+
+  /** The newest replies of a thread, or those `before` a sequence, with the message they answer. */
+  async replies(
+    id: string,
+    root: string,
+    page: PageQuery = {},
+    signal?: AbortSignal,
+  ): Promise<MessagePage & { root: ChatMessage }> {
+    const path = `${conversationPath(id)}/threads/${encodeURIComponent(root)}/replies${pageQuery(page)}`;
+    return valid((await this.#json('GET', path, { signal })).body, isReplyPage);
+  }
+
+  /** Every message and reply that changed after `position`. */
+  async changes(
+    id: string,
+    position: string,
+    limit?: number,
+    signal?: AbortSignal,
+  ): Promise<MessageChanges> {
+    const more = limit === undefined ? '' : `&limit=${limit}`;
+    const path = `${conversationPath(id)}/changes?after=${encodeURIComponent(position)}${more}`;
+    return valid((await this.#json('GET', path, { signal })).body, isMessageChanges);
   }
 
   /** Repeat it with the same `requestId` after a lost answer: nothing is sent twice. */
@@ -440,16 +456,33 @@ export class Api {
     );
   }
 
-  /** With `attachments`, all files of the message afterwards; without it they stay. */
+  /**
+   * With `attachments`, all files of the message afterwards; without it they stay.
+   * @param revision The `contentRevision` that the edit began from.
+   * @throws {EditConflict} with the message as it is now, if it changed since.
+   */
   async editMessage(
     id: string,
     messageId: string,
+    revision: number,
     text: string,
     attachments?: readonly string[],
   ): Promise<ChatMessage> {
-    const content: EditRequest = attachments ? { text, attachments: [...attachments] } : { text };
+    const content: EditRequest = { text, expectedContentRevision: revision };
+    if (attachments) content.attachments = [...attachments];
     const path = `${conversationPath(id)}/messages/${encodeURIComponent(messageId)}`;
-    return valid((await this.#json('PATCH', path, { content })).body, isChatMessage);
+    try {
+      return valid((await this.#json('PATCH', path, { content })).body, isChatMessage);
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.type === editConflict &&
+        isChatMessage(error.extra.message)
+      ) {
+        throw new EditConflict(error.status, error.extra.message);
+      }
+      throw error;
+    }
   }
 
   /** Puts an emoji on a message, or takes it away; answers with the message. */
@@ -652,11 +685,11 @@ export class Api {
       const body = (await response.json().catch(() => ({}))) as {
         type?: string;
         revision?: number;
-      };
+      } & Record<string, unknown>;
       if (response.status === 409 && body.revision !== undefined) {
         return { body, sentAt, refused: body.type ?? '' };
       }
-      throw errorFrom(response, body.type);
+      throw errorFrom(response, body.type, body);
     } catch (error) {
       throw error instanceof ApiError ? error : new ApiError(0, 'unreachable');
     } finally {
@@ -720,12 +753,45 @@ function parse(text: string): unknown {
 }
 
 export async function problem(response: Response) {
-  const body = (await response.json().catch(() => ({}))) as { type?: string };
-  return errorFrom(response, body.type);
+  const body: unknown = await response.json().catch(() => ({}));
+  const fields = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  const type = typeof fields.type === 'string' ? fields.type : undefined;
+  return errorFrom(response, type, fields);
 }
 
-function errorFrom(response: Response, type = 'unknown') {
-  return new ApiError(response.status, type, retryAfter(response.headers.get('Retry-After')));
+function errorFrom(response: Response, type = 'unknown', extra: Record<string, unknown> = {}) {
+  return new ApiError(
+    response.status,
+    type,
+    retryAfter(response.headers.get('Retry-After')),
+    extra,
+  );
+}
+
+const editConflict = 'urn:meety-nexus:edit-conflict';
+
+/** The message changed after the edit began; `current` is how it is now. */
+export class EditConflict extends ApiError {
+  readonly current: ChatMessage;
+
+  constructor(status: number, current: ChatMessage) {
+    super(status, editConflict);
+    this.name = 'EditConflict';
+    this.current = current;
+  }
+}
+
+export interface PageQuery {
+  before?: number;
+  limit?: number;
+}
+
+function pageQuery({ before, limit }: PageQuery) {
+  const parts = [
+    before !== undefined ? `before=${before}` : '',
+    limit !== undefined ? `limit=${limit}` : '',
+  ].filter(Boolean);
+  return parts.length > 0 ? `?${parts.join('&')}` : '';
 }
 
 /** In milliseconds. A longer wait would make the timer fire at once, and the client ask again and again. */

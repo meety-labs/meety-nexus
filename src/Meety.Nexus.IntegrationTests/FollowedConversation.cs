@@ -5,19 +5,19 @@ namespace Meety.Nexus.IntegrationTests;
 
 /// <summary>
 /// What a device knows of a conversation when it follows it as the clients do: one full read, then only the changes
-/// since the version it has (<c>?since=</c>), within what the member may see (<c>visibleAfter</c>). After an
+/// after the position it has (<c>changes?after=</c>), within what the member may see (<c>visibleAfter</c>). After an
 /// operation, <see cref="AssertSameAsFreshAsync"/> compares this copy with a fresh full read: a difference is a change
 /// that other devices would never learn.
 /// </summary>
 /// <remarks>Every operation that changes members, messages, reactions or files should leave the two equal, also
-/// when an administrator or a background job made the change.</remarks>
+/// when an administrator or a background job made the change. A thread is followed as its message and its replies.</remarks>
 internal sealed class FollowedConversation
 {
     private readonly Device _device;
     private readonly Guid _id;
     private readonly Guid? _thread;
     private Dictionary<Guid, string> _messages = [];
-    private long _version;
+    private string _position = string.Empty;
 
     private FollowedConversation(Device device, Guid id, Guid? thread)
     {
@@ -26,36 +26,41 @@ internal sealed class FollowedConversation
         _thread = thread;
     }
 
-    /// <summary>How often the server said that there were too many changes, so that the copy was read again.</summary>
+    /// <summary>How often the server said that the view is another one, so that the copy was read again.</summary>
     public int Restarts { get; private set; }
 
     /// <summary>Starts to follow the conversation, or one thread of it, with a full read.</summary>
     public static async Task<FollowedConversation> StartAsync(Device device, Guid id, Guid? thread = null)
     {
         FollowedConversation followed = new(device, id, thread);
-        (followed._messages, followed._version) = await followed.ReadAllAsync();
+        (followed._messages, followed._position) = await followed.ReadAllAsync();
         return followed;
     }
 
-    /// <summary>Takes in the changes since the version it has, as a client does after an event.</summary>
+    /// <summary>Takes in the changes after the position it has, as a client does after an event.</summary>
     public async Task CatchUpAsync()
     {
-        JsonElement page = await GetAsync($"since={_version}");
-        if (!page.GetProperty("complete").GetBoolean())
+        JsonElement page;
+        do
         {
-            // Too many changes: a client starts again from a full read.
-            Restarts++;
-            (_messages, _version) = await ReadAllAsync();
-            return;
-        }
+            page = await GetAsync($"changes?after={_position}");
+            if (page.GetProperty("reset").GetBoolean())
+            {
+                Restarts++;
+                (_messages, _position) = await ReadAllAsync();
+                return;
+            }
 
-        foreach (JsonElement message in page.GetProperty("messages").EnumerateArray())
-        {
-            _messages[message.GetProperty("id").GetGuid()] = message.GetRawText();
-        }
+            foreach (JsonElement message in page.GetProperty("messages").EnumerateArray().Where(Belongs))
+            {
+                _messages[message.GetProperty("id").GetGuid()] = message.GetRawText();
+            }
 
-        _version = page.GetProperty("version").GetInt64();
-        long floor = await VisibleAfterAsync();
+            _position = page.GetProperty("position").GetString()!;
+        }
+        while (page.GetProperty("hasMore").GetBoolean());
+
+        long floor = page.GetProperty("visibleAfter").GetInt64();
         _messages = _messages.Where(pair => SequenceOf(pair.Value) > floor).ToDictionary();
     }
 
@@ -73,13 +78,26 @@ internal sealed class FollowedConversation
         Assert.True(differences.Length == 0, $"The followed copy differs from a fresh read in {differences.Length} message(s):\n{string.Join('\n', differences)}");
     }
 
-    /// <summary>All pages, from the newest back to the first. The version is that of the first page: changes after
+    /// <summary>Messages of the conversation, or the message of the thread and its replies.</summary>
+    private bool Belongs(JsonElement message)
+    {
+        Guid? thread = message.GetProperty("threadId").ValueKind == JsonValueKind.Null ? null : message.GetProperty("threadId").GetGuid();
+        return _thread is { } root ? thread == root || message.GetProperty("id").GetGuid() == root : thread is null;
+    }
+
+    /// <summary>All pages, from the newest back to the first. The position is that of the first page: changes after
     /// it come with the next catch-up.</summary>
-    private async Task<(Dictionary<Guid, string> Messages, long Version)> ReadAllAsync()
+    private async Task<(Dictionary<Guid, string> Messages, string Position)> ReadAllAsync()
     {
         Dictionary<Guid, string> messages = [];
-        JsonElement page = await GetAsync("limit=100");
-        long version = page.GetProperty("version").GetInt64();
+        string pages = _thread is { } root ? $"threads/{root}/replies" : "messages";
+        JsonElement page = await GetAsync($"{pages}?limit=100");
+        string position = page.GetProperty("position").GetString()!;
+        if (page.TryGetProperty("root", out JsonElement first))
+        {
+            messages[first.GetProperty("id").GetGuid()] = first.GetRawText();
+        }
+
         for (; ; )
         {
             JsonElement[] rows = [.. page.GetProperty("messages").EnumerateArray()];
@@ -90,26 +108,18 @@ internal sealed class FollowedConversation
 
             if (page.GetProperty("complete").GetBoolean() || rows.Length == 0)
             {
-                return (messages, version);
+                return (messages, position);
             }
 
-            page = await GetAsync($"before={rows[0].GetProperty("sequence").GetInt64()}&limit=100");
+            page = await GetAsync($"{pages}?before={rows[0].GetProperty("sequence").GetInt64()}&limit=100");
         }
     }
 
     private async Task<JsonElement> GetAsync(string query)
     {
-        string thread = _thread is { } root ? $"&thread={root}" : string.Empty;
-        Accounts.Answer answer = await _device.GetAsync($"/api/v1/conversations/{_id}/messages?{query}{thread}");
+        Accounts.Answer answer = await _device.GetAsync($"/api/v1/conversations/{_id}/{query}");
         Assert.Equal(HttpStatusCode.OK, answer.Status);
         return answer.Body;
-    }
-
-    private async Task<long> VisibleAfterAsync()
-    {
-        Accounts.Answer details = await _device.GetAsync($"/api/v1/conversations/{_id}");
-        Assert.Equal(HttpStatusCode.OK, details.Status);
-        return details.Body.GetProperty("visibleAfter").GetInt64();
     }
 
     private static long SequenceOf(string message)

@@ -18,7 +18,7 @@ internal static class MessageViews
             message.Id, message.Sequence,
             author == null ? null : new Person(author.Id, author.LoginName, author.DisplayName, author.Picture, author.RemovedAt != null),
             message.Kind, message.Text, message.CreatedAt, message.EditedAt, message.DeletedAt, message.ChangedIn, message.ThreadId,
-            message.Replies, message.LastReplyAt);
+            message.Replies, message.LastReplyAt, message.ContentRevision);
 
     /// <summary>The messages with their reactions, as <paramref name="me"/> sees them, and their files: one query for each,
     /// for all the messages. Deleted messages have neither.</summary>

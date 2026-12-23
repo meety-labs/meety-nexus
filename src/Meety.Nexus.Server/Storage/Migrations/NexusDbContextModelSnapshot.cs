@@ -823,6 +823,12 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("changed_in");
 
+                    b.Property<long>("ContentRevision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("content_revision");
+
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("uuid")
                         .HasColumnName("conversation_id");
@@ -852,6 +858,11 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.Property<int>("Replies")
                         .HasColumnType("integer")
                         .HasColumnName("replies");
+
+                    b.Property<byte[]>("RequestHash")
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea")
+                        .HasColumnName("request_hash");
 
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid")

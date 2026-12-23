@@ -8,7 +8,7 @@ namespace Meety.Nexus.Server.Messaging;
 
 /// <summary>The messages of conversations, their threads and reactions, and notices of typing. Only members read and write
 /// them; to everybody else the conversation does not exist. Every change raises the version of the conversation and sets
-/// <see cref="Message.ChangedIn"/> of what it changed, so clients catch up with <c>since</c>.</summary>
+/// <see cref="Message.ChangedIn"/> of what it changed, so clients catch up with <see cref="ChangesAsync"/>.</summary>
 public sealed partial class ConversationMessages(
     ConversationAccess access, Attachments attachments, IEnumerable<ITypingNotices> typing, ILogger<ConversationMessages> logger)
 {
@@ -18,68 +18,99 @@ public sealed partial class ConversationMessages(
     /// <summary>Changes in one answer unless the client asks for fewer; with more it loads the newest page anew.</summary>
     public const int MaxChanges = 200;
 
-    /// <summary>The newest page, or the page before a sequence, or the changes since a version: of the messages of the
-    /// conversation, or with <paramref name="thread"/> of that message and its replies.</summary>
+    /// <summary>The newest page of the messages of the conversation, or the page before a sequence; replies are in
+    /// <see cref="RepliesAsync"/>.</summary>
+    /// <returns><see cref="ConversationOutcome.NotFound"/> if the own user is not a member.</returns>
+    public Task<(ConversationOutcome Outcome, MessagePage? Page)> HistoryAsync(
+        SignedInDevice device, Guid id, long? before, int? limit, CancellationToken cancellationToken) =>
+        PageAsync(device, id, null, before, limit, cancellationToken);
+
+    /// <summary>The newest replies of a thread, or those before a sequence, with the message of the thread as it is now.</summary>
     /// <returns><see cref="ConversationOutcome.NotFound"/> if the own user is not a member,
     /// <see cref="ConversationOutcome.MessageNotFound"/> if the thread is not a visible message of the conversation.</returns>
-    public Task<(ConversationOutcome Outcome, MessagePage? Page)> MessagesAsync(
-        SignedInDevice device, Guid id, Guid? thread, long? before, long? since, int? limit, CancellationToken cancellationToken)
+    public Task<(ConversationOutcome Outcome, MessagePage? Page)> RepliesAsync(
+        SignedInDevice device, Guid id, Guid root, long? before, int? limit, CancellationToken cancellationToken) =>
+        PageAsync(device, id, root, before, limit, cancellationToken);
+
+    /// <summary>Every message, reply or not, that changed after <paramref name="after"/>, at most <paramref name="limit"/>,
+    /// never part of a version: what changed in one version comes in one answer. A floor or a version that does not fit
+    /// any more, and a version with more changes than fit, are a reset.</summary>
+    /// <returns><see cref="ConversationOutcome.NotFound"/> if the own user is not a member.</returns>
+    public Task<(ConversationOutcome Outcome, ChangePage? Page)> ChangesAsync(
+        SignedInDevice device, Guid id, MessagePosition after, int? limit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
         Guid me = device.User.Id;
-        int changes = Math.Clamp(limit ?? MaxChanges, 1, MaxChanges);
-        int size = Math.Clamp(limit ?? PageSize, 1, MaxPageSize);
-        return access.ReadAsync<(ConversationOutcome, MessagePage?)>(async database =>
+        int most = Math.Clamp(limit ?? MaxChanges, 1, MaxChanges);
+        return access.ReadAsync<(ConversationOutcome, ChangePage?)>(async database =>
         {
-            // One snapshot: the version and the messages belong together.
             await using var transaction = (await database.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
                 .ConfigureAwait(false)).ConfigureAwait(false);
-            var found = await (
-                from member in database.ConversationMembers
-                where member.ConversationId == id && member.UserId == me
-                join conversation in database.Conversations on member.ConversationId equals conversation.Id
-                select new { member.VisibleAfter, conversation.Version })
-                .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-            if (found is null)
+            if (await ViewAsync(database, id, me, cancellationToken).ConfigureAwait(false) is not { } view)
             {
                 return (ConversationOutcome.NotFound, null);
             }
 
-            IQueryable<Message> visible = database.Messages.Where(message => message.ConversationId == id && message.Sequence > found.VisibleAfter);
+            MessagePosition now = new(view.Version, view.VisibleAfter);
+            ChangePage reset = new([], now, HasMore: false, Reset: true, view.VisibleAfter);
+            if (after.Floor != view.VisibleAfter || after.Version > view.Version)
+            {
+                return (ConversationOutcome.Done, reset);
+            }
+
+            List<MessageView> changed = await MessageViews.Of(database, database.Messages
+                    .Where(message => message.ConversationId == id && message.Sequence > view.VisibleAfter && message.ChangedIn > after.Version)
+                    .OrderBy(message => message.ChangedIn).ThenBy(message => message.Sequence).Take(most + 1))
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (changed.Count <= most)
+            {
+                return (ConversationOutcome.Done, new ChangePage(
+                    await MessageViews.CompleteAsync(database, me, changed, cancellationToken).ConfigureAwait(false), now, false, false, view.VisibleAfter));
+            }
+
+            // The version of the first change left out goes on in the next answer, whole.
+            List<MessageView> whole = [.. changed.Take(most).Where(message => message.ChangedIn < changed[most].ChangedIn)];
+            return whole.Count == 0
+                ? (ConversationOutcome.Done, reset)
+                : (ConversationOutcome.Done, new ChangePage(
+                    await MessageViews.CompleteAsync(database, me, whole, cancellationToken).ConfigureAwait(false),
+                    new MessagePosition(whole[^1].ChangedIn, view.VisibleAfter), HasMore: true, Reset: false, view.VisibleAfter));
+        }, cancellationToken);
+    }
+
+    private Task<(ConversationOutcome Outcome, MessagePage? Page)> PageAsync(
+        SignedInDevice device, Guid id, Guid? thread, long? before, int? limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Guid me = device.User.Id;
+        int size = Math.Clamp(limit ?? PageSize, 1, MaxPageSize);
+        return access.ReadAsync<(ConversationOutcome, MessagePage?)>(async database =>
+        {
+            // One snapshot: the position and the messages belong together.
+            await using var transaction = (await database.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
+                .ConfigureAwait(false)).ConfigureAwait(false);
+            if (await ViewAsync(database, id, me, cancellationToken).ConfigureAwait(false) is not { } view)
+            {
+                return (ConversationOutcome.NotFound, null);
+            }
+
+            IQueryable<Message> visible = database.Messages.Where(message => message.ConversationId == id && message.Sequence > view.VisibleAfter);
+            MessageView? rootView = null;
             if (thread is { } root)
             {
-                if (!await visible.AnyAsync(message => message.Id == root && message.ThreadId == null, cancellationToken).ConfigureAwait(false))
+                rootView = (await MessageViews.Of(database, visible.Where(message => message.Id == root && message.ThreadId == null))
+                    .ToListAsync(cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+                if (rootView is null)
                 {
                     return (ConversationOutcome.MessageNotFound, null);
                 }
 
-                visible = visible.Where(message => message.Id == root || message.ThreadId == root);
+                rootView = (await MessageViews.CompleteAsync(database, me, [rootView], cancellationToken).ConfigureAwait(false)).Single();
+                visible = visible.Where(message => message.ThreadId == root);
             }
-
             else
             {
                 visible = visible.Where(message => message.ThreadId == null);
-            }
-
-            // The root of a thread with its count of replies now, apart from the page: it is in no page but the oldest.
-            MessageView? rootView = thread is { } shown
-                ? (await MessageViews.CompleteAsync(
-                    database, me,
-                    await MessageViews.Of(database, database.Messages.Where(message => message.Id == shown)).ToListAsync(cancellationToken).ConfigureAwait(false),
-                    cancellationToken).ConfigureAwait(false)).Single()
-                : null;
-
-            if (since is { } version)
-            {
-                List<MessageView> changed = await MessageViews.Of(database, visible.Where(message => message.ChangedIn > version)
-                    .OrderBy(message => message.ChangedIn).Take(changes + 1))
-                    .ToListAsync(cancellationToken).ConfigureAwait(false);
-                return changed.Count > changes
-                    ? (ConversationOutcome.Done, new MessagePage([], found.Version, Complete: false, rootView))
-                    : (ConversationOutcome.Done, new MessagePage(
-                        await MessageViews.CompleteAsync(database, me, [.. changed.OrderBy(message => message.Sequence)], cancellationToken)
-                            .ConfigureAwait(false),
-                        found.Version, Complete: true, rootView));
             }
 
             if (before is { } sequence)
@@ -93,13 +124,23 @@ public sealed partial class ConversationMessages(
             return (ConversationOutcome.Done, new MessagePage(
                 await MessageViews.CompleteAsync(database, me, [.. page.Take(size).OrderBy(message => message.Sequence)], cancellationToken)
                     .ConfigureAwait(false),
-                found.Version, Complete: page.Count <= size, rootView));
+                Complete: page.Count <= size, new MessagePosition(view.Version, view.VisibleAfter), rootView));
         }, cancellationToken);
     }
 
-    /// <summary>Repeating the request ID with the same thread, text and files returns the same message, and does not count as
-    /// another one; with anything else, or after the message was edited, it is <see cref="ConversationOutcome.RequestIdReused"/>.
-    /// A message deleted before the answer is <see cref="ConversationOutcome.MessageNotFound"/>. With <paramref name="thread"/> it is a
+    private static Task<View?> ViewAsync(NexusDbContext database, Guid id, Guid me, CancellationToken cancellationToken) => (
+        from member in database.ConversationMembers
+        where member.ConversationId == id && member.UserId == me
+        join conversation in database.Conversations on member.ConversationId equals conversation.Id
+        select new View(member.VisibleAfter, conversation.Version))
+        .FirstOrDefaultAsync(cancellationToken);
+
+    private sealed record View(long VisibleAfter, long Version);
+
+    /// <summary>Repeating the request ID with the same conversation, thread, text and files returns the message as it is now,
+    /// also after an edit and as deleted after a deletion, and does not count as another one; with anything else it is
+    /// <see cref="ConversationOutcome.RequestIdReused"/>. A message gone before the answer is
+    /// <see cref="ConversationOutcome.MessageNotFound"/>. With <paramref name="thread"/> it is a
     /// reply to that message: it does not move the conversation up and does not count as unread, and the message shows how
     /// many replies it has. The files are own uploads in this conversation that were not sent yet; with files the text may be
     /// empty.</summary>
@@ -120,7 +161,7 @@ public sealed partial class ConversationMessages(
             {
                 sent = known.Id;
                 repeated = true;
-                return await RepeatedAsync(scope, known, thread, text, files).ConfigureAwait(false);
+                return await RepeatedAsync(scope, known, thread, text, files, Fingerprint(id, thread, text, files)).ConfigureAwait(false);
             }
 
             if (await DeletedAccounts.HasRemovedPartnerAsync(scope).ConfigureAwait(false))
@@ -172,6 +213,7 @@ public sealed partial class ConversationMessages(
                 Sequence = conversation.LastSequence,
                 AuthorId = me,
                 RequestId = requestId,
+                RequestHash = Fingerprint(id, thread, text, files),
                 Kind = MessageKind.Text,
                 Text = text,
                 CreatedAt = scope.Change.Now,
@@ -210,9 +252,12 @@ public sealed partial class ConversationMessages(
     /// <param name="messageId">The message.</param>
     /// <param name="text">Cleaned; empty only for a message with files.</param>
     /// <param name="files">All files of the message afterwards; <c>null</c> leaves them as they are.</param>
+    /// <param name="expected">The <see cref="Message.ContentRevision"/> that the edit began from.</param>
     /// <param name="cancellationToken">Until the change begins.</param>
+    /// <returns><see cref="ConversationOutcome.EditConflict"/> with the message as it is now if it was changed since.</returns>
     public async Task<(ConversationOutcome Outcome, MessageView? Message)> EditAsync(
-        SignedInDevice device, Guid id, Guid messageId, string text, IReadOnlyCollection<Guid>? files, CancellationToken cancellationToken)
+        SignedInDevice device, Guid id, Guid messageId, string text, IReadOnlyCollection<Guid>? files, long expected,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
         ConversationOutcome outcome = await OwnMessageAsync(device, id, messageId, async (scope, message) =>
@@ -220,6 +265,11 @@ public sealed partial class ConversationMessages(
             if (message.DeletedAt is not null)
             {
                 return ConversationOutcome.MessageNotFound; // Nothing left to edit.
+            }
+
+            if (message.ContentRevision != expected)
+            {
+                return ConversationOutcome.EditConflict;
             }
 
             // Changes are saved whatever the outcome: everything is checked before anything changes.
@@ -244,19 +294,37 @@ public sealed partial class ConversationMessages(
                 message.Text = text;
                 message.EditedAt = scope.Change.Now;
                 message.ChangedIn = scope.Advance();
+                message.ContentRevision++;
             }
 
             return ConversationOutcome.Done;
         }, cancellationToken).ConfigureAwait(false);
-        return outcome == ConversationOutcome.Done
-            ? await ReadBackAsync(messageId, device.User.Id, cancellationToken).ConfigureAwait(false)
-            : (outcome, null);
+        return outcome is ConversationOutcome.Done or ConversationOutcome.EditConflict
+            && await ReadBackAsync(messageId, device.User.Id, cancellationToken).ConfigureAwait(false) is (ConversationOutcome.Done, { } current)
+            ? (outcome, current)
+            : (outcome == ConversationOutcome.EditConflict ? ConversationOutcome.MessageNotFound : outcome, null);
     }
 
-    /// <summary>The same send as before, or another wish with an ID that is taken.</summary>
-    private static async Task<ConversationOutcome> RepeatedAsync(
-        MemberScope scope, Message known, Guid? thread, string text, IReadOnlyCollection<Guid> files)
+    /// <summary>What a send asked for, whatever became of the message since.</summary>
+    internal static byte[] Fingerprint(Guid conversation, Guid? thread, string text, IReadOnlyCollection<Guid> files)
     {
+        string named = string.Join(',', files.Distinct().Order().Select(file => file.ToString("N")));
+        return System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            $"{conversation:N}\n{thread?.ToString("N")}\n{named}\n{text}"));
+    }
+
+    /// <summary>The same send as before, or another wish with an ID that is taken. Messages from before fingerprints are
+    /// compared as they are now.</summary>
+    private static async Task<ConversationOutcome> RepeatedAsync(
+        MemberScope scope, Message known, Guid? thread, string text, IReadOnlyCollection<Guid> files, byte[] fingerprint)
+    {
+        if (known.RequestHash is { } sent)
+        {
+            return known.ConversationId == scope.Conversation.Id && sent.AsSpan().SequenceEqual(fingerprint)
+                ? ConversationOutcome.Done
+                : ConversationOutcome.RequestIdReused;
+        }
+
         if (known.ConversationId != scope.Conversation.Id || known.ThreadId != thread)
         {
             return ConversationOutcome.RequestIdReused;
@@ -296,6 +364,7 @@ public sealed partial class ConversationMessages(
             message.EditedAt = null;
             message.DeletedAt = scope.Change.Now;
             message.ChangedIn = scope.Advance();
+            message.ContentRevision++;
             await scope.Database.Reactions.Where(row => row.MessageId == message.Id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             await Attachments.DetachAllAsync(scope, message.Id).ConfigureAwait(false);
             if (message.ThreadId is { } rootId)

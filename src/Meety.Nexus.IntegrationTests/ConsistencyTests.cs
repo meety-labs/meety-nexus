@@ -18,7 +18,7 @@ public sealed class ConsistencyTests(PostgresServer postgres)
         Guid second = await SendAsync(scene.Carol, id, "Two");
         await bob.AssertSameAsFreshAsync();
 
-        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{first}", new { text = "One, corrected" })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{first}", new { text = "One, corrected", expectedContentRevision = 1 })).Status);
         await bob.AssertSameAsFreshAsync();
 
         foreach (Device device in (Device[])[scene.Carol, scene.Bob])
@@ -61,7 +61,7 @@ public sealed class ConsistencyTests(PostgresServer postgres)
         await bob.AssertSameAsFreshAsync();
 
         Guid added = await UploadAsync(scene.Alice, id, "c.txt");
-        Accounts.Answer edited = await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{message}", new { text = "Files", attachments = new[] { files[1], added } });
+        Accounts.Answer edited = await scene.Alice.PatchAsync($"/api/v1/conversations/{id}/messages/{message}", new { text = "Files", attachments = new[] { files[1], added }, expectedContentRevision = 1 });
         Assert.Equal(HttpStatusCode.OK, edited.Status);
         await bob.AssertSameAsFreshAsync();
 

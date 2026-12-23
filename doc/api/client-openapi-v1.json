@@ -3980,8 +3980,8 @@
         "tags": [
           "ConversationEndpoints"
         ],
-        "summary": "Messages of a conversation",
-        "description": "Without parameters the newest page; with `before` the page before a sequence; with `since` every message that has changed since a version, also edits and deletions; `limit` counts changes too, by default up to 200. An answer stays below 2 MiB, with fewer messages if need be. Messages of the conversation only; with `thread` the message with that ID and its replies instead.",
+        "summary": "Messages of a conversation, a page at a time",
+        "description": "The newest page; with `before` the page before a sequence; `limit` up to 100. Replies are in their threads. An answer stays below 2 MiB, with fewer messages if need be. Clients that still ask with `since` or `thread` get `410 client-too-old`.",
         "operationId": "Messages",
         "parameters": [
           {
@@ -3994,23 +3994,7 @@
             }
           },
           {
-            "name": "thread",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
             "name": "before",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "since",
             "in": "query",
             "schema": {
               "type": "integer",
@@ -4086,6 +4070,16 @@
                 }
               }
             }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4099,7 +4093,7 @@
           "ConversationEndpoints"
         ],
         "summary": "Write a message",
-        "description": "Repeating the request ID with the same text answers with the same message. With `threadId` it is a reply: it raises the count of replies of that message, and neither moves the conversation up nor counts as unread. Files are uploaded first, then named in `attachments`.",
+        "description": "Repeating the request ID with the same conversation, thread, text and files answers with the message as it is now, also after an edit, and deleted after a deletion; anything else is `request-id-reused`. With `threadId` it is a reply: it raises the count of replies of that message, and neither moves the conversation up nor counts as unread. Files are uploaded first, then named in `attachments`.",
         "operationId": "SendMessage",
         "parameters": [
           {
@@ -4227,13 +4221,229 @@
         ]
       }
     },
+    "/api/v1/conversations/{id}/threads/{root}/replies": {
+      "get": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "Replies of a thread, a page at a time",
+        "description": "The newest page with the message of the thread as it is now; with `before` the page before a sequence.",
+        "operationId": "Replies",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "root",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepliesAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/changes": {
+      "get": {
+        "tags": [
+          "ConversationEndpoints"
+        ],
+        "summary": "What changed after a position",
+        "description": "Every message and reply that changed after `after` (a `position` of an earlier answer): new, edited, deleted, with other reactions, files or counts of replies. `limit` up to 200, which is also the default. What changed together comes together; with `hasMore` ask again at once. With `reset` begin again with the newest page.",
+        "operationId": "MessageChanges",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/conversations/{id}/messages/{message}": {
       "patch": {
         "tags": [
           "ConversationEndpoints"
         ],
         "summary": "Change the text and the files of an own message",
-        "description": "With `attachments`, the message gets exactly these files: those left out are deleted, new ones are own uploads not sent yet. Without it the files stay. The text may be empty while the message has files.",
+        "description": "With `attachments`, the message gets exactly these files: those left out are deleted, new ones are own uploads not sent yet. Without it the files stay. The text may be empty while the message has files. `expectedContentRevision` is required: an edit of a message that changed since is refused with `edit-conflict`, with the message as it is now in `message`.",
         "operationId": "EditMessage",
         "parameters": [
           {
@@ -5578,6 +5788,42 @@
           }
         }
       },
+      "ChangesAnswer": {
+        "required": [
+          "messages",
+          "position",
+          "hasMore",
+          "reset",
+          "visibleAfter"
+        ],
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageItem"
+            },
+            "description": "In the order of the changes: messages of the conversation and replies (with `threadId`), deleted ones as deleted. Replace what is known by ID."
+          },
+          "position": {
+            "type": "string",
+            "description": "Ask from here next time."
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Ask again from `position` now."
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "The view is another one, for example after clearing on another device: drop the messages of the conversation and read the newest page again. `messages` is empty then."
+          },
+          "visibleAfter": {
+            "type": "integer",
+            "description": "Messages up to this sequence are not visible to the own user.",
+            "format": "int64"
+          }
+        }
+      },
       "ClearRequest": {
         "required": [
           "upTo"
@@ -6003,6 +6249,14 @@
               "format": "uuid"
             },
             "description": "All files of the message afterwards: those left out go, new IDs are own uploads in this conversation that were not sent yet. Omit it to keep the files."
+          },
+          "expectedContentRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The `contentRevision` of the message that the edit began from. Required; if the message has changed since, the edit is refused with `edit-conflict` and the message as it is now.",
+            "format": "int64"
           }
         }
       },
@@ -6322,7 +6576,8 @@
           "replies",
           "lastReplyAt",
           "reactions",
-          "attachments"
+          "attachments",
+          "contentRevision"
         ],
         "type": "object",
         "properties": {
@@ -6417,7 +6672,12 @@
             "items": {
               "$ref": "#/components/schemas/AttachmentItem"
             },
-            "description": "Files, in the order of their upload. Empty once deleted. Missing from servers before files existed."
+            "description": "Files, in the order of their upload. Empty once deleted."
+          },
+          "contentRevision": {
+            "type": "integer",
+            "description": "Grows only with the text and the files, and on deletion. An edit names the one it began from.",
+            "format": "int64"
           }
         }
       },
@@ -6430,9 +6690,8 @@
       "MessagesAnswer": {
         "required": [
           "messages",
-          "version",
           "complete",
-          "root"
+          "position"
         ],
         "type": "object",
         "properties": {
@@ -6441,27 +6700,15 @@
             "items": {
               "$ref": "#/components/schemas/MessageItem"
             },
-            "description": "Oldest first."
-          },
-          "version": {
-            "type": "integer",
-            "description": "Ask for the changes since it with `since`.",
-            "format": "int64"
+            "description": "Oldest first; messages of the conversation, without replies."
           },
           "complete": {
             "type": "boolean",
-            "description": "A page of history: `false` if there are older messages. Changes: `false` if there were too many; then load the newest page again."
+            "description": "`false` if there are older messages: ask with `before` the oldest sequence."
           },
-          "root": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "For a thread: the message it answers as it is now, with its count of replies, in every answer. It is also\n    among the messages of the oldest page and of the changes. `null` for a conversation.",
-                "$ref": "#/components/schemas/MessageItem"
-              }
-            ]
+          "position": {
+            "type": "string",
+            "description": "Where the changes after this page begin, for `changes?after=`. Keep it as it is."
           }
         }
       },
@@ -6950,6 +7197,36 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "RepliesAnswer": {
+        "required": [
+          "root",
+          "messages",
+          "complete",
+          "position"
+        ],
+        "type": "object",
+        "properties": {
+          "root": {
+            "description": "The message of the thread as it is now, with its count of replies. It is in no page.",
+            "$ref": "#/components/schemas/MessageItem"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageItem"
+            },
+            "description": "Oldest first."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "`false` if there are older replies: ask with `before` the oldest sequence."
+          },
+          "position": {
+            "type": "string",
+            "description": "Where the changes after this page begin, for `changes?after=`."
           }
         }
       },

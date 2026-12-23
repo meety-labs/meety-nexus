@@ -28,6 +28,8 @@ const problems: Record<string, string> = {
   'urn:meety-nexus:person-removed': removedText,
   'urn:meety-nexus:too-many-members': 'Too many people.',
   'urn:meety-nexus:not-the-author': 'Only its author can change it.',
+  'urn:meety-nexus:edit-conflict': 'Changed meanwhile. Check, then save again.',
+  'urn:meety-nexus:client-too-old': 'Update Nexus.',
   'urn:meety-nexus:invalid-attachment': 'Choose another file.',
   'urn:meety-nexus:attachment-not-found': 'This file is gone.',
   'urn:meety-nexus:attachment-lost': 'This file is lost.',

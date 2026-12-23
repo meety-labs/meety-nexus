@@ -28,7 +28,13 @@ export interface TimelineActions {
   onDiscard: (requestId: string) => void;
   onTyped: () => void;
   /** With the IDs of the files the message keeps; new files of the edit join them. */
-  onEdit: (messageId: string, text: string, keep: readonly string[]) => Promise<void>;
+  /** `revision`: the content revision that the edit began from. */
+  onEdit: (
+    messageId: string,
+    revision: number,
+    text: string,
+    keep: readonly string[],
+  ) => Promise<void>;
   /** Missing where the server takes no files. */
   onAttachToEdit?: ((files: File[]) => void) | undefined;
   onDetachFromEdit: (key: string) => void;
@@ -131,7 +137,7 @@ export function TimelineView({
         }
         onEdit={(text, keep) =>
           void changing.run(async () => {
-            await actions.onEdit(message.id, text, keep);
+            await actions.onEdit(message.id, message.contentRevision, text, keep);
             setOpen(null);
           })
         }

@@ -4,6 +4,7 @@ import {
   type AttachmentLimits,
   type ChatMessage,
   type MessagePage,
+  type PageQuery,
 } from '../protocol';
 import { DraftFiles, type DraftFile } from './draftFiles';
 import { MessagePages } from './messagePages';
@@ -18,7 +19,7 @@ export type { Outgoing } from './outbox';
 /** Messages on the screen: of a conversation, or of one thread in it. */
 export interface TimelineState {
   /** Oldest first, also deleted ones, which have no text. In a thread the first one is the message it answers, once it is
-   * known, whatever page of replies is loaded. */
+   * known. */
   messages: readonly ChatMessage[];
   loaded: boolean;
   /** There are older messages that the user may read. */
@@ -161,40 +162,67 @@ export class Timeline {
     });
   }
 
-  /** @returns whether the answer was taken in: not if it was begun again meanwhile. */
+  /** @returns whether the answers were taken in: not if it was begun again meanwhile. */
   async #read(signal: AbortSignal) {
     const pages = this.#pages;
-    const { generation, version: since } = pages;
-    const thread = this.#thread;
-    let page: MessagePage;
-    let first = since === null;
-    if (since === null) {
-      page = await this.#page({ thread }, signal);
-    } else {
-      const changes = await this.#api
-        .messages(this.#id, { since, thread }, signal)
-        .catch((error: unknown) => {
-          if (error instanceof ApiError && error.tooLarge) return null;
-          throw error;
-        });
-      if (changes?.complete) {
-        page = changes;
-      } else {
-        // Too many changes: the newest page again, without the older ones.
-        first = true;
-        page = await this.#page({ thread }, signal);
+    let { generation, position } = pages;
+    while (position !== null) {
+      const changes = await this.#changes(position, signal);
+      if (signal.aborted) return true;
+      if (generation !== pages.generation) return false;
+      if (changes === null || changes.reset) {
+        // The view is another one: the newest page again, without the older ones.
+        this.#beginAgain(changes?.visibleAfter);
+        ({ generation } = pages);
+        break;
       }
+      const known = new Set(pages.rows.map(({ id }) => id));
+      const mine = changes.messages.filter((message) => this.#belongs(message));
+      this.#tookRoot(mine.find(({ id }) => id === this.#thread));
+      pages.changes(
+        { messages: mine.filter(({ id }) => id !== this.#thread), position: changes.position },
+        generation,
+      );
+      this.#took(known, false);
+      if (!changes.hasMore) return true;
+      position = changes.position;
     }
+    const page = await this.#page({}, signal);
     if (signal.aborted) return true;
     const known = new Set(pages.rows.map(({ id }) => id));
-    const replies = this.#replies(page);
-    if (!(first ? pages.newest(replies, generation) : pages.changes(replies, generation)))
-      return false;
-    this.#took(page);
+    if (!pages.newest(page, generation)) return false;
+    this.#tookRoot(page.root);
+    this.#took(known, true);
+    return true;
+  }
+
+  /** Shows what was taken in, and tells of the messages not known before. */
+  #took(known: ReadonlySet<string>, first: boolean) {
+    const pages = this.#pages;
     this.#set({ messages: this.#shown(), older: pages.older, loaded: true, gone: false });
     const news = pages.rows.filter(({ id }) => !known.has(id));
     if (news.length > 0) this.#heard(news, first);
-    return true;
+  }
+
+  /** `null` when even a few changes are more than the desktop app takes. */
+  async #changes(position: string, signal: AbortSignal) {
+    try {
+      return await this.#api.changes(this.#id, position, undefined, signal);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.tooLarge)) throw error;
+      return this.#api.changes(this.#id, position, smallPage, signal).catch((again: unknown) => {
+        if (again instanceof ApiError && again.tooLarge) return null;
+        throw again;
+      });
+    }
+  }
+
+  /** Changes of the conversation, or of this thread: its message and its replies. */
+  #belongs(message: ChatMessage) {
+    const thread = this.#thread;
+    return thread === null
+      ? (message.threadId ?? null) === null
+      : message.threadId === thread || message.id === thread;
   }
 
   /**
@@ -212,20 +240,27 @@ export class Timeline {
     if (before === null || !pages.older) return;
     const { generation } = pages;
     const signal = AbortSignal.any([this.#paging.signal, this.#life.signal]);
-    const page = await this.#page({ before, thread: this.#thread }, signal);
-    if (signal.aborted || !pages.olderPage(this.#replies(page), generation, before)) return;
-    this.#took(page);
+    const page = await this.#page({ before }, signal);
+    if (signal.aborted || !pages.olderPage(page, generation, before)) return;
+    this.#tookRoot(page.root);
     this.#set({ messages: this.#shown(), older: pages.older });
   }
 
-  /** A page; one the desktop app cannot take comes again with fewer messages. */
-  async #page(query: { before?: number; thread: string | null }, signal: AbortSignal) {
+  /** A page of the conversation or of the thread; one the desktop app cannot take comes again with fewer messages. */
+  async #page(query: PageQuery, signal: AbortSignal): Promise<MessagePage> {
     try {
-      return await this.#api.messages(this.#id, query, signal);
+      return await this.#pageOf(query, signal);
     } catch (error) {
       if (!(error instanceof ApiError && error.tooLarge)) throw error;
-      return this.#api.messages(this.#id, { ...query, limit: smallPage }, signal);
+      return this.#pageOf({ ...query, limit: smallPage }, signal);
     }
+  }
+
+  #pageOf(query: PageQuery, signal: AbortSignal): Promise<MessagePage> {
+    const thread = this.#thread;
+    return thread === null
+      ? this.#api.messages(this.#id, query, signal)
+      : this.#api.replies(this.#id, thread, query, signal);
   }
 
   /** Files for the next message: uploaded at once. */
@@ -316,19 +351,10 @@ export class Timeline {
     this.#editDraft.close();
   }
 
-  /** In a thread: the replies of a page; the root is kept apart. */
-  #replies(page: MessagePage): MessagePage {
-    const root = this.#thread;
-    return root === null
-      ? page
-      : { ...page, messages: page.messages.filter(({ id }) => id !== root) };
-  }
-
-  /** In a thread: the root as the page has it, if it is newer. Servers before 0.4.9 send it only among the messages. */
-  #took(page: MessagePage) {
-    if (this.#thread === null) return;
-    const root = page.root ?? page.messages.find(({ id }) => id === this.#thread);
-    if (root) this.#root = this.#root ? newer(this.#root, root) : root;
+  /** In a thread: the message it answers, if this state is newer. */
+  #tookRoot(root: ChatMessage | undefined) {
+    if (this.#thread === null || !root) return;
+    this.#root = this.#root ? newer(this.#root, root) : root;
   }
 
   /** The rows for the screen: in a thread its root first. */

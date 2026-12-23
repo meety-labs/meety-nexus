@@ -196,6 +196,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             message.Property(row => row.Id).ValueGeneratedNever();
             message.Property(row => row.Kind).HasConversion(Word<MessageKind>()).HasMaxLength(MaxWordLength);
             message.Property(row => row.Text).HasMaxLength(Message.MaxTextLength);
+            message.Property(row => row.ContentRevision).HasDefaultValue(1L);
+            message.Property(row => row.RequestHash).HasMaxLength(32);
             message.HasIndex(row => new { row.ConversationId, row.Sequence }).IsUnique();
             message.HasIndex(row => new { row.ConversationId, row.ChangedIn });
             message.HasIndex(row => new { row.AuthorId, row.RequestId }).IsUnique();

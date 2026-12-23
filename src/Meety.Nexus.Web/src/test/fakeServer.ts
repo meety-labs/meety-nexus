@@ -256,19 +256,46 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
     chats.messages[found.id] = messages.filter(({ sequence }) => sequence > found.visibleAfter);
     return new Response(null, { status: 204 });
   }
+  // Every change counts as one: the version is the number of changes, and one answer has them all.
+  const position = `${chats.version}.${found.visibleAfter}`;
   if (part === 'messages' && method === 'GET') {
-    // Every change counts as one: the version is the number of changes, and `since` gives all.
-    const thread = /[?&]thread=([^&]+)/.exec(path)?.[1];
-    const shown = thread
-      ? messages.filter(({ id: message, threadId }) => message === thread || threadId === thread)
-      : messages.filter(({ threadId }) => threadId === null);
-    return json({ messages: shown, version: chats.version, complete: true });
+    const shown = messages.filter(({ threadId }) => threadId === null);
+    return json({ messages: shown, complete: true, position });
+  }
+  const thread = /\/threads\/([^/?]+)\/replies/.exec(path)?.[1];
+  if (thread && method === 'GET') {
+    const root = messages.find(({ id: message }) => message === thread);
+    if (!root) return json({ type: 'urn:meety-nexus:message-not-found' }, 404);
+    const replies = messages.filter(({ threadId }) => threadId === thread);
+    return json({ root, messages: replies, complete: true, position });
+  }
+  if (part === 'changes' && method === 'GET') {
+    const [version = 0, floor = 0] = (/[?&]after=([^&]+)/.exec(path)?.[1] ?? '')
+      .split('.')
+      .map(Number);
+    const reset = floor !== found.visibleAfter || version > chats.version;
+    const changed = reset
+      ? []
+      : messages
+          .filter(({ changedIn }) => changedIn > version)
+          .sort((a, b) => a.changedIn - b.changedIn || a.sequence - b.sequence);
+    return json({
+      messages: changed,
+      position,
+      hasMore: false,
+      reset,
+      visibleAfter: found.visibleAfter,
+    });
   }
   const edited = /\/messages\/([^/?]+)$/.exec(path)?.[1];
   if (edited && method === 'PATCH') {
     const message = messages.find(({ id: known }) => known === edited);
     if (!message) return json({ type: 'urn:meety-nexus:message-not-found' }, 404);
+    if (content.expectedContentRevision !== message.contentRevision) {
+      return json({ type: 'urn:meety-nexus:edit-conflict', message }, 409);
+    }
     chats.version++;
+    message.contentRevision++;
     message.text = String(content.text);
     message.editedAt = '2026-12-21T10:05:00Z';
     message.changedIn = chats.version;
@@ -331,6 +358,7 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
       editedAt: null,
       deletedAt: null,
       changedIn: chats.version,
+      contentRevision: 1,
       threadId,
       replies: 0,
       lastReplyAt: null,

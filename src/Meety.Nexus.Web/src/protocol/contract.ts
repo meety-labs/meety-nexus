@@ -23,6 +23,7 @@ import type {
   ConversationPage,
   ConversationSummary,
   Member,
+  MessageChanges,
   MessagePage,
 } from './types';
 
@@ -266,6 +267,7 @@ export function isChatMessage(value: unknown): value is ChatMessage {
     isTimeOrNull(value.editedAt) &&
     isTimeOrNull(value.deletedAt) &&
     isCounter(value.changedIn) &&
+    isCounter(value.contentRevision) &&
     (value.threadId === null || value.threadId === undefined || isId(value.threadId)) &&
     (value.replies === undefined || isCounter(value.replies)) &&
     isTimeOrNull(value.lastReplyAt) &&
@@ -328,13 +330,20 @@ export function isConversationDetails(value: unknown): value is ConversationDeta
   );
 }
 
-/** `root` is missing in answers of servers before 0.4.9. */
 export const isMessagePage = (value: unknown): value is MessagePage =>
   isListOf('messages', isChatMessage)(value) &&
-  isCounter((value as Record<string, unknown>).version) &&
-  typeof (value as Record<string, unknown>).complete === 'boolean' &&
-  ((value as Record<string, unknown>).root == null ||
-    isChatMessage((value as Record<string, unknown>).root));
+  typeof (value as Record<string, unknown>).position === 'string' &&
+  typeof (value as Record<string, unknown>).complete === 'boolean';
+
+export const isReplyPage = (value: unknown): value is MessagePage & { root: ChatMessage } =>
+  isMessagePage(value) && isChatMessage((value as unknown as Record<string, unknown>).root);
+
+export const isMessageChanges = (value: unknown): value is MessageChanges =>
+  isListOf('messages', isChatMessage)(value) &&
+  typeof (value as Record<string, unknown>).position === 'string' &&
+  typeof (value as Record<string, unknown>).hasMore === 'boolean' &&
+  typeof (value as Record<string, unknown>).reset === 'boolean' &&
+  isCounter((value as Record<string, unknown>).visibleAfter);
 
 /** Who is typing where: from the event stream. */
 export interface Typing {

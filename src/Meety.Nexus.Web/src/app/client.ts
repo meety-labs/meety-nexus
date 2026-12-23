@@ -440,9 +440,14 @@ export class Client {
   /** The user types: the others see it for a few seconds. */
   typed = (inThread = false) => this.#conversations.typed(inThread);
 
-  /** With `keep`, the files the message keeps; new files of the edit join them. */
-  editMessage = (messageId: string, text: string, keep?: readonly string[], inThread = false) =>
-    this.#conversations.edit(messageId, text, keep, inThread);
+  /** With `keep`, the files the message keeps; new files of the edit join them. `revision`: what the edit began from. */
+  editMessage = (
+    messageId: string,
+    revision: number,
+    text: string,
+    keep?: readonly string[],
+    inThread = false,
+  ) => this.#conversations.edit(messageId, revision, text, keep, inThread);
 
   attachToEdit = (files: readonly File[], inThread = false) => {
     const limits = this.#state.own?.features.attachments;
