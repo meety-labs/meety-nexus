@@ -245,10 +245,20 @@ When to use them: [After an incident](operations.md#after-an-incident).
 | Request | Answer | Problems |
 |---|---|---|
 | `GET /files` | `enabled`, `available`, `problem`, `space` (`freeBytes`, `totalBytes`), `states` (`state`, `count`, `bytes`), `unchecked` and `oldestCheckAt` (verification), `quarantine` (`count`, `bytes`, `oldestAt`), `sweep` (`pausedSince`, `sweptAt`, `last`: `listed`, `orphans`, `moved`, `tripped`), `topUsers` (`userId`, `loginName`, `displayName`, `files`, `bytes`), `settings`. Never names or content of files | |
-| `POST /files/verify` | `lostOnly` → `checked`, `lost`, `found`. Missing bytes make a file lost, bytes that are back make it ready | `files-unavailable` |
-| `POST /files/sweep` | `dryRun`, `force` → `listed`, `orphans`, `moved`, `tripped`. Sets aside objects without a record, older than `graceHours`; with more than 1,000 or 5% of the store nothing moves without `force` | `confirmation-required` (not for a dry run), `files-unavailable` |
+| `POST /files/verify` | `lostOnly` → `202` a [job](#jobs) whose `verify` is `checked`, `lost`, `found`. Missing bytes make a file lost, bytes that are back make it ready | `job-running`, `files-unavailable` |
+| `POST /files/sweep` | `dryRun`, `force` → `202` a [job](#jobs) whose `sweep` is `listed`, `orphans`, `moved`, `tripped`. Sets aside objects without a record, older than `graceHours`; with more than 1,000 or 5% of the store nothing moves without `force`. An object that got its record meanwhile stays | `confirmation-required` (not for a dry run), `job-running`, `files-unavailable` |
+| `GET /jobs/{id}` | → the job as it stands | `job-not-found` |
 | `POST /files/quarantine/restore` | `restored`, `found`: objects put back, and lost files ready again | `files-unavailable` |
 | `POST /files/quarantine/empty` | `deleted`. Otherwise objects go after `quarantineDays` | `confirmation-required`, `files-unavailable` |
+
+#### Jobs
+
+Checking and sweeping the files can take long, so they run after the request as a job: `id`, `kind`, `state`
+(`running`, `done` or `failed`), `processed` (files checked, or objects listed and then moved), `startedAt`, `endedAt`,
+and the outcome when done. Follow it at `Location` until it is no longer `running`. One of each kind runs at a time. The
+last 20 stay for an hour. Jobs live in the memory of the server: a restart ends a running job as `failed` and forgets the
+others. The audit has the start (`verifyFiles`, `sweepFiles`) and the end (`jobDone` with how many, or `jobFailed`); a
+dry run has neither. The command line waits for the job.
 
 How they work together: [Files](operations.md#files-in-messages).
 
@@ -283,6 +293,8 @@ The format is the one of the [Client API](client-api.md#problems). Decide by
 | `picture-not-found` | 404 | None, or not this version any more |
 | `switched-off` | 403 | No mail server is set, so nothing can be sent |
 | `files-unavailable` | 503 | The file store cannot be used; `GET /files` says why |
+| `job-running` | 409 | One of this kind runs already; `job` is that one |
+| `job-not-found` | 404 | No such job, or it ended over an hour ago |
 | `user-disabled` | 409 | Enable the user first |
 | `invalid-expiry` | 400 | An invitation ends between 15 minutes and 30 days from now |
 | `invitation-not-found` | 404 | No such invitation, or housekeeping has deleted it |

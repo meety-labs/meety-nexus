@@ -27,18 +27,23 @@ public static class FileEndpoints
             .WithName("Files").WithSummary("Files in messages and their store")
             .WithDescription("Counts and bytes by state, the room of the store, what is set aside, the last sweep, and the users with the most bytes.");
         files.MapPost("/verify", async (VerifyRequest request, FileMaintenance maintenance, HttpContext context) =>
-                Answer(await maintenance.VerifyAsync(context.Actor(), request.LostOnly, context.RequestAborted).ConfigureAwait(false)))
-            .WithName("VerifyFiles").WithSummary("Check the files in the store now")
+                Begun(await maintenance.VerifyAsync(context.Actor(), request.LostOnly, context.RequestAborted).ConfigureAwait(false)))
+            .WithName("VerifyFiles").WithSummary("Begin to check the files in the store")
             .WithDescription("Missing bytes make a file lost; bytes that are back make a lost file ready again. Every file is also checked by "
-                + "itself within `VerifyDays`.")
-            .Produces<VerifyOutcome>().ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+                + "itself within `VerifyDays`. The answer is the job: follow it at `Location` until it is no longer `running`; `processed` "
+                + "counts the files checked, `verify` is the outcome.")
+            .Produces<JobInfo>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         files.MapPost("/sweep", async (SweepRequest request, FileMaintenance maintenance, HttpContext context) =>
-                Answer(await maintenance.SweepAsync(context.Actor(), request.DryRun, request.Force, context.RequestAborted).ConfigureAwait(false)))
-            .WithName("SweepFiles").WithSummary("Set aside the objects that no file has")
+                Begun(await maintenance.SweepAsync(context.Actor(), request.DryRun, request.Force, context.RequestAborted).ConfigureAwait(false)))
+            .WithName("SweepFiles").WithSummary("Begin to set aside the objects that no file has")
             .WithDescription("Objects older than `GraceHours` without a record are set aside, to be put back or deleted after `QuarantineDays`. "
-                + "If there are more than 1,000, or more than 5% of the store, nothing moves (`tripped`) without `force`. A sweep that finishes "
-                + "lets the daily sweep run again after a restore or a tripped breaker. Needs a confirmation, unless it is a dry run.")
-            .Produces<SweepOutcome>().ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+                + "If there are more than 1,000, or more than 5% of the store, nothing moves (`tripped`) without `force`. An object that got "
+                + "its record while the store was listed stays. A sweep that finishes lets the daily sweep run again after a restore or a "
+                + "tripped breaker. Needs a confirmation, unless it is a dry run. The answer is the job, as for a check; `sweep` is the "
+                + "outcome.")
+            .Produces<JobInfo>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         files.MapPost("/quarantine/restore", async (FileMaintenance maintenance, HttpContext context) =>
                 Answer(await maintenance.RestoreQuarantineAsync(context.Actor(), context.RequestAborted).ConfigureAwait(false)))
             .WithName("RestoreFiles").WithSummary("Put back what is set aside")
@@ -56,6 +61,14 @@ public static class FileEndpoints
             : Unavailable();
 
     private static IResult Answer<T>(T? outcome) where T : class => outcome is null ? Unavailable() : TypedResults.Ok(outcome);
+
+    private static IResult Begun((JobInfo Job, bool Started)? begun) => begun switch
+    {
+        null => Unavailable(),
+        ({ } job, true) => TypedResults.Accepted(JobEndpoints.Address(job), job),
+        ({ } job, false) => TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, type: Problems.JobRunning,
+            title: "One runs already.", extensions: new Dictionary<string, object?> { ["job"] = job }),
+    };
 
     private static ProblemHttpResult Unavailable() =>
         Problems.Create(StatusCodes.Status503ServiceUnavailable, Problems.FilesUnavailable, "The file store cannot be used. See its problem in the status.");

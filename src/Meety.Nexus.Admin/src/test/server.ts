@@ -1,4 +1,5 @@
 import type { AuditEntry, InvitationInfo, Status, UserInfo } from '../api';
+import type { JobInfo } from '../api/generated';
 
 export interface Asked {
   method: string;
@@ -94,6 +95,7 @@ export class Server {
   confirmed = true;
   /** Files set aside in the store. */
   setAside = 0;
+  verifying: JobInfo | null = null;
   /** How long a session lasts without a person. */
   minutes = 30;
   ends = 0;
@@ -305,15 +307,16 @@ export class Server {
             },
           },
         ];
-      case 'POST /files/verify':
-        return [
-          200,
-          {
-            checked: String(content?.lostOnly) === 'true' ? 1 : 13,
-            lost: 0,
-            found: String(content?.lostOnly) === 'true' ? 1 : 0,
-          },
-        ];
+      case 'POST /files/verify': {
+        // Runs until it is asked about once.
+        const lostOnly = String(content?.lostOnly) === 'true';
+        this.verifying = job('verifyFiles', 'done', {
+          verify: { checked: lostOnly ? 1 : 13, lost: 0, found: lostOnly ? 1 : 0 },
+        });
+        return [202, { ...this.verifying, state: 'running', verify: null }];
+      }
+      case 'GET /jobs/verify':
+        return [200, this.verifying];
       case 'POST /files/sweep': {
         const many = {
           listed: 40,
@@ -323,9 +326,12 @@ export class Server {
         };
         if (String(content?.dryRun) === 'false' && String(content?.force) === 'true') {
           this.setAside = 30;
-          return [200, { ...many, moved: 30, tripped: false }];
+          return [
+            202,
+            job('sweepFiles', 'done', { sweep: { ...many, moved: 30, tripped: false } }),
+          ];
         }
-        return [200, many];
+        return [202, job('sweepFiles', 'done', { sweep: many })];
       }
       case 'POST /files/quarantine/restore': {
         const restored = this.setAside;
@@ -348,3 +354,17 @@ export class Server {
     }
   }
 }
+
+const job = (
+  kind: JobInfo['kind'],
+  state: JobInfo['state'],
+  outcome: Partial<JobInfo>,
+): JobInfo => ({
+  id: kind === 'verifyFiles' ? 'verify' : 'sweep',
+  kind,
+  state,
+  processed: 13,
+  startedAt: '2026-12-11T09:00:00Z',
+  endedAt: state === 'running' ? null : '2026-12-11T09:00:01Z',
+  ...outcome,
+});

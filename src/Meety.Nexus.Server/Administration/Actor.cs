@@ -56,6 +56,19 @@ public static class ActingAdministrator
             }
         }
 
+        Record(change, actor, action, user, subject, count);
+    }
+
+    /// <summary>The end of work that an administrator began, also after the session has ended: it was allowed when it
+    /// began.</summary>
+    public static void RecordEnd(this Change change, Actor actor, AuditAction action, int? count = null)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(actor);
+        Record(change, actor, action, null, null, count);
+    }
+
+    private static void Record(Change change, Actor actor, AuditAction action, Guid? user, Guid? subject, int? count) =>
         change.Record(new AuditRecord
         {
             At = change.Now,
@@ -67,5 +80,4 @@ public static class ActingAdministrator
             SubjectId = subject,
             Count = count,
         });
-    }
 }

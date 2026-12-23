@@ -72,6 +72,8 @@ public static class Problems
     public const string NestedThread = Prefix + "nested-thread";
     public const string PersonRemoved = Prefix + "person-removed";
     public const string ClientTooOld = Prefix + "client-too-old";
+    public const string JobRunning = Prefix + "job-running";
+    public const string JobNotFound = Prefix + "job-not-found";
     public const string EditConflict = Prefix + "edit-conflict";
     public const string PreconditionRequired = Prefix + "precondition-required";
     public const string InvalidReaction = Prefix + "invalid-reaction";

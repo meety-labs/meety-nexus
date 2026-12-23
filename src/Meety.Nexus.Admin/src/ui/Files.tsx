@@ -165,11 +165,13 @@ function Parts({
 
 function Verify({ session, reload }: { session: Session; reload: () => void }) {
   const [done, setDone] = useState('');
+  const [processed, setProcessed] = useState(0);
   const { busy, problem, run } = useAction(session);
   const check = (lostOnly: boolean) =>
     void run(async () => {
       setDone('');
-      const { checked, lost, found } = await session.requests.verifyFiles(lostOnly);
+      setProcessed(0);
+      const { checked, lost, found } = await session.requests.verifyFiles(lostOnly, setProcessed);
       setDone(`Checked ${checked}: ${lost} lost, ${found} found again.`);
       reload();
     });
@@ -188,7 +190,7 @@ function Verify({ session, reload }: { session: Session; reload: () => void }) {
           Check lost ones
         </button>
       </div>
-      <p role="status">{busy ? 'Checking…' : done}</p>
+      <p role="status">{busy ? `Checking… ${processed}` : done}</p>
       <ProblemLine text={problem} />
     </section>
   );

@@ -36,6 +36,12 @@ public enum AuditAction
     /// <summary>Objects without records set aside in the file store by hand.</summary>
     SweepFiles,
 
+    /// <summary>A job begun by hand has ended; <see cref="AuditRecord.Count"/> says how many it did.</summary>
+    JobDone,
+
+    /// <summary>A job begun by hand has failed or was stopped, for example by a restart.</summary>
+    JobFailed,
+
     /// <summary>Objects set aside put back by hand.</summary>
     RestoreFiles,
 

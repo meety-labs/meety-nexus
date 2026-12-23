@@ -49,6 +49,8 @@ export type AuditAction =
   | 'register'
   | 'verifyFiles'
   | 'sweepFiles'
+  | 'jobDone'
+  | 'jobFailed'
   | 'restoreFiles'
   | 'emptyQuarantine'
   | 'changeSettings';
@@ -314,6 +316,30 @@ export interface InvitationsAnswer {
 }
 
 export type InvitationState = 'open' | 'used' | 'expired' | 'withdrawn';
+
+/** Long work of administrators, as it stands. */
+export interface JobInfo {
+  /** Its address is `/admin/v1/jobs/{id}`. */
+  id: string;
+  /** What it does. */
+  kind: JobKind;
+  /** `running` until it is `done` or has `failed`. */
+  state: JobState;
+  /** Files checked, or objects listed and then moved. */
+  processed: number;
+  /** When it began. */
+  startedAt: string;
+  /** When it ended; `null` while it runs. */
+  endedAt: null | string;
+  /** The outcome of a check of files, once done. */
+  verify?: null | VerifyOutcome;
+  /** The outcome of a sweep, once done. */
+  sweep?: null | SweepOutcome;
+}
+
+export type JobKind = 'verifyFiles' | 'sweepFiles';
+
+export type JobState = 'running' | 'done' | 'failed';
 
 export interface LastMailFailure {
   /** When. */

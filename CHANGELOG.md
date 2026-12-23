@@ -19,6 +19,11 @@ Clients of earlier versions get `410 client-too-old` when they read messages, an
 - An edit needs `expectedContentRevision`, the `contentRevision` of the message that it began from; without it the
   answer is `428 precondition-required`. If the message changed since, the edit is refused with `409 edit-conflict`
   and the message as it is now. The web client then shows it and keeps the draft.
+- Checking and sweeping the files run as jobs: `POST /admin/v1/files/verify` and `/files/sweep` answer `202` with the
+  job, which `GET /admin/v1/jobs/{id}` follows to its outcome. One of each kind runs at a time (`409 job-running`), so a
+  proxy timeout no longer leaves the outcome unknown. The audit records the end as `jobDone` or `jobFailed`. Nexus
+  Admin shows how many files were checked so far; the command line waits as before. A sweep leaves objects that got
+  their record while the store was listed.
 - Repeating a send with the same request ID answers with the message as it is now, also after an edit, and deleted
   after a deletion, instead of `request-id-reused` and `message-not-found`.
 

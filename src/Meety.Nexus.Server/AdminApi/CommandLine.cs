@@ -16,6 +16,8 @@ namespace Meety.Nexus.Server.AdminApi;
 /// rule and lock applies to them as well.</summary>
 public static class CommandLine
 {
+    private static readonly TimeSpan JobPoll = TimeSpan.FromMilliseconds(500);
+
     private const string Usage = """
         Usage:
           user create <login name> [--name <display name>] [--email <address>]
@@ -368,15 +370,17 @@ public static class CommandLine
 
     private static async Task VerifyFilesAsync(Server server, bool lostOnly, TextWriter output)
     {
-        VerifyOutcome outcome = await server.SendAsync<VerifyOutcome>(HttpMethod.Post, "files/verify", new FileEndpoints.VerifyRequest(lostOnly))
-            .ConfigureAwait(false);
+        JobInfo job = await WaitAsync(server, await server.SendAsync<JobInfo>(
+            HttpMethod.Post, "files/verify", new FileEndpoints.VerifyRequest(lostOnly)).ConfigureAwait(false)).ConfigureAwait(false);
+        VerifyOutcome outcome = job.Verify ?? throw Failed(job);
         await output.WriteLineAsync($"Checked {outcome.Checked} files: {outcome.Lost} lost, {outcome.Found} found again.").ConfigureAwait(false);
     }
 
     private static async Task SweepFilesAsync(Server server, bool dryRun, bool force, TextWriter output)
     {
-        SweepOutcome outcome = await server.SendAsync<SweepOutcome>(HttpMethod.Post, "files/sweep", new FileEndpoints.SweepRequest(dryRun, force))
-            .ConfigureAwait(false);
+        JobInfo job = await WaitAsync(server, await server.SendAsync<JobInfo>(
+            HttpMethod.Post, "files/sweep", new FileEndpoints.SweepRequest(dryRun, force)).ConfigureAwait(false)).ConfigureAwait(false);
+        SweepOutcome outcome = job.Sweep ?? throw Failed(job);
         string found = $"{outcome.Listed} objects, {outcome.Orphans} without a record and older than the grace period.";
         await output.WriteLineAsync(dryRun
             ? $"{found}{Environment.NewLine}To set them aside: files sweep --yes"
@@ -384,6 +388,21 @@ public static class CommandLine
                 ? $"{found}{Environment.NewLine}Nothing was moved: that is many. Check that this is the right database, then: files sweep --yes --force"
                 : $"{found}{Environment.NewLine}Set aside {outcome.Moved}. To put them back: files quarantine restore").ConfigureAwait(false);
     }
+
+    /// <summary>Until the job is no longer running.</summary>
+    private static async Task<JobInfo> WaitAsync(Server server, JobInfo job)
+    {
+        while (job.State == JobState.Running)
+        {
+            await Task.Delay(JobPoll).ConfigureAwait(false);
+            job = await server.SendAsync<JobInfo>(HttpMethod.Get, $"jobs/{job.Id}").ConfigureAwait(false);
+        }
+
+        return job;
+    }
+
+    private static CommandException Failed(JobInfo job) =>
+        new($"The job failed after {job.Processed}. The log of the server says why.");
 
     private static async Task RestoreFilesAsync(Server server, TextWriter output)
     {

@@ -72,6 +72,8 @@ export const actionTexts: Record<AuditAction, string> = {
   register: 'Create account by invitation',
   verifyFiles: 'Check files',
   sweepFiles: 'Set aside unknown files',
+  jobDone: 'Job done',
+  jobFailed: 'Job failed',
   restoreFiles: 'Put back files',
   emptyQuarantine: 'Delete files set aside',
   changeSettings: 'Change defaults',

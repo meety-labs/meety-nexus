@@ -174,6 +174,7 @@ public static partial class NexusServer
         builder.Services.AddSingleton<AuditTrail>();
         builder.Services.AddSingleton<Recovery>();
         builder.Services.AddSingleton<FileMaintenance>();
+        builder.Services.AddSingleton<AdminJobs>();
         builder.Services.AddSingleton<Dashboard>();
         builder.Services.AddHostedService<Housekeeping>();
         builder.Services.AddHostedService<DeadlineTimer>();

@@ -45,7 +45,7 @@ public sealed record FileStatus(
 /// sweeping and emptying the quarantine need a password entered recently.</summary>
 public sealed class FileMaintenance(
     AttachmentStore store, FileChecks checks, Changes changes, IOptions<AttachmentOptions> options, IDbContextFactory<NexusDbContext> contexts,
-    TimeProvider time)
+    TimeProvider time, AdminJobs jobs)
 {
     private const int TopUserCount = 10;
 
@@ -86,36 +86,68 @@ public sealed class FileMaintenance(
         }
     }
 
-    /// <summary>Checks every file now, or only the lost ones (after objects were put back).</summary>
-    /// <returns><c>null</c> if the store cannot be used.</returns>
-    public async Task<VerifyOutcome?> VerifyAsync(Actor actor, bool lostOnly, CancellationToken cancellationToken)
+    /// <summary>Begins to check every file, or only the lost ones (after objects were put back).</summary>
+    /// <returns><c>null</c> if the store cannot be used; <c>Started: false</c> with the check that runs already.</returns>
+    public Task<(JobInfo Job, bool Started)?> VerifyAsync(Actor actor, bool lostOnly, CancellationToken cancellationToken) =>
+        StartAsync(actor, JobKind.VerifyFiles, AuditAction.VerifyFiles, dangerous: false, async (job, progress, stopping) =>
+            job with { Verify = await checks.VerifyAsync(null, lostOnly, stopping, progress).ConfigureAwait(false) },
+            job => job.Verify?.Checked, cancellationToken);
+
+    /// <summary>Begins to set aside the objects without records; a dry run only counts them, without a record in the audit.
+    /// <paramref name="force"/> moves them also when there are many: after a look at the dry run.</summary>
+    /// <returns><c>null</c> if the store cannot be used; <c>Started: false</c> with the sweep that runs already.</returns>
+    public Task<(JobInfo Job, bool Started)?> SweepAsync(Actor actor, bool dryRun, bool force, CancellationToken cancellationToken) =>
+        StartAsync(actor, JobKind.SweepFiles, dryRun ? null : AuditAction.SweepFiles, dangerous: true, async (job, progress, stopping) =>
+            job with
+            {
+                Sweep = await checks.SweepAsync(dryRun, force, scheduled: false, stopping, progress).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("A sweep by hand never waits."),
+            },
+            job => job.Sweep?.Moved, cancellationToken);
+
+    /// <param name="actor">Who begins it.</param>
+    /// <param name="kind">One of each kind at a time.</param>
+    /// <param name="action">Recorded at the start, with the end; <c>null</c>: neither.</param>
+    /// <param name="dangerous">The action needs a password entered recently: asked before anything begins.</param>
+    /// <param name="work">The job with its result.</param>
+    /// <param name="done">How many the job did, for the record of its end.</param>
+    /// <param name="cancellationToken">Until it begins; the job runs until it ends or the server stops.</param>
+    private async Task<(JobInfo Job, bool Started)?> StartAsync(
+        Actor actor, JobKind kind, AuditAction? action, bool dangerous, Func<JobInfo, IProgress<int>, CancellationToken, Task<JobInfo>> work,
+        Func<JobInfo, int?> done, CancellationToken cancellationToken)
     {
         if (!await store.ReadyAsync(cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
 
-        await RecordAsync(actor, AuditAction.VerifyFiles, dangerous: false).ConfigureAwait(false);
-        return await checks.VerifyAsync(null, lostOnly, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Sets aside the objects without records; a dry run only counts them. <paramref name="force"/> moves them also
-    /// when there are many: after a look at the dry run.</summary>
-    /// <returns><c>null</c> if the store cannot be used.</returns>
-    public async Task<SweepOutcome?> SweepAsync(Actor actor, bool dryRun, bool force, CancellationToken cancellationToken)
-    {
-        if (!await store.ReadyAsync(cancellationToken).ConfigureAwait(false))
+        (JobInfo job, bool started) = jobs.Reserve(kind);
+        if (!started)
         {
-            return null;
+            return (job, false);
         }
 
-        if (!dryRun)
+        try
         {
-            // Asks for the password before anything moves.
-            await RecordAsync(actor, AuditAction.SweepFiles, dangerous: true).ConfigureAwait(false);
+            if (action is { } begun)
+            {
+                await RecordAsync(actor, begun, dangerous).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            jobs.Abandon(job);
+            throw;
         }
 
-        return await checks.SweepAsync(dryRun, force, scheduled: false, cancellationToken).ConfigureAwait(false);
+        jobs.Run(job, (progress, stopping) => work(job, progress, stopping), end => action is null
+            ? Task.CompletedTask
+            : changes.RunAsync([], change =>
+            {
+                change.RecordEnd(actor, end.State == JobState.Done ? AuditAction.JobDone : AuditAction.JobFailed, done(end) ?? end.Processed);
+                return Task.FromResult(true);
+            }, CancellationToken.None));
+        return (job, true);
     }
 
     /// <summary>Puts back everything that is set aside, then checks the lost files, which may be among it.</summary>

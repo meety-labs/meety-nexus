@@ -946,6 +946,64 @@
         ]
       }
     },
+    "/admin/v1/jobs/{id}": {
+      "get": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "A job as it stands",
+        "description": "`running`, `done` or `failed`. The last 20 are kept for an hour; a restart of the server ends a running job as `failed`, and forgets the others.",
+        "operationId": "Job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
     "/admin/v1/settings": {
       "get": {
         "tags": [
@@ -1701,8 +1759,8 @@
         "tags": [
           "Meety.Nexus.IntegrationTests"
         ],
-        "summary": "Check the files in the store now",
-        "description": "Missing bytes make a file lost; bytes that are back make a lost file ready again. Every file is also checked by itself within `VerifyDays`.",
+        "summary": "Begin to check the files in the store",
+        "description": "Missing bytes make a file lost; bytes that are back make a lost file ready again. Every file is also checked by itself within `VerifyDays`. The answer is the job: follow it at `Location` until it is no longer `running`; `processed` counts the files checked, `verify` is the outcome.",
         "operationId": "VerifyFiles",
         "requestBody": {
           "content": {
@@ -1725,12 +1783,22 @@
               }
             }
           },
-          "200": {
-            "description": "OK",
+          "202": {
+            "description": "Accepted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VerifyOutcome"
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1758,8 +1826,8 @@
         "tags": [
           "Meety.Nexus.IntegrationTests"
         ],
-        "summary": "Set aside the objects that no file has",
-        "description": "Objects older than `GraceHours` without a record are set aside, to be put back or deleted after `QuarantineDays`. If there are more than 1,000, or more than 5% of the store, nothing moves (`tripped`) without `force`. A sweep that finishes lets the daily sweep run again after a restore or a tripped breaker. Needs a confirmation, unless it is a dry run.",
+        "summary": "Begin to set aside the objects that no file has",
+        "description": "Objects older than `GraceHours` without a record are set aside, to be put back or deleted after `QuarantineDays`. If there are more than 1,000, or more than 5% of the store, nothing moves (`tripped`) without `force`. An object that got its record while the store was listed stays. A sweep that finishes lets the daily sweep run again after a restore or a tripped breaker. Needs a confirmation, unless it is a dry run. The answer is the job, as for a check; `sweep` is the outcome.",
         "operationId": "SweepFiles",
         "requestBody": {
           "content": {
@@ -1782,18 +1850,28 @@
               }
             }
           },
-          "200": {
-            "description": "OK",
+          "202": {
+            "description": "Accepted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SweepOutcome"
+                  "$ref": "#/components/schemas/JobInfo"
                 }
               }
             }
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2017,6 +2095,8 @@
           "register",
           "verifyFiles",
           "sweepFiles",
+          "jobDone",
+          "jobFailed",
           "restoreFiles",
           "emptyQuarantine",
           "changeSettings"
@@ -2787,6 +2867,88 @@
           "used",
           "expired",
           "withdrawn"
+        ],
+        "type": "string"
+      },
+      "JobInfo": {
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "processed",
+          "startedAt",
+          "endedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its address is `/admin/v1/jobs/{id}`.",
+            "format": "uuid"
+          },
+          "kind": {
+            "description": "What it does.",
+            "$ref": "#/components/schemas/JobKind"
+          },
+          "state": {
+            "description": "`running` until it is `done` or has `failed`.",
+            "$ref": "#/components/schemas/JobState"
+          },
+          "processed": {
+            "type": "integer",
+            "description": "Files checked, or objects listed and then moved.",
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "description": "When it began.",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When it ended; `null` while it runs.",
+            "format": "date-time"
+          },
+          "verify": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The outcome of a check of files, once done.",
+                "$ref": "#/components/schemas/VerifyOutcome"
+              }
+            ]
+          },
+          "sweep": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The outcome of a sweep, once done.",
+                "$ref": "#/components/schemas/SweepOutcome"
+              }
+            ]
+          }
+        },
+        "description": "Long work of administrators, as it stands."
+      },
+      "JobKind": {
+        "enum": [
+          "verifyFiles",
+          "sweepFiles"
+        ],
+        "type": "string"
+      },
+      "JobState": {
+        "enum": [
+          "running",
+          "done",
+          "failed"
         ],
         "type": "string"
       },

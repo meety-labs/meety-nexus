@@ -5,6 +5,7 @@ import type {
   FileStatus,
   InstallationDefaultsInfo,
   InvitationsAnswer,
+  JobInfo,
   Leftovers,
   NewInvitationAnswer,
   RestoredFiles,
@@ -12,15 +13,20 @@ import type {
   RemovedAnswer,
   SessionAnswer,
   Status,
-  SweepOutcome,
   TestMailAnswer,
   UserDevicesAnswer,
   UserInfo,
   UsersAnswer,
-  VerifyOutcome,
 } from './generated';
 
 const prefix = 'urn:meety-nexus:';
+
+/** How often a running job is asked about, in milliseconds. */
+const jobPoll = 1_000;
+
+const failedJob = (): never => {
+  throw new Refused('job-failed', 'It failed. The log of Nexus says why.');
+};
 
 /** The server has answered and refused. `message` can be shown as it is. */
 export class Refused extends Error {
@@ -136,12 +142,29 @@ export class Requests {
   cleanUp = () => this.#send<Leftovers>('POST', 'recovery/cleanup');
 
   files = (signal?: AbortSignal) => this.#send<FileStatus>('GET', 'files', undefined, signal);
-  verifyFiles = (lostOnly: boolean) =>
-    this.#send<VerifyOutcome>('POST', 'files/verify', { lostOnly });
-  sweepFiles = (dryRun: boolean, force = false) =>
-    this.#send<SweepOutcome>('POST', 'files/sweep', { dryRun, force });
+  /** Runs as a job on the server: waits for its end, and tells how many files were checked meanwhile. */
+  verifyFiles = async (lostOnly: boolean, progress?: (processed: number) => void) =>
+    (await this.#follow(await this.#send<JobInfo>('POST', 'files/verify', { lostOnly }), progress))
+      .verify ?? failedJob();
+  /** Runs as a job on the server, like a check. */
+  sweepFiles = async (dryRun: boolean, force = false, progress?: (processed: number) => void) =>
+    (
+      await this.#follow(
+        await this.#send<JobInfo>('POST', 'files/sweep', { dryRun, force }),
+        progress,
+      )
+    ).sweep ?? failedJob();
   restoreFiles = () => this.#send<RestoredFiles>('POST', 'files/quarantine/restore');
   emptyQuarantine = () => this.#send<EmptiedAnswer>('POST', 'files/quarantine/empty');
+
+  async #follow(job: JobInfo, progress?: (processed: number) => void): Promise<JobInfo> {
+    while (job.state === 'running') {
+      await new Promise((resolve) => setTimeout(resolve, jobPoll));
+      job = await this.#send<JobInfo>('GET', `jobs/${encodeURIComponent(job.id)}`);
+      progress?.(job.processed);
+    }
+    return job;
+  }
 
   async #send<T>(method: string, path: string, content?: unknown, signal?: AbortSignal) {
     const headers: Record<string, string> = {};

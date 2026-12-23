@@ -150,7 +150,10 @@ describe('files', () => {
     );
 
     click('Check lost ones');
+    expect(await screen.findByText('Checking… 0')).toBeVisible(); // A job on the server, followed until it ends.
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
     expect(await screen.findByText('Checked 1: 0 lost, 1 found again.')).toBeVisible();
+    expect(server.count('GET', 'jobs/verify')).toBe(1);
 
     click('Count');
     expect(await screen.findByText(/That is many/)).toBeVisible();

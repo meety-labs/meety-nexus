@@ -63,8 +63,9 @@ public sealed partial class FileChecks(
     /// <param name="limit">At most so many; <c>null</c>: all of them.</param>
     /// <param name="lostOnly">Only lost files: after objects were put back.</param>
     /// <param name="cancellationToken">Stops between files; what was checked stays checked.</param>
+    /// <param name="progress">Told how many files were checked so far.</param>
     /// <exception cref="InvalidOperationException">The store cannot be used.</exception>
-    public async Task<VerifyOutcome> VerifyAsync(int? limit, bool lostOnly, CancellationToken cancellationToken)
+    public async Task<VerifyOutcome> VerifyAsync(int? limit, bool lostOnly, CancellationToken cancellationToken, IProgress<int>? progress = null)
     {
         await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -111,6 +112,7 @@ public sealed partial class FileChecks(
                     .ExecuteUpdateAsync(set => set.SetProperty(file => file.VerifiedAt, change.Now), CancellationToken.None), cancellationToken)
                     .ConfigureAwait(false);
                 checkedFiles += files.Count;
+                progress?.Report(checkedFiles);
                 if (files.Count < take)
                 {
                     break;
@@ -131,9 +133,11 @@ public sealed partial class FileChecks(
     /// <param name="scheduled">By housekeeping: not while the sweep waits for an administrator, and a tripped breaker makes it
     /// wait. A sweep by an administrator that finishes ends the waiting.</param>
     /// <param name="cancellationToken">Stops between objects.</param>
+    /// <param name="progress">Told how many objects were listed, then how many were moved.</param>
     /// <returns><c>null</c> if it waits for an administrator.</returns>
     /// <exception cref="InvalidOperationException">The store cannot be used.</exception>
-    public async Task<SweepOutcome?> SweepAsync(bool dryRun, bool force, bool scheduled, CancellationToken cancellationToken)
+    public async Task<SweepOutcome?> SweepAsync(
+        bool dryRun, bool force, bool scheduled, CancellationToken cancellationToken, IProgress<int>? progress = null)
     {
         await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -145,15 +149,18 @@ public sealed partial class FileChecks(
             }
 
             (int listed, int orphans, List<string> kept) = await FindOrphansAsync(cancellationToken).ConfigureAwait(false);
+            progress?.Report(listed);
             bool tripped = orphans > BreakerObjects || (orphans > BreakerFloor && orphans * 100L > listed * (long)BreakerPercent);
             int moved = 0;
             if (!dryRun && (!tripped || force))
             {
-                foreach (string key in kept)
+                // Listing a large store takes long: an object that got its record meanwhile stays.
+                foreach (string key in await WithoutRowsAsync(kept, cancellationToken).ConfigureAwait(false))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     await store.Files.QuarantineAsync(key, cancellationToken).ConfigureAwait(false);
                     moved++;
+                    progress?.Report(moved);
                 }
 
                 Metrics.AttachmentsQuarantined.Add(moved);
