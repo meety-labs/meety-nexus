@@ -391,7 +391,7 @@ export class Client {
   moreConversations = () => this.#conversations.more();
 
   /** One conversation is on the screen until the returned function is called. Its messages are
-   * read then; unsent ones are given up. */
+   * read then. Unsent ones go on to be sent after it closes, until signing out. */
   openConversation = (id: string) => this.#conversations.open(id);
 
   /** Beside the open conversation, until the returned function is called. */

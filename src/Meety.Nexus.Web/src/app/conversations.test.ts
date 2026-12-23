@@ -356,6 +356,59 @@ test('messages go out in order, again with the same ID after a failure, and wait
   expect(state()?.open?.outbox).toEqual([]);
 });
 
+test('messages on their way go on while another conversation is open, each once, and wait there on return', async () => {
+  const { conversations, calls, answers, state } = start();
+  const outbox = () => state()?.open?.outbox.map(({ text }) => text);
+  conversations.follow(1);
+  conversations.open('c');
+  await settle();
+  answers.sends.push(new ApiError(0, 'unreachable')); // The answer is lost.
+  conversations.send('one');
+  conversations.send('two');
+  await settle();
+  conversations.open('d');
+  await settle();
+  expect(outbox()).toEqual([]); // Not in another conversation.
+  conversations.open('c');
+  await settle();
+  expect(outbox()).toEqual(['one', 'two']);
+
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(new Set(calls.sent.map(({ requestId }) => requestId)).size).toBe(2);
+  expect(calls.sent.map(({ text }) => text)).toEqual(['one', 'one', 'two']);
+  expect(outbox()).toEqual([]);
+  expect(state()?.open?.messages.map(({ text }) => text)).toEqual(['one', 'two']);
+
+  // Refused while elsewhere: it waits on return, to be sent again or discarded.
+  answers.sends.push(new ApiError(400, 'urn:meety-nexus:invalid-message'));
+  conversations.send('three');
+  conversations.open('d');
+  await settle();
+  conversations.open('c');
+  await settle();
+  const [refused] = state()?.open?.outbox ?? [];
+  expect(refused?.refused).toBe('urn:meety-nexus:invalid-message');
+  conversations.discard(refused?.requestId ?? '');
+  expect(outbox()).toEqual([]);
+});
+
+test('signing out gives up what is not sent', async () => {
+  const { conversations, calls, answers, state } = start();
+  conversations.follow(1);
+  conversations.open('c');
+  await settle();
+  answers.sends.push(new ApiError(0, 'unreachable'));
+  conversations.send('one');
+  await settle();
+  conversations.forget();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(calls.sent).toHaveLength(1);
+  conversations.follow(2);
+  conversations.open('c');
+  await settle();
+  expect(state()?.open?.outbox).toEqual([]);
+});
+
 test('what was on a visible screen counts as read, once', async () => {
   const visible = { now: false, listeners: new Set<() => void>() };
   const { conversations, calls, answers, state } = start(visible);

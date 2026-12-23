@@ -1,5 +1,6 @@
 import { ApiError, type Api, type Attachment, type ChatMessage, type Progress } from '../protocol';
 import { DraftFiles, fileTooLarge, tooManyFiles } from './draftFiles';
+import { Outboxes } from './outbox';
 import { Timeline } from './timeline';
 
 const limits = { maxFileBytes: 100, maxPerMessage: 2, quotaBytes: 1000 };
@@ -73,6 +74,7 @@ function timeline(api: Api) {
     null,
     () => undefined,
     () => undefined,
+    new Outboxes(api, () => 0.5).of('c', null),
   );
 }
 

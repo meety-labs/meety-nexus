@@ -15,10 +15,19 @@ export interface Outgoing {
 const passing = (error: ApiError) =>
   error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500;
 
+/** Whoever shows an outbox: the conversation or thread on the screen. */
+export interface OutboxWatcher {
+  /** The items have changed. */
+  changed(): void;
+  /** The server has the message; it is no longer among the items. */
+  delivered(message: ChatMessage): void;
+}
+
 /**
  * Messages on their way to one conversation or thread, sent one after another in the order in which
  * they were written. After a failure the same request ID is sent again, so nothing arrives twice; a
- * refusal stops the queue until the user resends or discards that message.
+ * refusal stops the queue until the user resends or discards that message. It goes on sending while
+ * nobody shows it.
  */
 export class Outbox {
   readonly #api: Api;
@@ -26,37 +35,39 @@ export class Outbox {
   readonly #id: string;
   readonly #thread: string | null;
   readonly #signal: AbortSignal;
-  readonly #changed: () => void;
-  readonly #delivered: (message: ChatMessage) => void;
+  readonly #watchers = new Set<OutboxWatcher>();
   #items: readonly Outgoing[] = [];
   #sending = false;
 
-  /**
-   * @param signal Ends the sending; what is left is given up.
-   * @param changed The items have changed.
-   * @param delivered The server has the message; it is no longer among the items.
-   */
+  /** @param signal Ends the sending; what is left is given up. */
   constructor(
     api: Api,
     random: () => number,
     id: string,
     thread: string | null,
     signal: AbortSignal,
-    changed: () => void,
-    delivered: (message: ChatMessage) => void,
   ) {
     this.#api = api;
     this.#random = random;
     this.#id = id;
     this.#thread = thread;
     this.#signal = signal;
-    this.#changed = changed;
-    this.#delivered = delivered;
   }
 
   /** In the order in which they are sent. */
   get items() {
     return this.#items;
+  }
+
+  /** Nothing to send and nobody who shows it: it can go. */
+  get idle() {
+    return (this.#items.length === 0 && this.#watchers.size === 0) || this.#signal.aborted;
+  }
+
+  /** @returns what ends the watching; the sending goes on. */
+  watch(watcher: OutboxWatcher) {
+    this.#watchers.add(watcher);
+    return () => void this.#watchers.delete(watcher);
   }
 
   add(text: string, attachments: readonly Attachment[]) {
@@ -92,7 +103,7 @@ export class Outbox {
         const message = await this.#deliver(item);
         if (this.#signal.aborted || !message) return;
         this.#items = this.#items.filter(({ requestId }) => requestId !== item.requestId);
-        this.#delivered(message);
+        this.#watchers.forEach((watcher) => watcher.delivered(message));
       }
     } finally {
       this.#sending = false;
@@ -132,6 +143,38 @@ export class Outbox {
   #set(items: readonly Outgoing[]) {
     if (this.#signal.aborted) return;
     this.#items = items;
-    this.#changed();
+    this.#watchers.forEach((watcher) => watcher.changed());
+  }
+}
+
+/** The outboxes of the signed-in user, one for each conversation and thread: switching conversations
+ * neither stops nor repeats a message. Only in memory. */
+export class Outboxes {
+  readonly #api: Api;
+  readonly #random: () => number;
+  readonly #all = new Map<string, Outbox>();
+  #life = new AbortController();
+
+  constructor(api: Api, random: () => number) {
+    this.#api = api;
+    this.#random = random;
+  }
+
+  of(id: string, thread: string | null) {
+    for (const [key, outbox] of this.#all) if (outbox.idle) this.#all.delete(key);
+    const key = `${id}/${thread ?? ''}`;
+    let outbox = this.#all.get(key);
+    if (!outbox) {
+      outbox = new Outbox(this.#api, this.#random, id, thread, this.#life.signal);
+      this.#all.set(key, outbox);
+    }
+    return outbox;
+  }
+
+  /** For another user, or after signing out: what is not sent yet is given up. */
+  forget() {
+    this.#life.abort();
+    this.#life = new AbortController();
+    this.#all.clear();
   }
 }

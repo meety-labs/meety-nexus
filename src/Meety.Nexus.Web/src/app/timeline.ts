@@ -7,7 +7,7 @@ import {
 } from '../protocol';
 import { DraftFiles, type DraftFile } from './draftFiles';
 import { MessagePages } from './messagePages';
-import { Outbox, type Outgoing } from './outbox';
+import type { Outbox, Outgoing } from './outbox';
 import type { Thumbnailer } from './platform';
 import { OwnTyping } from './typing';
 import { OneAtATime, repeat } from './work';
@@ -78,6 +78,7 @@ export class Timeline {
     thread: string | null,
     changed: (state: TimelineState) => void,
     heard: (messages: readonly ChatMessage[], first: boolean) => void,
+    outbox: Outbox,
     thumbnail?: Thumbnailer,
   ) {
     this.#api = api;
@@ -86,19 +87,16 @@ export class Timeline {
     this.#thread = thread;
     this.#changed = changed;
     this.#heard = heard;
-    this.#state = emptyTimeline;
-    this.#outbox = new Outbox(
-      api,
-      random,
-      id,
-      thread,
-      this.#life.signal,
-      () => this.#set({ outbox: this.#outbox.items }),
-      (message) => {
+    this.#outbox = outbox;
+    this.#state = { ...emptyTimeline, outbox: outbox.items };
+    const unwatch = outbox.watch({
+      changed: () => this.#set({ outbox: outbox.items }),
+      delivered: (message) => {
         this.#pages.add(message);
-        this.#set({ messages: this.#shown(), outbox: this.#outbox.items });
+        this.#set({ messages: this.#shown(), outbox: outbox.items });
       },
-    );
+    });
+    this.#life.signal.addEventListener('abort', unwatch);
     this.#draft = new DraftFiles(api, id, () => this.#set({ files: this.#draft.files }), thumbnail);
     this.#editDraft = new DraftFiles(
       api,

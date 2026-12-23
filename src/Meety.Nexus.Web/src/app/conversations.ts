@@ -7,6 +7,7 @@ import type {
   Typing,
 } from '../protocol';
 import { ConversationList, noList, type ListState } from './conversationList';
+import { Outboxes } from './outbox';
 import type { Platform } from './platform';
 import { Timeline, type TimelineState } from './timeline';
 import { placeOf, TypingBoard } from './typing';
@@ -51,6 +52,8 @@ export class Conversations {
   #news: number | null = null;
   #watchers = 0;
   readonly #list: ConversationList;
+  /** Messages on their way, also to conversations that are not on the screen. */
+  readonly #outboxes: Outboxes;
   /** Changed since it was read last. */
   #listStale = true;
   #openStale = true;
@@ -81,6 +84,7 @@ export class Conversations {
     this.#me = me;
     this.#incoming = incoming;
     this.#typing = new TypingBoard(now, () => this.#showTyping());
+    this.#outboxes = new Outboxes(api, random);
     this.#list = new ConversationList(api, random, (list, before) => {
       if (before !== undefined) this.#hear(list.list ?? [], before);
       this.#set({ ...this.#state, ...list });
@@ -110,12 +114,13 @@ export class Conversations {
   /** For another user. */
   forget() {
     this.#list.forget();
+    this.#outboxes.forget();
     this.#closeChat();
     this.#listStale = true;
     this.#set(noConversations);
   }
 
-  /** Shows one conversation. @returns what closes it; unsent messages are given up. */
+  /** Shows one conversation. @returns what closes it; unsent messages go on to be sent. */
   open(id: string) {
     this.#closeChat();
     const chat = new Timeline(
@@ -125,6 +130,7 @@ export class Conversations {
       null,
       () => this.#show(),
       (news, first) => this.#wrote(chat, news, first),
+      this.#outboxes.of(id, null),
       this.#platform.thumbnail,
     );
     this.#chat = chat;
@@ -158,6 +164,7 @@ export class Conversations {
         const others = news.some(({ author }) => this.#fromOthers(author));
         if (!first && others && !this.#platform.isVisible()) this.#incoming();
       },
+      this.#outboxes.of(chat.id, root),
       this.#platform.thumbnail,
     );
     this.#thread = thread;

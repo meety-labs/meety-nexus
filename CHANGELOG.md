@@ -22,6 +22,9 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- In the web client, messages still on their way were given up when another conversation was opened. They are now
+  sent on, each once, and wait in their conversation until they are delivered, sent again or discarded; signing out
+  gives them up. Nothing is stored on the device.
 - In the web client, a conversation removed or changed beyond the first page of the list stayed as it was. The list is
   now read again from the start, as deep as it was loaded.
 - In the web client, a burst of changes made one read each of the list and the open conversation; now one more read
