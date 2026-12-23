@@ -50,6 +50,9 @@ Clients of earlier versions get `410 client-too-old` when they read messages, an
   begin with the default in Nexus Admin (**Users → New users**, `/admin/v1/settings`), which is on. An upload answers
   `locationRemoved`. HEIC and video are sent as they are.
 - `@meety-labs/nexus-client` contains `openapi.json`, the description of the Client API of its release.
+- The table of call states: what each command on a call does, by state and role, and what each deadline does, in
+  the [Client API](doc/client-api.md#what-each-command-does) and as `doc/api/call-states.json`, also in
+  `@meety-labs/nexus-client`. A test checks both against the rules of the server.
 - The event `conversations` names the conversations that have changed (`ids`), so a client reads an open conversation
   only when it is among them.
 

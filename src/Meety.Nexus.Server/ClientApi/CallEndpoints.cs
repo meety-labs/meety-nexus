@@ -126,13 +126,7 @@ public static class CallEndpoints
             .Produces<MediaCredentialsAnswer>().ProducesProblem(StatusCodes.Status404NotFound)
             .Produces<RefusedAnswer>(StatusCodes.Status409Conflict, Problem)
             .ProducesProblem(StatusCodes.Status429TooManyRequests).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
-        foreach ((string path, CallAction action, string summary) in (ReadOnlySpan<(string, CallAction, string)>)
-            [
-                ("ringing", CallAction.ReportRinging, "Say that this device has begun to present the call"),
-                ("notified", CallAction.ReportNotified, "Say that the system of this device shows the call while the app is closed"),
-                ("accept", CallAction.Accept, "Accept on this device"), ("decline", CallAction.Decline, "Decline for all devices"),
-                ("cancel", CallAction.Cancel, "Cancel an own call"), ("hang-up", CallAction.HangUp, "End the call, but not the meeting"),
-            ])
+        foreach ((string path, CallAction action, string summary) in Commands)
         {
             Change(api.MapPost($"/calls/{{id:guid}}/{path}", async (Guid id, CallService calls, TimeProvider time, HttpContext context) =>
                 Answer(await calls.ActAsync(context.Device(), id, action, context.RequestAborted).ConfigureAwait(false), time)))
@@ -145,6 +139,17 @@ public static class CallEndpoints
             return canBeUnknown ? endpoint.ProducesProblem(StatusCodes.Status404NotFound) : endpoint;
         }
     }
+
+    /// <summary>The commands on a call: <c>POST /calls/{id}/{path}</c>. The published table of call states names them so.</summary>
+    internal static readonly IReadOnlyList<(string Path, CallAction Action, string Summary)> Commands =
+    [
+        ("ringing", CallAction.ReportRinging, "Say that this device has begun to present the call"),
+        ("notified", CallAction.ReportNotified, "Say that the system of this device shows the call while the app is closed"),
+        ("accept", CallAction.Accept, "Accept on this device"),
+        ("decline", CallAction.Decline, "Decline for all devices"),
+        ("cancel", CallAction.Cancel, "Cancel an own call"),
+        ("hang-up", CallAction.HangUp, "End the call, but not the meeting"),
+    ];
 
     private static async Task<IResult> StartAsync(StartRequest request, CallService calls, TimeProvider time, HttpContext context) =>
         request is not { RequestId: { } requestId, UserId: { } user, Type: { } type }

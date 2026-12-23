@@ -1,0 +1,978 @@
+{
+  "about": "What each command on a call does, by state and role: POST /api/v1/calls/{id}/{command}. done and alreadyDone answer 200; refused answers 409 call-moved-on. A deadline ends a call that waits too long. Generated from the rules of the server.",
+  "states": [
+    {
+      "state": "connecting",
+      "final": false
+    },
+    {
+      "state": "notified",
+      "final": false
+    },
+    {
+      "state": "ringing",
+      "final": false
+    },
+    {
+      "state": "provisioning",
+      "final": false
+    },
+    {
+      "state": "ready",
+      "final": false
+    },
+    {
+      "state": "busy",
+      "final": true
+    },
+    {
+      "state": "unavailable",
+      "final": true
+    },
+    {
+      "state": "missed",
+      "final": true
+    },
+    {
+      "state": "declined",
+      "final": true
+    },
+    {
+      "state": "cancelled",
+      "final": true
+    },
+    {
+      "state": "failed",
+      "final": true
+    },
+    {
+      "state": "ended",
+      "final": true
+    }
+  ],
+  "commands": [
+    {
+      "state": "connecting",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "connecting",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "connecting",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "connecting",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "connecting",
+      "role": "caller",
+      "command": "cancel",
+      "result": "done",
+      "next": "cancelled"
+    },
+    {
+      "state": "connecting",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "connecting",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "done",
+      "next": "ringing"
+    },
+    {
+      "state": "connecting",
+      "role": "recipient",
+      "command": "notified",
+      "result": "done",
+      "next": "notified"
+    },
+    {
+      "state": "connecting",
+      "role": "recipient",
+      "command": "accept",
+      "result": "done",
+      "next": "provisioning"
+    },
+    {
+      "state": "connecting",
+      "role": "recipient",
+      "command": "decline",
+      "result": "done",
+      "next": "declined"
+    },
+    {
+      "state": "connecting",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "connecting",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "notified",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "notified",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "notified",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "notified",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "notified",
+      "role": "caller",
+      "command": "cancel",
+      "result": "done",
+      "next": "cancelled"
+    },
+    {
+      "state": "notified",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "notified",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "done",
+      "next": "ringing"
+    },
+    {
+      "state": "notified",
+      "role": "recipient",
+      "command": "notified",
+      "result": "alreadyDone"
+    },
+    {
+      "state": "notified",
+      "role": "recipient",
+      "command": "accept",
+      "result": "done",
+      "next": "provisioning"
+    },
+    {
+      "state": "notified",
+      "role": "recipient",
+      "command": "decline",
+      "result": "done",
+      "next": "declined"
+    },
+    {
+      "state": "notified",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "notified",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "ringing",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "ringing",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "ringing",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "ringing",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "ringing",
+      "role": "caller",
+      "command": "cancel",
+      "result": "done",
+      "next": "cancelled"
+    },
+    {
+      "state": "ringing",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "ringing",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "alreadyDone"
+    },
+    {
+      "state": "ringing",
+      "role": "recipient",
+      "command": "notified",
+      "result": "alreadyDone"
+    },
+    {
+      "state": "ringing",
+      "role": "recipient",
+      "command": "accept",
+      "result": "done",
+      "next": "provisioning"
+    },
+    {
+      "state": "ringing",
+      "role": "recipient",
+      "command": "decline",
+      "result": "done",
+      "next": "declined"
+    },
+    {
+      "state": "ringing",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "ringing",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "provisioning",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "provisioning",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "provisioning",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "provisioning",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "provisioning",
+      "role": "caller",
+      "command": "cancel",
+      "result": "done",
+      "next": "cancelled"
+    },
+    {
+      "state": "provisioning",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "done",
+      "next": "cancelled"
+    },
+    {
+      "state": "provisioning",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "provisioning",
+      "role": "recipient",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "provisioning",
+      "role": "recipient",
+      "command": "accept",
+      "result": "alreadyDone",
+      "device": "accepting"
+    },
+    {
+      "state": "provisioning",
+      "role": "recipient",
+      "command": "accept",
+      "result": "refused",
+      "device": "other"
+    },
+    {
+      "state": "provisioning",
+      "role": "recipient",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "provisioning",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "provisioning",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "done",
+      "next": "cancelled"
+    },
+    {
+      "state": "ready",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "ready",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "ready",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "ready",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "ready",
+      "role": "caller",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "ready",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "done",
+      "next": "ended",
+      "endReason": "hungUp"
+    },
+    {
+      "state": "ready",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "ready",
+      "role": "recipient",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "ready",
+      "role": "recipient",
+      "command": "accept",
+      "result": "alreadyDone",
+      "device": "accepting"
+    },
+    {
+      "state": "ready",
+      "role": "recipient",
+      "command": "accept",
+      "result": "refused",
+      "device": "other"
+    },
+    {
+      "state": "ready",
+      "role": "recipient",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "ready",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "ready",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "done",
+      "next": "ended",
+      "endReason": "hungUp"
+    },
+    {
+      "state": "busy",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "caller",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "recipient",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "recipient",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "recipient",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "busy",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "caller",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "recipient",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "recipient",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "recipient",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "unavailable",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "caller",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "recipient",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "recipient",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "recipient",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "missed",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "caller",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "recipient",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "recipient",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "recipient",
+      "command": "decline",
+      "result": "alreadyDone"
+    },
+    {
+      "state": "declined",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "declined",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "caller",
+      "command": "cancel",
+      "result": "alreadyDone"
+    },
+    {
+      "state": "cancelled",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "alreadyDone"
+    },
+    {
+      "state": "cancelled",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "recipient",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "recipient",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "recipient",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "cancelled",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "alreadyDone"
+    },
+    {
+      "state": "failed",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "caller",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "recipient",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "recipient",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "recipient",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "failed",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "caller",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "caller",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "caller",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "caller",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "caller",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "caller",
+      "command": "hang-up",
+      "result": "alreadyDone"
+    },
+    {
+      "state": "ended",
+      "role": "recipient",
+      "command": "ringing",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "recipient",
+      "command": "notified",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "recipient",
+      "command": "accept",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "recipient",
+      "command": "decline",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "recipient",
+      "command": "cancel",
+      "result": "refused"
+    },
+    {
+      "state": "ended",
+      "role": "recipient",
+      "command": "hang-up",
+      "result": "alreadyDone"
+    }
+  ],
+  "deadlines": [
+    {
+      "state": "connecting",
+      "next": "unavailable"
+    },
+    {
+      "state": "notified",
+      "next": "missed"
+    },
+    {
+      "state": "ringing",
+      "next": "missed"
+    },
+    {
+      "state": "provisioning",
+      "next": "failed",
+      "failure": "unavailable"
+    },
+    {
+      "state": "ready",
+      "next": "ended",
+      "endReason": "timeLimit"
+    }
+  ]
+}
