@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/russlank/meety-nexus/blob/main/doc/api/discovery-v1.schema.json",
+  "title": "Meety Nexus discovery document, format 1",
+  "description": "GET /.well-known/meety-nexus. Every field here keeps its name and meaning in every release; new fields may come, and clients ignore what they do not know.",
+  "type": "object",
+  "required": ["format", "product", "server", "apis", "clients", "links"],
+  "properties": {
+    "format": { "description": "Version of this document's shape.", "const": 1 },
+    "product": { "description": "Always meety-nexus.", "const": "meety-nexus" },
+    "server": {
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": { "description": "Version of Nexus, as in /version.", "type": "string" },
+        "commit": { "description": "Commit of the build, if known.", "type": "string" }
+      }
+    },
+    "installation": {
+      "description": "Only if the operator named the installation.",
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 }
+      }
+    },
+    "apis": {
+      "type": "object",
+      "required": ["client"],
+      "properties": {
+        "client": {
+          "type": "object",
+          "required": ["base", "contract", "oldest"],
+          "properties": {
+            "base": { "description": "Path of the generation below the server's address.", "type": "string", "pattern": "^/" },
+            "contract": { "description": "The contract the server speaks, major.minor.", "$ref": "#/$defs/contract" },
+            "oldest": { "description": "The oldest contract that still works with it.", "$ref": "#/$defs/contract" }
+          }
+        }
+      }
+    },
+    "clients": {
+      "description": "Per kind of client. A missing kind: nothing to say. android and ios are reserved.",
+      "type": "object",
+      "required": ["web"],
+      "properties": {
+        "web": {
+          "type": "object",
+          "required": ["url"],
+          "properties": {
+            "url": { "description": "Address of the web client.", "type": "string" }
+          }
+        },
+        "desktop": { "$ref": "#/$defs/client" },
+        "android": { "$ref": "#/$defs/client" },
+        "ios": { "$ref": "#/$defs/client" }
+      }
+    },
+    "links": {
+      "description": "Further addresses by name, such as guide.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "contract": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "address": {
+      "description": "An https address, or a path below the server's address.",
+      "type": "string",
+      "pattern": "^(https://|/[^/])"
+    },
+    "client": {
+      "type": "object",
+      "required": ["downloads"],
+      "properties": {
+        "minimum": { "description": "Older versions do not work: they say Update.", "$ref": "#/$defs/version" },
+        "recommended": { "description": "Older versions work, with a quiet notice.", "$ref": "#/$defs/version" },
+        "releases": { "description": "A page with the releases.", "$ref": "#/$defs/address" },
+        "downloads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["platform", "kind", "url"],
+            "properties": {
+              "platform": { "description": "Such as windows-x64 or linux-arm64.", "type": "string" },
+              "kind": { "description": "Such as installer, appimage or deb.", "type": "string" },
+              "url": { "$ref": "#/$defs/address" },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

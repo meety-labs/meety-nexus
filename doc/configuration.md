@@ -223,5 +223,11 @@ services:
 | `Nexus:Calls:ReadyMinutes` | `120` | After this time a call ends in any case; the meeting does not. Usually the call ends earlier, with its meeting |
 | `Nexus:Calls:HistoryDays` | `30` | How long calls stay in the history |
 | `Nexus:Calls:StartsPerMinute` | `10` | Calls that a user may start |
+| `Nexus:Discovery:InstallationName` | Empty | What clients show for this server when it is added; up to 80 characters |
+| `Nexus:Discovery:Desktop:Minimum` | What the release needs | Older versions of Desktop are told to update. Never below what the release needs |
+| `Nexus:Discovery:Desktop:Recommended` | What the release was tested with | Older versions of Desktop get a quiet notice; not below `Minimum` |
+| `Nexus:Discovery:Desktop:Official` | `true` | Name the official public release page and its files too |
+| `Nexus:Discovery:Desktop:Releases` | The official page | A page of your own with the releases |
+| `Nexus:Discovery:Desktop:Downloads:0:Platform`, `:Kind`, `:Url`, `:Sha256`; `:1:…`, … | None | Files of your own, named before the official ones: a mirror, or for installations without internet. `Platform` like `windows-x64`, `Kind` like `installer`; `Url` HTTPS or a path below the address of Nexus; up to 12 files |
 | `ASPNETCORE_URLS` | `http://*:8090` in the image | Where the server listens for clients |
 | `OTEL_…` | Empty | The [standard variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/) for sending logs, traces and metrics |

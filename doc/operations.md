@@ -313,6 +313,7 @@ Besides the metrics of ASP.NET Core, .NET and Npgsql there are these:
 | `nexus.sign_ins` | `who`, `outcome` | Attempts of devices and administrators |
 | `nexus.mails` | `outcome` | Attempts to deliver a mail |
 | `nexus.admin.actions` | `action` | What administrators do |
+| `nexus.client.requests` | `kind`, `contract` | Requests to the Client API by the [kind of client](client-api.md#discovery-document) (`web`, `desktop`, `other`, `none`) and contract (the current one, `older`, `newer`, `unknown`, `none`). Many `older` after an update: clients wait for their update |
 | `nexus.database.lock_wait` | | How long changes wait for each other |
 
 Worth a warning: `/health/ready` fails for more than a minute; many

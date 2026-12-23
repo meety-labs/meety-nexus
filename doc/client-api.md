@@ -151,6 +151,60 @@ HTTPS only. Never send a token to another address, also not after a redirect.
 (`2026-12-11T06:37:20.674+00:00`), IDs are UUIDs. Send
 `Content-Type: application/json` with every body.
 
+### Discovery document
+
+`GET /.well-known/meety-nexus` says what a client needs to know before anything else. It is at the root of the
+server's address (under its path prefix, if there is one), without signing in, and open to pages of other origins.
+It says nothing about users.
+
+```json
+{
+  "format": 1,
+  "product": "meety-nexus",
+  "server": { "version": "0.5.0", "commit": "6c7f2b4501" },
+  "installation": { "name": "Example" },
+  "apis": { "client": { "base": "/api/v1", "contract": "0.5", "oldest": "0.5" } },
+  "clients": {
+    "web": { "url": "https://nexus.example.com/" },
+    "desktop": {
+      "minimum": "0.2.0",
+      "recommended": "0.2.1",
+      "releases": "https://github.com/russlank/meety-nexus-desktop/releases",
+      "downloads": [{ "platform": "windows-x64", "kind": "installer", "url": "https://…/meety-nexus-desktop-setup-0.2.1-x64.exe" }]
+    }
+  },
+  "links": { "guide": "https://github.com/russlank/meety-nexus/blob/v0.5.0/doc/client-api.md" }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | The shape of this document. Format 1 only grows |
+| `product` | Always `meety-nexus`. Check it first |
+| `server.version`, `server.commit` | As in `GET /version` |
+| `installation.name` | Only if the operator named the installation: show it when the server is added |
+| `apis.client.base` | Path of the Client API below the server's address |
+| `apis.client.contract` | The contract the server speaks: the `major.minor` of Nexus at the last change of the Client API |
+| `apis.client.oldest` | The oldest contract that still works with it |
+| `clients.web.url` | The web client |
+| `clients.<kind>` | For `desktop`; `android` and `ios` are reserved. Missing: nothing to say about that kind |
+| `minimum` | Older versions of this client do not work with this server |
+| `recommended` | Older versions work; a newer one is there |
+| `releases`, `downloads` | A page, and files with `platform`, `kind`, `url` and maybe `sha256`. HTTPS, or a path below the server's address |
+| `links` | Further addresses by name, such as `guide` |
+
+**It stays.** The address, `format: 1` and every field keep their name and meaning in every release and every
+generation of the API, also before 1.0.0; so does `GET /version`. New fields may come: ignore what you do not know.
+A change that removes something would come as `format: 2` beside format 1, never in its place. The shape is published
+as a [JSON Schema](api/discovery-v1.schema.json).
+
+**Caching.** `Cache-Control: public, max-age=300` and an `ETag`: keep it for 5 minutes, then ask with
+`If-None-Match`, which answers `304` when nothing changed.
+
+**Who is asking.** Send `Nexus-Client: <kind>/<version> contract=<major.minor>` with every request of the API, such
+as `Nexus-Client: desktop/0.2.0 contract=0.5`. The server only counts requests by kind and contract, and logs it when
+an event stream begins; it refuses nothing because of it.
+
 ### Signing in
 
 There are no passwords. A **device** signs in once with a one-time code and
@@ -233,8 +287,19 @@ The examples use `curl` with `$NEXUS_URL` and `$TOKEN`, and JavaScript for brows
 React Native. The JavaScript shares one helper that follows [Repeating requests](#repeating-requests):
 
 ```js
-const BUILT_FOR = { major: 0, minor: 5 }; // The version of Nexus this client was written for.
+const CONTRACT = '0.5'; // The contract of the Client API this client was written for.
+const CLIENT = { kind: 'desktop', version: '0.2.0' }; // This client, as the discovery document names clients.
 const urn = 'urn:meety-nexus:';
+
+/** -1, 0 or 1 for versions like 0.5 or 0.2.3, by their numbers. */
+function compare(left, right) {
+  const [a, b] = [left, right].map((version) => version.split('.').map(Number));
+  for (let index = 0; index < 3; index++) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return Math.sign(difference);
+  }
+  return 0;
+}
 
 class NexusError extends Error {
   constructor(status, type, body) {
@@ -258,6 +323,7 @@ async function nexus(server, method, path, { token, body, signal } = {}) {
         redirect: 'error', // Never send the token to another address.
         headers: {
           Accept: 'application/json',
+          'Nexus-Client': `${CLIENT.kind}/${CLIENT.version} contract=${CONTRACT}`,
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
@@ -300,58 +366,91 @@ stateDiagram-v2
 ### First contact
 
 Before anything else, check that the address is a Nexus, and one that this client fits. Do it when the person adds a
-server, and at every start of the client.
+server, at every start of the client, and after `410 client-too-old`. The [discovery
+document](#discovery-document) answers all of it without signing in.
 
 ```mermaid
 sequenceDiagram
     participant C as Your client
     participant N as Address entered by the person
-    C->>N: GET /version (no sign-in)
-    alt Not a Nexus: no answer, not JSON, or product is not Meety Nexus
+    C->>N: GET /.well-known/meety-nexus (no sign-in)
+    alt Not a Nexus: no answer, not JSON, or product is not meety-nexus
         N-->>C: …
         Note over C: Say "This is not a Nexus." Store nothing
+    else 404: a Nexus before 0.5
+        C->>N: GET /version
+        N-->>C: product "Meety Nexus", version
+        Note over C: The server is older than the client
     else A Nexus
-        N-->>C: product, version, commit
-        Note over C: Compare the version with the ones this client was built for
-        C->>N: GET /api/v1/sign-in
-        N-->>C: byEmail
-        Note over C: Show the address and the ways to sign in
+        N-->>C: server, apis.client, clients, installation
+        Note over C: The rule: update, notice or fits
+        alt update
+            Note over C: Say "Update this app", with releases or downloads. Do not sign in
+        else notice or fits
+            C->>N: GET /api/v1/sign-in
+            N-->>C: byEmail
+            Note over C: Show the name of the installation and the ways to sign in
+        end
     end
 ```
 
 - **Normalize the address once:** `https://`, no trailing `/`, the path prefix if Nexus runs under one. Store it as
   the key of everything that belongs to this server.
-- **Compare versions by `major.minor`.** Before 1.0.0 a new minor version of the server may change the API so that a
-  client has to change too (see [What may change](#what-may-change)). A client built for 0.5 works with every 0.5.x
-  server. With an older minor version, say that the server is older than the client and offer what works. With a
-  newer one, try: if the server answers `410 client-too-old`, the client has to be updated.
+- **The rule.** A client knows the contract it was written for (`0.5`) and its own version:
+  - its contract is older than `apis.client.oldest`, or its version is below `clients.<kind>.minimum`: it does not
+    work. Say "Update", with `releases` or `downloads`, and do not sign in;
+  - its version is below `recommended`: it works; show a quiet notice;
+  - its contract is newer than `apis.client.contract`: the server is older. Work, and hide what answers `404` without
+    a type of Nexus;
+  - no entry for its kind: the server has nothing to say about it.
 - **Follow no redirects** with a token, and accept no address that is not HTTPS outside the own machine.
 
 ```bash
-curl -s "$NEXUS_URL/version"           # {"product":"Meety Nexus","version":"0.5.0","commit":"…"}
+curl -s "$NEXUS_URL/.well-known/meety-nexus" | jq '{server, api: .apis.client, desktop: .clients.desktop}'
 curl -s "$NEXUS_URL/api/v1/sign-in"    # {"byEmail":true}
 ```
 
 ```js
-/** @returns the normalized address and whether this client fits, or throws if it is no Nexus. */
+/** @returns the normalized address and what the rule says, or throws if it is no Nexus. */
 async function firstContact(entered) {
   const url = new URL(entered);
   if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
     throw new Error('Use an https address.');
   }
   const server = `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
-  const answer = await fetch(`${server}/version`, { redirect: 'error' }).catch(() => null);
-  const info = answer?.ok ? await answer.json().catch(() => null) : null;
-  if (info?.product !== 'Meety Nexus') throw new Error('This is not a Nexus.');
-  const [major, minor] = info.version.split('.').map(Number);
-  const fits =
-    major === BUILT_FOR.major && minor === BUILT_FOR.minor ? 'same'
-    : major < BUILT_FOR.major || (major === BUILT_FOR.major && minor < BUILT_FOR.minor) ? 'older'
-    : 'newer';
+  const answer = await fetch(`${server}/.well-known/meety-nexus`, { redirect: 'error' }).catch(() => null);
+  if (answer?.status === 404) return beforeDiscovery(server);
+  const about = answer?.ok ? await answer.json().catch(() => null) : null;
+  if (about?.product !== 'meety-nexus') throw new Error('This is not a Nexus.');
+  const fit = fits(about);
+  if (fit.verdict === 'update') return { server, about, ...fit }; // Do not sign in.
   const { byEmail } = await nexus(server, 'GET', '/sign-in');
-  return { server, version: info.version, commit: info.commit, fits, byEmail };
+  return { server, about, ...fit, byEmail };
+}
+
+/** The rule of the discovery document for this client. */
+function fits(about) {
+  const api = about.apis.client;
+  const release = about.clients[CLIENT.kind];
+  const below = (limit) => limit !== undefined && compare(CLIENT.version, limit) < 0;
+  const verdict =
+    compare(CONTRACT, api.oldest) < 0 || below(release?.minimum) ? 'update'
+    : below(release?.recommended) ? 'notice'
+    : 'fits';
+  return { verdict, serverOlder: compare(CONTRACT, api.contract) > 0, release };
+}
+
+/** A server before 0.5 has only /version. */
+async function beforeDiscovery(server) {
+  const info = await (await fetch(`${server}/version`, { redirect: 'error' })).json().catch(() => null);
+  if (info?.product !== 'Meety Nexus') throw new Error('This is not a Nexus.');
+  const { byEmail } = await nexus(server, 'GET', '/sign-in');
+  return { server, verdict: 'fits', serverOlder: true, byEmail };
 }
 ```
+
+The client package `@meety-labs/nexus-client` has the same: `new Api({ baseUrl }).discovery()` and `fit(discovery,
+kind, version)`.
 
 ### Signing in and what it gives
 
@@ -734,7 +833,7 @@ document.addEventListener('visibilitychange', () => {
 | Draft of a message or an edit, and `contentRevision` it began from | should | Memory, disk may | Sent, or given up |
 | Pictures of people, by `picture` version | may | Disk | Never changes for a version; drop when unused |
 | Downloaded files | may | Disk, only with the person's consent | The person's choice; a deleted message |
-| Version of the server (`GET /version`) | should | Memory | Every new connection |
+| The discovery document | should | Memory, disk may | 5 minutes (`max-age`), a new start, `410 client-too-old` |
 | One-time codes, passwords of mail | must not | Nowhere | Use them once |
 
 **Signing out, or `401 sign-in-required`:** delete the token and everything kept for this server and user, except
@@ -745,46 +844,64 @@ state of a call after its end (ask the history), the events themselves.
 
 ### Staying compatible and up to date
 
-Servers and clients are updated by different people at different times. A client should notice early, and explain
-itself.
+Servers and clients are updated by different people at different times. A client should notice early, explain
+itself, and know where an update comes from: the server says it.
 
 ```mermaid
 flowchart TD
-    S[Every new connection] --> V[GET /version]
-    V --> SAME{Same major.minor as built for?}
-    SAME -- yes --> OK[Work normally]
-    SAME -- "server older" --> OLD[Work; hide what answers 404 without a type of Nexus]
-    SAME -- "server newer" --> TRY[Work, and watch for 410 client-too-old]
-    TRY -- "410 client-too-old" --> UP[Say: Update this app. Stop the requests that failed]
-    ANY[Any request] -- "410 client-too-old" --> UP
+    S[Every start, and every new connection] --> D[GET /.well-known/meety-nexus]
+    D --> R{The rule}
+    R -- update --> UP[Say: Update this app. Show releases or downloads. Stop the requests that failed]
+    R -- notice --> N[Work; a quiet notice with the downloads]
+    R -- fits --> OK[Work normally]
+    R -- "server older" --> OLD[Work; hide what answers 404 without a type of Nexus]
+    ANY[Any request] -- "410 client-too-old" --> D
 ```
 
-- **`410 client-too-old`** is the server's answer to a request in a form it no longer knows. Do not repeat it. Say
-  that the client must be updated, and keep working where requests still succeed.
+- **`410 client-too-old`** is the server's answer to a request in a form it no longer knows. Do not repeat it. Its
+  `discovery` field names the document: read it again and apply the rule. Keep working where requests still succeed.
 - **`404` without a type of Nexus** means that the server does not know this request: an older server. Hide the
   function.
 - **Unknown fields, states and events** come with newer servers: ignore them (see [What may change](#what-may-change)).
-- **A page that stays open for days,** like an installed web app, should compare `version` and `commit` at every new
-  connection with those it started with, and reload when they differ: the server has been updated.
-- **Where updates come from** is up to the client: a store, a release page, or what the organisation hands out. The
-  [changelog](../CHANGELOG.md) names every change of the API at the top of a release.
+- **A page that stays open for days,** like an installed web app, should compare `server.version` and `server.commit`
+  at every new connection with those it started with, and reload when they differ: the server has been updated.
+- **Updates come from `releases` and `downloads`.** The operator of the server may name a mirror of their own, also
+  for installations without internet. Show the host before opening one, and check `sha256` where it is given. A
+  client from a store follows the store instead.
+
+```bash
+curl -sI "$NEXUS_URL/.well-known/meety-nexus" | grep -iE '^(etag|cache-control)'
+curl -s "$NEXUS_URL/.well-known/meety-nexus" | jq -r '.clients.desktop.downloads[] | "\(.platform) \(.kind) \(.url)"'
+```
 
 ```js
 let startedWith = null;
 /** At every new connection. */
 async function stillCompatible(server) {
-  const { version, commit } = await (await fetch(`${server}/version`, { redirect: 'error' })).json();
-  startedWith ??= { version, commit };
-  if (version !== startedWith.version || commit !== startedWith.commit) return 'server-updated';
-  const [major, minor] = version.split('.').map(Number);
-  return major === BUILT_FOR.major && minor === BUILT_FOR.minor ? 'fits' : 'check';
+  const about = await (await fetch(`${server}/.well-known/meety-nexus`, { redirect: 'error' })).json();
+  const build = `${about.server.version}+${about.server.commit ?? ''}`;
+  startedWith ??= build;
+  return build === startedWith ? fits(about) : { verdict: 'server-updated' };
+}
+
+/** The file of an update, after the person saw where it comes from. */
+async function download(server, file, agree) {
+  const url = new URL(file.url.startsWith('/') ? `${server}${file.url}` : file.url);
+  if (url.protocol !== 'https:' || !(await agree(url.host))) return null;
+  const bytes = await (await fetch(url)).arrayBuffer();
+  if (file.sha256) {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const hex = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    if (hex !== file.sha256) throw new Error('The file is not the one the server named.');
+  }
+  return bytes;
 }
 
 // Anywhere: a request in a form the server no longer knows.
 try {
   await nexus(server, 'GET', `/conversations/${id}/messages`, { token });
 } catch (error) {
-  if (error instanceof ClientTooOld) showUpdateNotice(); // Do not repeat the request.
+  if (error instanceof ClientTooOld) showUpdate(fits(await (await fetch(`${server}/.well-known/meety-nexus`)).json()));
   else throw error;
 }
 ```
@@ -1391,6 +1508,7 @@ Servers with `features.attachments` in `GET /account` take files with messages; 
 |---|---|
 | `GET /events?stream={id}` | The [stream](#events). `429 too-many-streams` if the device has 10 already |
 | `GET /version` | `product`, `version`, `commit`. At the root, without `/api/v1` and without signing in |
+| `GET /.well-known/meety-nexus` | The [discovery document](#discovery-document). At the root, without signing in |
 
 ## Settings of a user
 
@@ -1487,7 +1605,7 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `not-the-author` | 409 | Only the author can change a message |
 | `precondition-required` | 428 | An edit without `expectedContentRevision` |
 | `edit-conflict` | 409 | The message changed since the edit began. `message` has it as it is now |
-| `client-too-old` | 410 | The client asks in a form that this server no longer knows. Update it |
+| `client-too-old` | 410 | The client asks in a form that this server no longer knows. Update it. `discovery` names the [document](#discovery-document) that says how |
 | `nested-thread` | 409 | Threads have one level: reply to the message of the conversation, not to a reply |
 | `person-removed` | 409 | The other person of this direct conversation was removed: it can be read, not written in |
 | `invalid-reaction` | 400 | `emoji` is not one emoji, or `on` is missing |
@@ -1613,7 +1731,7 @@ updates when it wants: see [Staying compatible and up to date](#staying-compatib
 **Before Nexus 1.0.0 the API can still change** so that a client has to be changed
 too. The [changelog](../CHANGELOG.md) then says so at the top of the release. Plan for it: an app
 should be easy to update, and say so in a friendly way if the server does not
-understand it.
+understand it. Two things never change: the [discovery document](#discovery-document) in format 1, and `GET /version`.
 
 **From 1.0.0 on** `/api/v1` keeps its meaning. Removing or renaming something, or
 giving it another meaning, then needs a new version beside the old one. The old one stays until **both** six months
@@ -1650,7 +1768,9 @@ The [changelog](../CHANGELOG.md) names every change.
 - [ ] Unknown fields, states, types of calls and events do no harm.
 - [ ] `ring.sound` is respected.
 - [ ] Before signing out the last device, the person is told.
-- [ ] The version of the server is checked at the first contact and after every new connection.
+- [ ] The discovery document is read at the first contact, at every start and after `410 client-too-old`, and its
+  rule is applied before signing in.
+- [ ] Every request of the API sends `Nexus-Client`.
 - [ ] `410 client-too-old` says that the client must be updated, and is not repeated.
 - [ ] The `position` of a conversation is kept as given, and `reset` reads the newest page again.
 - [ ] Changes are routed by `threadId`; messages up to `visibleAfter` are dropped.

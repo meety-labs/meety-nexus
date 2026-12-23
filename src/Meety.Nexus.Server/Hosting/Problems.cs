@@ -91,6 +91,12 @@ public static class Problems
     public static ProblemHttpResult Create(int status, string type, string title) =>
         TypedResults.Problem(statusCode: status, type: type, title: title);
 
+    /// <summary>A request in a form that this server no longer knows. <c>discovery</c> says where the client learns
+    /// what fits and where an update comes from.</summary>
+    public static ProblemHttpResult TooOld() =>
+        TypedResults.Problem(statusCode: StatusCodes.Status410Gone, type: ClientTooOld, title: "Update Nexus.",
+            extensions: new Dictionary<string, object?> { ["discovery"] = Discovery.DiscoveryDocument.Path });
+
     internal static void AddProblems(this IServiceCollection services)
     {
         services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>

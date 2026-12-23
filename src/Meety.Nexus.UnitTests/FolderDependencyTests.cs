@@ -25,6 +25,7 @@ public sealed class FolderDependencyTests
         ["Storage"] = ["Accounts", "Calls", "Events", "Files", "Meetings", "Mail", "Messaging", "Notifications", "ClientApi", "AdminApi", "Administration"],
         ["Files"] = ["Accounts", "Calls", "Events", "Meetings", "Mail", "Messaging", "Notifications", "Storage", "ClientApi", "AdminApi", "Administration", "Hosting"],
         ["Diagnostics"] = ["ClientApi", "AdminApi", "Administration"],
+        ["Discovery"] = ["Accounts", "Calls", "Events", "Files", "Meetings", "Mail", "Messaging", "Notifications", "Storage", "ClientApi", "AdminApi", "Administration"],
         ["Hosting"] = [],
     };
 

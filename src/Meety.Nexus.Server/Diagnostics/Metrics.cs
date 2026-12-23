@@ -41,6 +41,10 @@ public static class Metrics
     /// <summary>Label: <c>reason</c>.</summary>
     public static Counter<long> StreamsClosed { get; } = Nexus.CreateCounter<long>("nexus.streams.closed", "{stream}", "Event streams that were closed, by reason");
 
+    /// <summary>Labels: <c>kind</c> (web, desktop, android, ios, other, none) and <c>contract</c> (a served contract,
+    /// older, newer, unknown, none), from the <c>Nexus-Client</c> header.</summary>
+    public static Counter<long> ClientRequests { get; } = Nexus.CreateCounter<long>("nexus.client.requests", "{request}", "Requests to the Client API, by kind of client and contract");
+
     /// <summary>Labels: <c>who</c> (device, administrator, invited), <c>outcome</c>.</summary>
     public static Counter<long> SignIns { get; } = Nexus.CreateCounter<long>("nexus.sign_ins", "{attempt}", "Attempts to sign in, by outcome");
 

@@ -1,3 +1,4 @@
+import { clientHeader, discoveryPath, isDiscovery, type Discovery } from './discovery';
 import { uploader, type Progress, type Uploader } from './upload';
 import {
   isAccount,
@@ -113,6 +114,9 @@ export interface ApiOptions {
   fetch?: typeof fetch;
   /** For files, with their progress. By default with `fetch` if it is given. */
   upload?: Uploader;
+  /** `<kind>/<version>`, such as `desktop/0.2.0`: sent as `Nexus-Client` with the contract, for the server's
+   * counts. Nothing else depends on it. */
+  client?: string;
 }
 
 const answerTimeout = 10_000;
@@ -137,10 +141,12 @@ export class Api {
   readonly #token: string | undefined;
   readonly #fetch: typeof fetch;
   readonly #upload: Uploader;
+  readonly #client: string | undefined;
 
   constructor(options: ApiOptions = {}) {
     this.#baseUrl = options.baseUrl ?? '';
     this.#token = options.token;
+    this.#client = options.client === undefined ? undefined : clientHeader(options.client);
     this.#fetch = options.fetch ?? ((...request) => fetch(...request));
     this.#upload = options.upload ?? uploader(options.fetch);
   }
@@ -186,6 +192,21 @@ export class Api {
   async requestSignInCode(address: string): Promise<void> {
     const content: SignInByEmailRequest = { address };
     await this.#json('POST', '/sign-in/email', { content });
+  }
+
+  /** What the server says before anything else: its contract, which clients fit, and where updates come from.
+   * `null` for a server from before the document (0.4 and older): use `version()`. */
+  async discovery(signal?: AbortSignal): Promise<Discovery | null> {
+    const response = await this.#fetch(`${this.#baseUrl}${discoveryPath}`, {
+      signal: signal ?? null,
+      redirect: 'error',
+    }).catch((error: unknown) => {
+      if (signal?.aborted) throw error;
+      throw new ApiError(0, 'unreachable');
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw errorFrom(response);
+    return valid(await response.json().catch(() => null), isDiscovery);
   }
 
   /** The version of the server, which also hands out this client. */
@@ -698,8 +719,12 @@ export class Api {
     }
   }
 
+  /** For every request of the API: the sign-in of a program, and who the client is. */
   #authorization(): Record<string, string> {
-    return this.#token ? { Authorization: `Bearer ${this.#token}` } : {};
+    return {
+      ...(this.#token ? { Authorization: `Bearer ${this.#token}` } : {}),
+      ...(this.#client ? { 'Nexus-Client': this.#client } : {}),
+    };
   }
 
   #send(method: string, path: string, request: ApiRequest) {

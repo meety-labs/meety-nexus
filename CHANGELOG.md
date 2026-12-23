@@ -40,6 +40,14 @@ Clients of earlier versions get `410 client-too-old` when they read messages, an
 
 ### Added
 
+- `GET /.well-known/meety-nexus`, the discovery document, without signing in: the server's version, the contract
+  of the Client API and the oldest one that still works, and per kind of client the minimum and recommended
+  versions with where to download them. Format 1 keeps its fields in every release, also before 1.0.0, and so does
+  `GET /version`; its shape is `doc/api/discovery-v1.schema.json`. Operators may name the installation and their own
+  downloads (`Nexus:Discovery:…`). `410 client-too-old` names the document in `discovery`.
+- Clients send `Nexus-Client: <kind>/<version> contract=<major.minor>`. The server counts requests by kind and
+  contract (`nexus.client.requests`) and logs it when an event stream begins. The web client sends it; the client
+  package has `Api.discovery()`, `fit()` and the `client` option.
 - The client guide follows a client through its life with Nexus: first contact, signing in, the event stream,
   following a conversation, sending and editing, coming back, and staying compatible. Diagrams show each step, a
   table says what a client must, should and may keep, and examples in JavaScript and curl go with each stage.

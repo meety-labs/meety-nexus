@@ -288,6 +288,7 @@ public sealed class ConversationTests(PostgresServer postgres)
 
         Accounts.Answer old = await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?since=1");
         Assert.Equal((HttpStatusCode.Gone, Problems.ClientTooOld), (old.Status, old.Type));
+        Assert.Equal("/.well-known/meety-nexus", old.Body.GetProperty("discovery").GetString());
         Assert.Equal(Problems.InvalidConversation, (await scene.Bob.GetAsync($"/api/v1/conversations/{id}/messages?limit=500")).Type);
     }
 

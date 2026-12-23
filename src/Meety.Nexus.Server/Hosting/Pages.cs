@@ -68,6 +68,10 @@ internal static class Pages
     /// <summary>For an answer whose address changes with its content. Only the browser of this person may keep it.</summary>
     public static void Keep(HttpContext context) => context.Items[s_caching] = "private, max-age=604800, immutable";
 
+    /// <summary>For an answer that is the same for everyone, so caches on the way may keep it.</summary>
+    public static void Share(HttpContext context, int seconds) =>
+        context.Items[s_caching] = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"public, max-age={seconds}");
+
     /// <summary>For an answer with a file that a user uploaded.</summary>
     public static void File(HttpContext context) => context.Items[s_file] = true;
 

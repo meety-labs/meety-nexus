@@ -98,9 +98,19 @@ const manifest = {
     './openapi.json': './openapi.json',
     // What each command on a call does, by state and role.
     './call-states.json': './call-states.json',
+    // The shape of the discovery document, format 1.
+    './discovery-v1.schema.json': './discovery-v1.schema.json',
     './package.json': './package.json',
   },
-  files: ['dist', 'types', 'openapi.json', 'call-states.json', 'LICENSE', 'README.md'],
+  files: [
+    'dist',
+    'types',
+    'openapi.json',
+    'call-states.json',
+    'discovery-v1.schema.json',
+    'LICENSE',
+    'README.md',
+  ],
   // The program brings React and the library, so that there is one of each.
   peerDependencies: {
     react: own.dependencies.react,
@@ -122,6 +132,10 @@ cpSync(join(build, 'types'), join(staging, 'types'), { recursive: true });
 cpSync(join(repository, 'LICENSE'), join(staging, 'LICENSE'));
 cpSync(join(repository, 'doc/api/client-openapi-v1.json'), join(staging, 'openapi.json'));
 cpSync(join(repository, 'doc/api/call-states.json'), join(staging, 'call-states.json'));
+cpSync(
+  join(repository, 'doc/api/discovery-v1.schema.json'),
+  join(staging, 'discovery-v1.schema.json'),
+);
 writeFileSync(join(staging, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 writeFileSync(
   join(staging, 'README.md'),
@@ -131,7 +145,8 @@ writeFileSync(
     '- `browser`: `BrowserSound`, `BrowserNotifications` for a browser engine.\n' +
     '- `views`: `App` and the theme. Import `@meety-labs/ui/styles.css` and `views.css` too.\n' +
     '- `openapi.json`: the description of the Client API of this release.\n' +
-    '- `call-states.json`: what each command on a call does, by state and role.\n',
+    '- `call-states.json`: what each command on a call does, by state and role.\n' +
+    '- `discovery-v1.schema.json`: the shape of `/.well-known/meety-nexus`, format 1.\n',
 );
 mkdirSync(out, { recursive: true });
 for (const old of readdirSync(out)) rmSync(join(out, old));

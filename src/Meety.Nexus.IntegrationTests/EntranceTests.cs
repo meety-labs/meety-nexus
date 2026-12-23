@@ -22,6 +22,7 @@ public sealed class EntranceTests(PostgresServer postgres)
     private static readonly string[] OpenEndpoints =
     [
         "GET /version",
+        "GET,HEAD /.well-known/meety-nexus",
         "POST /admin/v1/session",
         "POST /admin/v1/setup",
         "GET /api/v1/sign-in",

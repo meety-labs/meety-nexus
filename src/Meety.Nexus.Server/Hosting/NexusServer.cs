@@ -4,6 +4,7 @@ using Meety.Nexus.Server.Administration;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.ClientApi;
 using Meety.Nexus.Server.Diagnostics;
+using Meety.Nexus.Server.Discovery;
 using Meety.Nexus.Server.Events;
 using Meety.Nexus.Server.Mail;
 using Meety.Nexus.Server.Meetings;
@@ -65,6 +66,7 @@ public static partial class NexusServer
                     _ = app.Services.GetRequiredService<IOptions<EmailOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<PictureOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<WebPushOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<DiscoveryOptions>>().Value;
                 }
             }
             catch (OptionsValidationException refused)
@@ -130,6 +132,7 @@ public static partial class NexusServer
         builder.Services.AddOptions<EmailOptions>().Bind(builder.Configuration.GetSection(EmailOptions.SectionName)).ValidateDataAnnotations()
             .Validate<IOptions<MailOptions>>((email, mail) => !email.SignIn || mail.Value.IsOn, $"{EmailOptions.SectionName}:{nameof(EmailOptions.SignIn)} needs {MailOptions.SectionName}.");
         builder.Services.AddOptions<PictureOptions>().Bind(builder.Configuration.GetSection(PictureOptions.SectionName));
+        builder.Services.AddDiscovery(builder.Configuration);
         builder.Services.AddSingleton<PublicAddress>();
         builder.Services.AddSingleton<AdminAddress>();
         builder.Services.AddSingleton(TimeProvider.System);
@@ -209,7 +212,9 @@ public static partial class NexusServer
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
+        app.UseClientHeader();
         app.MapDiagnosticsEndpoints();
+        app.MapDiscoveryEndpoints();
         app.MapClientApi();
         app.MapAdminEndpoints();
         return app;

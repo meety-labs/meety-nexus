@@ -20,6 +20,9 @@ const installer = browserInstaller({ window, navigator });
 
 createRoot(root).render(
   <StrictMode>
-    <App client={new Client(new Api(), browser)} extraSettings={<Apps installer={installer} />} />
+    <App
+      client={new Client(new Api({ client: `web/${__NEXUS_VERSION__}` }), browser)}
+      extraSettings={<Apps installer={installer} />}
+    />
   </StrictMode>,
 );

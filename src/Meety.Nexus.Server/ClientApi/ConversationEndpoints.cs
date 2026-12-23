@@ -336,7 +336,7 @@ public static class ConversationEndpoints
     {
         if (context.Request.Query.ContainsKey("since") || context.Request.Query.ContainsKey("thread"))
         {
-            return Problems.Create(StatusCodes.Status410Gone, Problems.ClientTooOld, "Update Nexus.");
+            return Problems.TooOld();
         }
 
         if (before <= 0 || limit is < 1 or > ConversationMessages.MaxPageSize)
