@@ -512,8 +512,9 @@ are possible in many places and not repeated here; see [Problems](#problems).
 | `DELETE /devices/current` | → `204`. Signs out this device | |
 | `POST /devices/codes` | → `201` `code`, `url`, `secondsLeft`: a code for another device of the same user | |
 | `GET /devices/current/notifications` | → `providers`: `id`, `options`, `registered`. The ways the operator has switched on to wake this device; often none | |
-| `PUT /devices/current/notifications/{provider}` | `registration` → `204`. Wake this device for calls | `provider-not-found`, `invalid-registration`, `registration-taken` |
+| `PUT /devices/current/notifications/{provider}` | `registration` → `204`. Wake this device for calls and messages | `provider-not-found`, `invalid-registration`, `registration-taken` |
 | `DELETE /devices/current/notifications/{provider}` | → `204`. Stop waking this device, also for a provider that is switched off | |
+| `GET /devices/current/news` | → `conversations` (the newest first, at most 20): `id`, `kind`, `sender` (of the newest), `count` (at most 99). New messages from others since this device was last connected, not read on any device, at most a day old. Never text, file names or names of groups | |
 
 - Signing out any device also withdraws the unused codes of the user.
 - `lastContactAt` can be up to an hour older than the truth. `connected` is exact.
@@ -525,8 +526,8 @@ are possible in many places and not repeated here; see [Problems](#problems).
 
 | Request | Body → answer | Problems |
 |---|---|---|
-| `GET /account` | → `user`, `email`, `emailToConfirm`, `showsPresence`, `features`, `removesPhotoLocation` | |
-| `PATCH /account` | `showsPresence`, `removesPhotoLocation` (each optional) → `204` | |
+| `GET /account` | → `user`, `email`, `emailToConfirm`, `showsPresence`, `features`, `removesPhotoLocation`, `notifiesMessages` | |
+| `PATCH /account` | `showsPresence`, `removesPhotoLocation`, `notifiesMessages` (each optional) → `204` | |
 | `POST /account/email` | `address` → `202`. Sends a code to it | `invalid-email`, `switched-off`, `too-many-requests` |
 | `POST /account/email/confirmation` | `code` from the mail → `204`. The address counts from now on | `code-not-valid`, `email-taken` |
 | `DELETE /account/email/confirmation` | → `204`. Withdraws a new address that waits for its code. The present one stays | |
@@ -945,6 +946,11 @@ switched on a provider. The only one so far is `web-push`, for browsers.
   of its end. It can come twice after a restart of the server.
 - One registration belongs to one device. Signing out removes it. A subscription that the browser still has is
   no consent: register it again only if `registered` is `true` for this device, or after the person's choice.
+- It comes for new messages from others too, if the user has `notifiesMessages`: after the device has had no
+  event stream for 30 seconds and a message is that old, once per device and conversation until the
+  conversation is read on any device or the device connects, at most 10 times an hour per device. Then ask
+  `GET /devices/current/news` and show one notification per conversation, replacing an earlier one; a call wake
+  asks the same, so show only what changed. While a client holds its event stream it shows new messages itself.
 - `GET /devices/current/notifications` lists the providers. Register again
   whenever the client starts: the same registration changes nothing, a new one
   replaces the old one.

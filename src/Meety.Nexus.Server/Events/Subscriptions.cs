@@ -1,3 +1,4 @@
+using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Messaging;
 using Meety.Nexus.Server.Storage;
 
@@ -5,7 +6,8 @@ namespace Meety.Nexus.Server.Events;
 
 /// <summary>The open event streams of all devices, only in memory. Announcing sets a number in each
 /// stream and cannot block; every stream writes for itself.</summary>
-public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostApplicationLifetime lifetime) : INotifier, ITypingNotices
+public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostApplicationLifetime lifetime, DeviceConnections connections)
+    : INotifier, ITypingNotices
 {
     /// <summary>One per tab. One too many is refused and does not close the others: otherwise two tabs
     /// could take turns forever.</summary>
@@ -74,6 +76,7 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
             {
                 before.Close("replaced");
                 streams.Remove(before);
+                connections.Closed(device);
             }
 
             if (streams.Count(open => open.Device == device) >= MaxPerDevice)
@@ -83,6 +86,7 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
 
             Subscription stream = new(device, id, times, CancellationTokenSource.CreateLinkedTokenSource(clientGone, ownership.Lost, lifetime.ApplicationStopping), Forget, clientGone);
             streams.Add(stream);
+            connections.Opened(device);
             return stream;
         }
 
@@ -90,9 +94,13 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
         {
             lock (_lock)
             {
-                if (_byUser.TryGetValue(user, out List<Subscription>? streams) && streams.Remove(closed) && streams.Count == 0)
+                if (_byUser.TryGetValue(user, out List<Subscription>? streams) && streams.Remove(closed))
                 {
-                    _byUser.Remove(user);
+                    connections.Closed(closed.Device);
+                    if (streams.Count == 0)
+                    {
+                        _byUser.Remove(user);
+                    }
                 }
             }
         }

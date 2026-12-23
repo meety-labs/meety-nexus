@@ -1,4 +1,4 @@
-// Shows a call or a missed call while no page of Nexus is open. The wake carries nothing: this worker asks
+// Shows a call, a missed call or who has written while no page of Nexus is open. The wake carries nothing: this worker asks
 // Nexus itself, with the cookie of this browser, so names never pass through the push service. Keep this
 // file small; it is no part of the bundle.
 //
@@ -9,6 +9,7 @@ const ringing = ['connecting', 'notified', 'ringing'];
 const kinds = { audio: 'Audio call', video: 'Video call' };
 const callTag = 'nexus-call-'; // Followed by the id of the call.
 const missedTag = 'nexus-missed';
+const messageTag = 'nexus-message-'; // Followed by the id of the conversation, as the page shows them too.
 const lookupTime = 4000;
 
 let queue = Promise.resolve();
@@ -27,26 +28,66 @@ async function show() {
   const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   // A visible page rings itself, but it may still be connecting: show the call quietly.
   const quiet = pages.some((page) => page.visibilityState === 'visible');
-  const found = await describe(AbortSignal.timeout(lookupTime)).catch(() => null);
-  if (!found) {
-    await notify('Nexus', { body: 'Open Nexus to see your calls.', tag: 'nexus-check' }, quiet);
+  const signal = AbortSignal.timeout(lookupTime);
+  const [found, news] = await Promise.all([
+    describe(signal).catch(() => null),
+    // Servers before 0.4.9 do not know it.
+    ask('/api/v1/devices/current/news', signal).then(
+      ({ conversations }) => conversations,
+      () => null,
+    ),
+  ]);
+  if (!found && !news?.length) {
+    await notify('Nexus', { body: 'Open Nexus to see what is new.', tag: 'nexus-check' }, quiet);
     return;
   }
-  if (found.call && !found.missed) {
+  if (found?.call && !found.missed) {
     await showCall(found.call, quiet);
     return;
   }
-  await closeCalls(); // Over: answered somewhere, declined or missed.
-  if (found.call) {
+  let shown = false;
+  if (found) {
+    await closeCalls(); // Over: answered somewhere, declined or missed.
+  }
+  if (found?.call) {
     await self.navigator.setAppBadge?.(found.count).catch(() => undefined);
     await notify(
       `Missed call from ${nameOf(found.call)}`,
       { body: kindOf(found.call), tag: missedTag },
       quiet,
     );
-  } else {
-    await notify('Nexus', { body: 'No call is waiting.', tag: 'nexus-check' }, true);
+    shown = true;
   }
+  if (news && (await showMessages(news, quiet))) {
+    shown = true;
+  }
+  if (!shown) {
+    await notify('Nexus', { body: 'Nothing new.', tag: 'nexus-check' }, true);
+  }
+}
+
+/** One notification per conversation, never with text. What is read meanwhile goes; the same news again stays
+ * as it is. @returns whether something about messages is shown. */
+async function showMessages(conversations, quiet) {
+  const tags = new Set(conversations.map(({ id }) => messageTag + id));
+  for (const old of await self.registration.getNotifications()) {
+    if (old.tag?.startsWith(messageTag) && !tags.has(old.tag)) {
+      old.close();
+    }
+  }
+  for (const { id, kind, sender, count } of conversations) {
+    const tag = messageTag + id;
+    const [before] = await self.registration.getNotifications({ tag });
+    if (before?.data?.count === count) {
+      continue;
+    }
+    await notify(
+      count > 1 ? `New messages from ${sender}` : `New message from ${sender}`,
+      { body: kind === 'group' ? 'In a group' : undefined, tag, data: { conversation: id, count } },
+      quiet,
+    );
+  }
+  return conversations.length > 0;
 }
 
 /** What Nexus says now: a call that rings for this user, the newest missed one, or nothing. */
@@ -114,10 +155,16 @@ const kindOf = (call) => kinds[call.type] ?? 'Call';
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const conversation = event.notification.data?.conversation;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((pages) => {
       const page = pages.find((one) => new URL(one.url).pathname === '/');
-      return page ? page.focus() : self.clients.openWindow('/');
+      if (page && conversation) {
+        page.postMessage({ openConversation: conversation });
+      }
+      return page
+        ? page.focus()
+        : self.clients.openWindow(conversation ? `/#conversation=${conversation}` : '/');
     }),
   );
 });

@@ -2,6 +2,7 @@ using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Meetings;
 using Meety.Nexus.Server.Messaging;
+using Meety.Nexus.Server.Notifications;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
 
@@ -33,12 +34,16 @@ public static class OwnAccountEndpoints
     /// <param name="Features">What this server offers.</param>
     /// <param name="RemovesPhotoLocation">Whether the server removes the location from photos that the own user sends (JPEG, PNG and
     /// WebP; other files are sent as they are). New accounts get the default of the installation.</param>
-    public sealed record AccountAnswer(Person User, string? Email, string? EmailToConfirm, bool ShowsPresence, FeaturesAnswer Features, bool RemovesPhotoLocation);
+    /// <param name="NotifiesMessages">Whether devices with notifications switched on are woken for new messages from others,
+    /// not only for calls. On for new accounts.</param>
+    public sealed record AccountAnswer(
+        Person User, string? Email, string? EmailToConfirm, bool ShowsPresence, FeaturesAnswer Features, bool RemovesPhotoLocation, bool NotifiesMessages);
 
     /// <summary>Only what is named changes.</summary>
     /// <param name="ShowsPresence">Whether people who saved each other may see this user connected.</param>
     /// <param name="RemovesPhotoLocation">Whether the server removes the location from photos that the own user sends from now on.</param>
-    public sealed record ChangeAccountRequest(bool? ShowsPresence = null, bool? RemovesPhotoLocation = null);
+    /// <param name="NotifiesMessages">Whether devices with notifications switched on are woken for new messages from others.</param>
+    public sealed record ChangeAccountRequest(bool? ShowsPresence = null, bool? RemovesPhotoLocation = null, bool? NotifiesMessages = null);
 
     /// <param name="Address">Where the code is sent.</param>
     public sealed record EmailRequest(string? Address);
@@ -95,7 +100,7 @@ public static class OwnAccountEndpoints
 
     private static async Task<AccountAnswer> GetAsync(
         EmailService emails, PresenceService presence, GravatarClient gravatar, IOptions<MeetingOptions> meetings, Conversations conversations,
-        Attachments attachments, HttpContext context)
+        Attachments attachments, NotificationService notifications, HttpContext context)
     {
         SignedInDevice me = context.Device();
         OwnEmail email = await emails.GetAsync(me, context.RequestAborted).ConfigureAwait(false);
@@ -106,10 +111,12 @@ public static class OwnAccountEndpoints
                 conversations.IsOn && attachments.IsOn
                     ? new AttachmentsAnswer(attachments.Limits.MaxFileBytes, attachments.Limits.MaxPerMessage, attachments.Limits.QuotaBytes)
                     : null),
-            await attachments.RemovesPhotoLocationAsync(me, context.RequestAborted).ConfigureAwait(false));
+            await attachments.RemovesPhotoLocationAsync(me, context.RequestAborted).ConfigureAwait(false),
+            await notifications.NotifiesMessagesAsync(me, context.RequestAborted).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> ChangeAsync(ChangeAccountRequest request, PresenceService presence, Attachments attachments, HttpContext context)
+    private static async Task<IResult> ChangeAsync(
+        ChangeAccountRequest request, PresenceService presence, Attachments attachments, NotificationService notifications, HttpContext context)
     {
         if (request.ShowsPresence is { } show)
         {
@@ -119,6 +126,11 @@ public static class OwnAccountEndpoints
         if (request.RemovesPhotoLocation is { } remove)
         {
             await attachments.SetRemovesPhotoLocationAsync(context.Device(), remove, context.RequestAborted).ConfigureAwait(false);
+        }
+
+        if (request.NotifiesMessages is { } notify)
+        {
+            await notifications.SetNotifiesMessagesAsync(context.Device(), notify, context.RequestAborted).ConfigureAwait(false);
         }
 
         return TypedResults.NoContent();

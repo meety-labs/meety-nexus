@@ -92,6 +92,7 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             user.Property(row => row.EmailKey).HasMaxLength(User.MaxEmailLength);
             user.Property(row => row.ShowsPresence).HasDefaultValue(true);
             user.Property(row => row.RemovesPhotoLocation).HasDefaultValue(true);
+            user.Property(row => row.NotifiesMessages).HasDefaultValue(true);
             user.Property(row => row.Picture).HasMaxLength(Picture.MaxVersionLength);
 
             // A deleted account is found, listed, called and signed in as nobody. Only what shows the messages and members of

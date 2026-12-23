@@ -1,4 +1,4 @@
-import type { Notifications, Platform, ShownCall, Sound, ToneName } from '../app';
+import type { Notifications, Platform, ShownCall, ShownMessages, Sound, ToneName } from '../app';
 
 /** Sound in memory: what is playing now, and what was played once. */
 export class FakeSound implements Sound {
@@ -45,6 +45,15 @@ export class FakeNotifications implements Notifications {
     this.permission = 'granted';
     this.#listeners.forEach((listener) => listener());
     return Promise.resolve();
+  }
+
+  /** Messages shown, and what a click on the last of them does. */
+  messages: ShownMessages[] = [];
+  click: () => void = () => undefined;
+
+  showMessages(messages: ShownMessages, onOpen: () => void) {
+    this.messages.push(messages);
+    this.click = onOpen;
   }
 
   show({ name, silent }: ShownCall, signal: AbortSignal) {

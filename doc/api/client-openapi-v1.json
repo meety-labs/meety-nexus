@@ -758,7 +758,7 @@
         "tags": [
           "NotificationEndpoints"
         ],
-        "summary": "Wake this device for calls",
+        "summary": "Wake this device for calls and messages",
         "description": "Replaces an earlier registration for the provider. The same registration again changes nothing.",
         "operationId": "RegisterNotifications",
         "parameters": [
@@ -882,6 +882,53 @@
           },
           "204": {
             "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/devices/current/news": {
+      "get": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "New messages from others since this device was last connected",
+        "description": "For a woken device that shows a notification: per conversation the sender of the newest message and how many, never text, file names or names of groups. Messages read on another device, deleted ones and those older than a day do not count. Changes nothing.",
+        "operationId": "News",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsAnswer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5156,7 +5203,8 @@
           "emailToConfirm",
           "showsPresence",
           "features",
-          "removesPhotoLocation"
+          "removesPhotoLocation",
+          "notifiesMessages"
         ],
         "type": "object",
         "properties": {
@@ -5189,6 +5237,10 @@
           "removesPhotoLocation": {
             "type": "boolean",
             "description": "Whether the server removes the location from photos that the own user sends (JPEG, PNG and WebP; other files are sent as they are). New accounts get the default of the installation."
+          },
+          "notifiesMessages": {
+            "type": "boolean",
+            "description": "Whether devices with notifications switched on are woken for new messages from others, not only for calls. On for new accounts."
           }
         }
       },
@@ -5480,6 +5532,13 @@
               "boolean"
             ],
             "description": "Whether the server removes the location from photos that the own user sends from now on."
+          },
+          "notifiesMessages": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Whether devices with notifications switched on are woken for new messages from others."
           }
         },
         "description": "Only what is named changes."
@@ -5741,6 +5800,36 @@
           "group"
         ],
         "type": "string"
+      },
+      "ConversationNews": {
+        "required": [
+          "id",
+          "kind",
+          "sender",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The conversation.",
+            "format": "uuid"
+          },
+          "kind": {
+            "description": "Whether it is a direct conversation or a group.",
+            "$ref": "#/components/schemas/ConversationKind"
+          },
+          "sender": {
+            "type": "string",
+            "description": "The display name of whoever wrote the newest of them."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many, at most 99.",
+            "format": "int32"
+          }
+        },
+        "description": "New messages from others in one conversation, as a woken device may show them: never text, file names or the name of a group."
       },
       "ConversationsAnswer": {
         "required": [
@@ -6373,6 +6462,21 @@
                 "$ref": "#/components/schemas/MessageItem"
               }
             ]
+          }
+        }
+      },
+      "NewsAnswer": {
+        "required": [
+          "conversations"
+        ],
+        "type": "object",
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationNews"
+            },
+            "description": "The newest first, at most 20. Empty if nothing has come since the device was last connected."
           }
         }
       },

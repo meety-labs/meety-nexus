@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { Client, type CallType } from '../app';
 import { call, FakeServer, ownAccount, page, past, type FakeChats } from '../test/fakeServer';
 import { Api } from '../test/api';
-import { fakePlatform, FakeSound } from '../test/platform';
+import { fakePlatform, FakeNotifications, FakeSound } from '../test/platform';
 import { App } from './App';
 
 const bob = { id: 'u', loginName: 'bob', displayName: 'Bob', picture: null };
@@ -16,6 +16,8 @@ type Call = ReturnType<typeof call>;
 
 let server: FakeServer;
 let sound: FakeSound;
+let notifications: FakeNotifications;
+let visible = true;
 
 const open = (becomesMeeting = false, history = page(1, []), soundReady = true) => {
   vi.useFakeTimers();
@@ -23,7 +25,9 @@ const open = (becomesMeeting = false, history = page(1, []), soundReady = true) 
   server.history = history;
   sound = new FakeSound();
   sound.ready = soundReady;
-  const platform = fakePlatform({ becomesMeeting }, sound);
+  notifications = new FakeNotifications();
+  visible = true;
+  const platform = fakePlatform({ becomesMeeting, notifications, isVisible: () => visible }, sound);
   const client = new Client(new Api({ fetch: server.fetch }), platform, () => 0.5);
   render(
     <StrictMode>
@@ -1019,6 +1023,49 @@ test('messages: a new one from somebody else sounds, unless turned off', async (
   await act(() => server.event('conversations'));
   await wait(0);
   expect(sound.once).toEqual(['pop']);
+});
+
+test('messages: out of sight, the system shows who wrote, and a click opens the conversation', async () => {
+  const chats = await withChats();
+  const [summary] = chats.list;
+  const next = (sequence: number) => {
+    if (!summary?.last) throw new Error('A message is needed.');
+    summary.last = { ...summary.last, id: `m${sequence}`, sequence, changedIn: sequence };
+    summary.version = sequence;
+    summary.unread = sequence - 1;
+  };
+  visible = false;
+  next(2);
+  await act(() => server.event('conversations'));
+  await wait(0);
+  expect(notifications.messages).toEqual([]); // Not allowed yet.
+
+  notifications.permission = 'granted';
+  next(3);
+  await act(() => server.event('conversations'));
+  await wait(0);
+  expect(notifications.messages).toEqual([
+    {
+      conversation: summary?.id,
+      sender: summary?.last?.author?.displayName,
+      count: 2,
+      group: false,
+    },
+  ]);
+  act(() => notifications.click());
+  await wait(0);
+  expect(
+    screen.getByRole('heading', { name: summary?.last?.author?.displayName }),
+  ).toBeInTheDocument();
+
+  await goTo('Settings');
+  server.requests = [];
+  fireEvent.click(screen.getByRole('switch', { name: 'Notify me about messages' }));
+  await wait(0);
+  expect(server.requests.at(-1)).toMatchObject({
+    path: '/account',
+    content: { notifiesMessages: false },
+  });
 });
 
 test('messages: reactions from the picker, and taken away again', async () => {

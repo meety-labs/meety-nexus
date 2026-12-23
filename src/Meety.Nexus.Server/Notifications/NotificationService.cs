@@ -136,6 +136,36 @@ public sealed class NotificationService(
         }
     }
 
+    /// <summary>Whether the devices of the own user are woken for new messages.</summary>
+    public async Task<bool> NotifiesMessagesAsync(SignedInDevice device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using (database.ConfigureAwait(false))
+        {
+            return await database.Users.Where(user => user.Id == device.User.Id).Select(user => (bool?)user.NotifiesMessages)
+                .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false) ?? throw new SignedOutException();
+        }
+    }
+
+    /// <summary>The own devices learn of it with a new revision.</summary>
+    public Task SetNotifiesMessagesAsync(SignedInDevice device, bool notify, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Guid me = device.User.Id;
+        return changes.RunAsync([me], async change =>
+        {
+            await change.RequireSignedInAsync(device).ConfigureAwait(false);
+            if (await change.Database.Users.Where(user => user.Id == me && user.NotifiesMessages != notify)
+                .ExecuteUpdateAsync(set => set.SetProperty(user => user.NotifiesMessages, notify), CancellationToken.None).ConfigureAwait(false) > 0)
+            {
+                await change.RaiseRevisionsAsync(me).ConfigureAwait(false);
+            }
+
+            return true;
+        }, cancellationToken);
+    }
+
     /// <summary>Also for a provider that is switched off or unknown, so that a device can always clean up.</summary>
     public Task RemoveAsync(SignedInDevice device, string providerId, CancellationToken cancellationToken)
     {
@@ -233,8 +263,17 @@ public sealed class NotificationService(
 
     /// <summary>Removes the registration, unless the device has replaced it since.</summary>
     internal Task ForgetAsync(Wake wake, Ownership ownership, CancellationToken cancellationToken) =>
-        changes.RunAsync([], change => change.Database.NotificationBindings.Where(row => row.Id == wake.BindingId && row.Generation == wake.Generation)
+        ForgetAsync(wake.BindingId, wake.Generation, ownership, cancellationToken);
+
+    /// <inheritdoc cref="ForgetAsync(Wake, Ownership, CancellationToken)"/>
+    internal Task ForgetAsync(Guid binding, long generation, Ownership ownership, CancellationToken cancellationToken) =>
+        changes.RunAsync([], change => change.Database.NotificationBindings.Where(row => row.Id == binding && row.Generation == generation)
             .ExecuteDeleteAsync(CancellationToken.None), cancellationToken, ownership);
+
+    /// <summary>A stored registration as its provider reads it; <c>null</c> if the provider or its format has changed, or
+    /// the keys were lost.</summary>
+    internal string? Readable(string provider, int format, string stored) =>
+        providers.Find(provider) is { } found && found.Format == format ? Unprotect(provider, stored) : null;
 
     private string? Unprotect(string provider, string registration)
     {

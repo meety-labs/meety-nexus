@@ -80,11 +80,14 @@ misuses it.
 ### Notifications
 
 Off until you set `NEXUS_WEB_PUSH=true`. Then a user can let the push service of their browser's maker
-(Google, Mozilla, Apple, Microsoft) wake a closed browser for calls.
+(Google, Mozilla, Apple, Microsoft) wake a closed browser for calls and new messages.
 
 - **The wake is empty.** It carries no name, no call and no link. The browser's service worker asks Nexus with
   the device's own cookie what has happened and shows the caller's name. The push service learns only when a
   device of your server is woken.
+- For new messages the service worker asks for the sender's name and how many messages came in each
+  conversation, never their text, file names or names of groups, and shows them on the device. Users can turn
+  that off.
 - A subscription stays with the browser after signing out if removing it fails. It never turns wakes on for the
   next person: the client registers it again only for a device that is registered already, or after that
   person's own choice.

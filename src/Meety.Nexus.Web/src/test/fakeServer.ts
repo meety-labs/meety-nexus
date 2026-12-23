@@ -164,6 +164,7 @@ export const ownAccount = (rest: Partial<OwnAccount> = {}): OwnAccount => ({
   emailToConfirm: null,
   showsPresence: true,
   removesPhotoLocation: true,
+  notifiesMessages: true,
   features: {
     email: true,
     gravatar: true,

@@ -20,7 +20,7 @@ import { Conversations, noConversations, type ConversationsState } from './conve
 import { History, noHistory, type HistoryState } from './history';
 import { Noticed } from './noticed';
 import { Notifier } from './notifier';
-import type { Notifications, Platform, ToneName } from './platform';
+import type { Notifications, Platform, ShownMessages, ToneName } from './platform';
 import { Ringer } from './ringer';
 import { Settings, type Ringing } from './settings';
 import { Freshness } from './freshness';
@@ -101,6 +101,7 @@ const nobody: ClientState = {
 export class Client {
   readonly #api: Api;
   readonly #platform: Platform;
+  readonly #openWanted = new Set<(id: string) => void>();
   readonly #random: () => number;
   readonly #listeners = new Set<() => void>();
   #state = nobody;
@@ -149,7 +150,13 @@ export class Client {
       platform,
       random,
       (conversations) => this.#update({ conversations }, this.#life.signal),
-      { me: () => this.#state.user?.id ?? null, incoming: () => this.#messageSound() },
+      {
+        me: () => this.#state.user?.id ?? null,
+        incoming: (heard) => {
+          this.#messageSound();
+          this.#showMessages(heard);
+        },
+      },
     );
     this.#contacts = new Watched(
       (signal) => api.directory(signal),
@@ -355,6 +362,7 @@ export class Client {
 
   showPresence = (shows: boolean) => this.#api.showPresence(shows);
   removePhotoLocation = (remove: boolean) => this.#api.removePhotoLocation(remove);
+  notifyMessages = (on: boolean) => this.#api.notifyMessages(on);
 
   requestEmail = (address: string) => this.#api.requestEmail(address);
 
@@ -775,6 +783,37 @@ export class Client {
     this.#settings.forget();
     this.#ringer.stop();
     this.#notifier.stop();
+  }
+
+  /** Whenever the person asks to see a conversation: a click on a notification of new messages, here or of the
+   * service worker. */
+  onOpenConversation(listener: (id: string) => void) {
+    this.#openWanted.add(listener);
+    const stop = this.#platform.onOpenConversation?.(listener);
+    return () => {
+      this.#openWanted.delete(listener);
+      stop?.();
+    };
+  }
+
+  /** While this page is out of sight, the system shows who wrote; the service worker does it while no page is
+   * connected. */
+  #showMessages(heard: ShownMessages[]) {
+    const { notifications } = this.#platform;
+    if (
+      heard.length === 0 ||
+      this.#platform.isVisible() ||
+      this.becomesMeeting ||
+      this.#state.own?.notifiesMessages === false ||
+      notifications.permission !== 'granted'
+    ) {
+      return;
+    }
+    for (const messages of heard) {
+      notifications.showMessages?.(messages, () =>
+        this.#openWanted.forEach((listener) => listener(messages.conversation)),
+      );
+    }
   }
 
   /** A new message: a short sound, unless the user wants none, or a call rings. */

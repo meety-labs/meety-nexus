@@ -58,6 +58,26 @@ export const browser: Platform = {
     window.addEventListener('hashchange', look);
     return () => window.removeEventListener('hashchange', look);
   },
+  onOpenConversation: (listener) => {
+    const look = () => {
+      const id = /^#conversation=([0-9a-f-]{36})$/.exec(location.hash)?.[1];
+      if (id) {
+        history.replaceState(null, '', '/');
+        listener(id);
+      }
+    };
+    const told = ({ data }: MessageEvent) => {
+      const id: unknown = (data as { openConversation?: unknown } | null)?.openConversation;
+      if (typeof id === 'string') listener(id);
+    };
+    look();
+    window.addEventListener('hashchange', look);
+    navigator.serviceWorker?.addEventListener('message', told);
+    return () => {
+      window.removeEventListener('hashchange', look);
+      navigator.serviceWorker?.removeEventListener('message', told);
+    };
+  },
   forgetCode: () => {
     if (codeIn(location.hash)) {
       history.replaceState(null, '', '/');

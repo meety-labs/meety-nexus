@@ -8,7 +8,7 @@ import type {
 } from '../protocol';
 import { ConversationList, noList, type ListState } from './conversationList';
 import { Outboxes } from './outbox';
-import type { Platform } from './platform';
+import type { Platform, ShownMessages } from './platform';
 import { UploadQueue } from './uploads';
 import { Timeline, type TimelineState } from './timeline';
 import { placeOf, TypingBoard } from './typing';
@@ -47,7 +47,7 @@ export class Conversations {
   /** The own user, `null` while unknown. */
   readonly #me: () => string | null;
   /** A message of somebody else has come that is not on a visible screen. */
-  readonly #incoming: () => void;
+  readonly #incoming: (heard: ShownMessages[]) => void;
   #state = noConversations;
   /** From the event stream: `null` without a connection. */
   #news: number | null = null;
@@ -77,7 +77,12 @@ export class Conversations {
       now = () => performance.now(),
       me = () => null,
       incoming = () => undefined,
-    }: { now?: () => number; me?: () => string | null; incoming?: () => void } = {},
+    }: {
+      now?: () => number;
+      me?: () => string | null;
+      /** New messages of others; empty for replies in the open thread. */
+      incoming?: (heard: ShownMessages[]) => void;
+    } = {},
   ) {
     this.#api = api;
     this.#platform = platform;
@@ -168,7 +173,7 @@ export class Conversations {
       (news, first) => {
         this.#wrote(thread, news, first);
         const others = news.some(({ author }) => this.#fromOthers(author));
-        if (!first && others && !this.#platform.isVisible()) this.#incoming();
+        if (!first && others && !this.#platform.isVisible()) this.#incoming([]);
       },
       {
         outbox: this.#outboxes.of(chat.id, root),
@@ -375,16 +380,24 @@ export class Conversations {
     if (!before) return;
     const known = new Map(before.map(({ id, last }) => [id, last?.sequence ?? 0]));
     const looking = this.#platform.isVisible() ? this.#chat?.id : undefined;
-    const heard = list.some(
-      ({ id, last, readUpTo }) =>
-        !!last &&
-        !last.deletedAt &&
-        last.sequence > (known.get(id) ?? 0) &&
-        last.sequence > readUpTo &&
-        this.#fromOthers(last.author) &&
-        id !== looking,
+    const heard = list.flatMap(({ id, kind, last, readUpTo, unread }) =>
+      last?.author &&
+      !last.deletedAt &&
+      last.sequence > (known.get(id) ?? 0) &&
+      last.sequence > readUpTo &&
+      this.#fromOthers(last.author) &&
+      id !== looking
+        ? [
+            {
+              conversation: id,
+              sender: last.author.displayName,
+              count: unread,
+              group: kind === 'group',
+            },
+          ]
+        : [],
     );
-    if (heard) this.#incoming();
+    if (heard.length > 0) this.#incoming(heard);
   }
 
   #fromOthers(author: { id: string } | null) {

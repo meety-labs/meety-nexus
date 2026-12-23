@@ -78,6 +78,8 @@ export function SettingsView({
   wakes = 'impossible',
   onWakes = () => undefined,
   messages = false,
+  notifyMessages,
+  onNotifyMessages = () => undefined,
   problem,
   userName,
   version,
@@ -104,6 +106,9 @@ export function SettingsView({
   onWakes?: (on: boolean) => void;
   /** The server offers messages: their sound can be chosen. */
   messages?: boolean;
+  /** Whether devices are notified of new messages; unknown to servers before 0.4.9. */
+  notifyMessages?: boolean;
+  onNotifyMessages?: (on: boolean) => void;
   problem: string;
   userName: string | null;
   /** The version of the Nexus server; empty until it is known. */
@@ -246,6 +251,21 @@ export function SettingsView({
       {ringing && messages && (
         <section aria-labelledby="messagesound">
           <SectionHeading id="messagesound">Messages</SectionHeading>
+          {notifyMessages !== undefined && (
+            <ItemRow
+              title="Notify me about messages"
+              labelFor="notify-messages"
+              meta="Shows who wrote, never the text."
+              trailing={
+                <Switch
+                  id="notify-messages"
+                  checked={notifyMessages}
+                  disabled={!canChange}
+                  onChange={({ target }) => onNotifyMessages(target.checked)}
+                />
+              }
+            />
+          )}
           <ItemRow
             title="Sound for new messages"
             labelFor="messagesound-on"
@@ -369,6 +389,8 @@ export function SettingsPage({
       onAllowNotifications={() => void client.allowNotifications()}
       wakes={wakes}
       messages={!!own?.features.messages}
+      notifyMessages={own?.features.messages ? own.notifiesMessages : undefined}
+      onNotifyMessages={(on) => void run(() => client.notifyMessages(on))}
       onWakes={(on) => void run(() => (on ? client.turnOnWakes() : client.turnOffWakes()))}
       problem={problem}
       userName={user?.displayName ?? null}

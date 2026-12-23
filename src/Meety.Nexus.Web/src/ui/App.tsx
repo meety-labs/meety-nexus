@@ -219,6 +219,16 @@ function Workspace({
     if (count === 0) return undefined;
     return name === 'history' ? `History, ${count} missed` : `Messages, ${count} unread`;
   };
+  // A click on a notification of new messages.
+  useEffect(
+    () =>
+      client.onOpenConversation((id) => {
+        setChat({ mode: 'chat', id });
+        setPage('messages');
+        setDetails(false);
+      }),
+    [client],
+  );
   /** From a contact: the one conversation with them. */
   const message = async (personId: string) => {
     const id = await client.openDirect(personId);

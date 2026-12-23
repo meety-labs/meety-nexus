@@ -1,4 +1,4 @@
-import type { Notifications, ShownCall } from '../app';
+import type { Notifications, ShownCall, ShownMessages } from '../app';
 
 /** Browsers offer them only with HTTPS or on `localhost`. Those on Android have the interface, but
  * refuse it to a page without a service worker. */
@@ -62,5 +62,23 @@ export class BrowserNotifications implements Notifications {
     });
   }
 
+  showMessages({ conversation, sender, count, group }: ShownMessages, onOpen: () => void) {
+    if (!possible) return;
+    // The tag is the one of the service worker: one notification per conversation, wherever it comes from.
+    const notification = new Notification(messagesTitle(sender, count), {
+      body: group ? 'In a group' : undefined,
+      tag: `nexus-message-${conversation}`,
+    });
+    notification.onclick = () => {
+      this.#onClick();
+      onOpen();
+      notification.close();
+    };
+  }
+
   readonly #changed = () => this.#listeners.forEach((listener) => listener());
 }
+
+/** As the service worker says it. */
+export const messagesTitle = (sender: string, count: number) =>
+  count > 1 ? `New messages from ${sender}` : `New message from ${sender}`;

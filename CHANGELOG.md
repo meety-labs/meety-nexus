@@ -21,6 +21,11 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- Push notifications for new messages: a device with notifications for calls that has not been connected for 30
+  seconds is woken for new messages from others, once per conversation until it is read, at most 10 times an hour.
+  The service worker asks `GET /devices/current/news` and shows "New message from Ada" per conversation, never the
+  text; a click opens the conversation. An open page out of sight shows the same itself. On for every account;
+  **Settings → Messages → Notify me about messages** (`notifiesMessages` on `/account`) turns it off.
 - The server removes the location (the GPS part of EXIF, and XMP) from JPEG, PNG and WebP photos that users send,
   without encoding them again. Each user decides in **Settings** (`removesPhotoLocation` on `/account`); new accounts
   begin with the default in Nexus Admin (**Users → New users**, `/admin/v1/settings`), which is on. An upload answers

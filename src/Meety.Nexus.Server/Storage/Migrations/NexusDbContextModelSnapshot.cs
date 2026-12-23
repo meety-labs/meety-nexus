@@ -1092,6 +1092,12 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("login_name");
 
+                    b.Property<bool>("NotifiesMessages")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("notifies_messages");
+
                     b.Property<string>("Picture")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")

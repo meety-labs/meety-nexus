@@ -271,6 +271,12 @@ export class Api {
     await this.#json('PATCH', '/account', { content });
   }
 
+  /** Whether devices are notified of new messages from others. */
+  async notifyMessages(notifiesMessages: boolean): Promise<void> {
+    const content: ChangeAccountRequest = { notifiesMessages };
+    await this.#json('PATCH', '/account', { content });
+  }
+
   /** For the photos sent from now on. */
   async removePhotoLocation(removesPhotoLocation: boolean): Promise<void> {
     const content: ChangeAccountRequest = { removesPhotoLocation };

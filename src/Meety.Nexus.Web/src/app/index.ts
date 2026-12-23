@@ -19,6 +19,7 @@ export {
   type RingTone,
   type ToneName,
   type ShownCall,
+  type ShownMessages,
   type Sound,
 } from './platform';
 export type { Ringing } from './settings';

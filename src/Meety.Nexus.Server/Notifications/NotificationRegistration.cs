@@ -20,5 +20,7 @@ public static class NotificationRegistration
         services.AddSingleton<NotificationWakeUp>();
         services.AddSingleton<INotifier>(provider => provider.GetRequiredService<NotificationWakeUp>());
         services.AddHostedService<NotificationWorker>();
+        services.AddSingleton<MessageNews>();
+        services.AddHostedService<MessageWakeWorker>();
     }
 }

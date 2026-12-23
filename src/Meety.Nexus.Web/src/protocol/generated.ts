@@ -13,6 +13,8 @@ export interface AccountAnswer {
   features: FeaturesAnswer;
   /** Whether the server removes the location from photos that the own user sends (JPEG, PNG and WebP; other files are sent as they are). New accounts get the default of the installation. */
   removesPhotoLocation: boolean;
+  /** Whether devices with notifications switched on are woken for new messages from others, not only for calls. On for new accounts. */
+  notifiesMessages: boolean;
 }
 
 export interface ActionAnswer {
@@ -112,6 +114,8 @@ export interface ChangeAccountRequest {
   showsPresence?: null | boolean;
   /** Whether the server removes the location from photos that the own user sends from now on. */
   removesPhotoLocation?: null | boolean;
+  /** Whether devices with notifications switched on are woken for new messages from others. */
+  notifiesMessages?: null | boolean;
 }
 
 export interface ChangeConversationRequest {
@@ -200,6 +204,18 @@ export interface ConversationItem {
 }
 
 export type ConversationKind = 'direct' | 'group';
+
+/** New messages from others in one conversation, as a woken device may show them: never text, file names or the name of a group. */
+export interface ConversationNews {
+  /** The conversation. */
+  id: string;
+  /** Whether it is a direct conversation or a group. */
+  kind: ConversationKind;
+  /** The display name of whoever wrote the newest of them. */
+  sender: string;
+  /** How many, at most 99. */
+  count: number;
+}
 
 export interface ConversationsAnswer {
   /** The most recently active first. */
@@ -408,6 +424,11 @@ export interface MessagesAnswer {
   /** For a thread: the message it answers as it is now, with its count of replies, in every answer. It is also
     among the messages of the oldest page and of the changes. `null` for a conversation. */
   root: null | MessageItem;
+}
+
+export interface NewsAnswer {
+  /** The newest first, at most 20. Empty if nothing has come since the device was last connected. */
+  conversations: ConversationNews[];
 }
 
 export interface NotificationProviderAnswer {

@@ -453,6 +453,13 @@ Push is the first. Everything else is shared:
   table stays small.
 - A pause before another try grows from 2 to 30 seconds; a longer `Retry-After` of the service counts. A try
   that would come after the wake is of use is dropped.
+- **New messages** have a worker of their own, so calls wait for nothing. Every 5 seconds it reads, per device
+  with a registration and conversation, the newest unread message of others (in the conversation, or a reply in
+  a thread of the own user) that is between 30 seconds and a day old, for users with `notifies_messages`. It
+  wakes a device that has had no event stream for 30 seconds, and only for messages after that: when each device
+  last had a stream open is kept in memory, and after a start every device counts as connected at the start.
+  Once per device and conversation until the conversation is read past it or the device connects, at most 10 an
+  hour per device and 50 per round, one try each. The device asks `GET /devices/current/news`.
 - A registration that the provider calls **gone** is removed, unless the device has replaced it meanwhile (its
   generation has grown). A **refusal** concerns that registration only, and is logged with its reason. Only a
   fault that is certain to be shared (**broken**, for example its own settings) stops a provider until the next

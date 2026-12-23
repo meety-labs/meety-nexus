@@ -160,6 +160,7 @@ public static partial class NexusServer
         builder.Services.AddSingleton<DirectoryService>();
         builder.Services.AddSingleton<SettingsService>();
         builder.Services.AddSingleton(new EventTimes());
+        builder.Services.AddSingleton<DeviceConnections>();
         builder.Services.AddSingleton<Subscriptions>();
         builder.Services.AddSingleton<INotifier>(provider => provider.GetRequiredService<Subscriptions>());
         builder.Services.AddSingleton<ITypingNotices>(provider => provider.GetRequiredService<Subscriptions>());

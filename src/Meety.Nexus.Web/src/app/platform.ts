@@ -33,6 +33,17 @@ export interface Notifications {
   /** Shows the call until `signal` ends it. A click on it brings this page to the front.
    * @returns whether it is shown. */
   show(call: ShownCall, signal: AbortSignal): Promise<boolean>;
+  /** Shows new messages of one conversation, in place of what it showed for it before. A click brings this page to
+   * the front and calls `onOpen`. Missing where the system shows none. */
+  showMessages?(messages: ShownMessages, onOpen: () => void): void;
+}
+
+/** Never the text, nor the name of a group. */
+export interface ShownMessages {
+  conversation: string;
+  sender: string;
+  count: number;
+  group: boolean;
 }
 
 export interface ShownCall {
@@ -82,6 +93,9 @@ export interface Platform {
   onCode(listener: (code: string) => void): () => void;
   /** Removes the code from the address. */
   forgetCode(): void;
+  /** Whenever the person asks from outside the page to see a conversation, as by a click on a notification of the
+   * service worker. Missing where nothing can ask. */
+  onOpenConversation?(listener: (id: string) => void): () => void;
   copy(text: string): Promise<void>;
   /** Shows the meeting in place of this page. */
   enter(link: string): void;

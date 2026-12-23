@@ -141,6 +141,12 @@ until you open **History**.
   there.
 - Signing out turns it off on that device.
 
+New messages from others come there too, when a device has not been connected for 30 seconds: "New message from
+Alice Berg", one per conversation, never with the text or the name of a group. Tap it to open the conversation. It
+comes once until you read the conversation on any device. While Nexus is open but out of sight, it shows the same
+itself. Turn it off with **Notify me about messages** under **Settings → Messages**; it applies to all your
+devices.
+
 ## Your calls
 
 <img src="images/history.png" width="640" alt="The history with an outgoing, a missed and a declined call">
