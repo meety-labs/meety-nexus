@@ -57,6 +57,7 @@ export function CallPanel({
   floating,
   meeting,
   alsoElsewhere = false,
+  meetingFull = false,
   joinsHere = false,
   onJoinHere,
   anotherDevice,
@@ -74,6 +75,8 @@ export function CallPanel({
   meeting: ReactNode;
   /** The user is in the call on another device already. */
   alsoElsewhere?: boolean;
+  /** No way in yet: the meeting is full. */
+  meetingFull?: boolean;
   /** The user has asked to join here, though another device of theirs took the call. */
   joinsHere?: boolean;
   /** Joins here a call that another device of the user took; missing where that is not offered. */
@@ -96,6 +99,7 @@ export function CallPanel({
         <>
           {meeting}
           {alsoElsewhere && <p className="note">You are also in this call on another device.</p>}
+          {meetingFull && <p className="note">The meeting is full. Waiting for a place.</p>}
           <p className="note">Ending the call ends the meeting.</p>
         </>
       )}

@@ -1164,7 +1164,8 @@ These times are part of the protocol, not settings of the server.
   reaches no server.
 - **Change nothing in it** and expect nothing of its form, except that it
   leads to the address of Meety.
-- **After `503` the call is still `ready`.** Ask again after `Retry-After`.
+- **After `503` the call is still `ready`.** Ask again after `Retry-After`. With `meeting-full` the meeting has no
+  place now (`Retry-After: 10`): say so, and ask again until somebody leaves.
 - **Every device of the two users gets it,** also one that did not take the call (Join here). While
   the user is in the meeting already, `alsoElsewhere` is `true` and the link enters with camera,
   microphone and sound off: say "You are also in this call on another device." That holds for the
@@ -1634,6 +1635,7 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `email-required` | 409 | Mail to the own address needs a confirmed address |
 | `no-free-meeting` | 503 | Meety has no place for another meeting. Try later |
 | `busy`, `unavailable` | 503 | Nothing was changed. Repeat after `Retry-After` |
+| `meeting-full` | 503 | The meeting of the call has no place now (join, join elsewhere, media credentials). Say so; repeat after `Retry-After` |
 | `result-unknown` | 503 | The change was saved, or not. Repeat the same request, or look |
 | `conversation-not-found` | 404 | There is no such conversation, or the own user is not in it. The answer does not say which |
 | `invalid-conversation` | 400 | A field is missing or does not fit, for example a `position` that is not one |

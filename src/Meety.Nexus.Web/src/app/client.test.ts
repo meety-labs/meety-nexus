@@ -101,6 +101,7 @@ test('finds out whether the device is signed in, also if the server is away at f
     doubtful: false,
     link: null,
     alsoElsewhere: false,
+    meetingFull: false,
     joinsHere: null,
     history: { ...noHistory, calls: [] },
     conversations: noConversations,
@@ -198,6 +199,7 @@ test('a device that was removed forgets everything', async () => {
     doubtful: false,
     link: null,
     alsoElsewhere: false,
+    meetingFull: false,
     joinsHere: null,
     history: noHistory,
     conversations: noConversations,
@@ -308,6 +310,19 @@ test('fetches the link on the device that has the call, until it has it, and for
   await news(3, null);
   await server.answer({ call: { ...call('1', 'ended', 5, null), onThisDevice: true } });
   expect(client.getState()).toMatchObject({ call: { state: 'ended' }, link: null });
+});
+
+test('a full meeting is said while the client asks again, until there is a place', async () => {
+  await connect({ ...call('1', 'provisioning', 3), onThisDevice: true });
+  await news(2, { ...call('1', 'ready', 4), onThisDevice: true });
+  expect(await server.answer({ type: 'urn:meety-nexus:meeting-full' }, 503)).toBe('/calls/1/join');
+  expect(client.getState()).toMatchObject({ link: null, meetingFull: true });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(await server.answer({ type: 'urn:meety-nexus:unavailable' }, 503)).toBe('/calls/1/join');
+  expect(client.getState().meetingFull).toBe(false); // An outage is no full meeting.
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(await server.answer({ url: link })).toBe('/calls/1/join');
+  expect(client.getState()).toMatchObject({ link, meetingFull: false });
 });
 
 test('no link for a call on another device, nor for one that has ended meanwhile', async () => {

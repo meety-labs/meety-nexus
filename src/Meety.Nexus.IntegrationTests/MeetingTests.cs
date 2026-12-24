@@ -189,6 +189,23 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         AssertNothingSecretInLogs("#abc");
     }
 
+    /// <summary>A full meeting is told apart from an outage on every way in, and asked about less often; the call stays ready.</summary>
+    [Theory]
+    [InlineData("urn:meety:conference-full", "join")]
+    [InlineData("urn:meety:participant-limit", "join-elsewhere")]
+    [InlineData("urn:meety:conference-full", "media-credentials")]
+    public async Task FullMeeting_IsMeetingFull_NotAnOutage(string type, string action)
+    {
+        _meety.AnswerCredentials = FakeMeety.Problem(StatusCodes.Status409Conflict, type);
+        await using Scene scene = await SceneAsync();
+        Guid id = await AcceptedAsync(scene);
+        await UntilAsync(scene, id, "ready");
+        Accounts.Answer refused = await scene.Alice.ActAsync(id, action);
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, Problems.MeetingFull), (refused.Status, refused.Type));
+        Assert.Equal(TimeSpan.FromSeconds(10), refused.Headers.RetryAfter?.Delta);
+        Assert.Equal("ready", await scene.Alice.StateAsync(id));
+    }
+
     [Theory]
     [InlineData(401, "urn:meety:api-key-invalid", "Error")]
     [InlineData(404, null, "Error")]

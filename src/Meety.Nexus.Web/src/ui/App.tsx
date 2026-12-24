@@ -165,7 +165,7 @@ function Workspace({
   extraSettings?: ReactNode;
 }) {
   const { offeredCode, user, own, connected, newVersion, call, doubtful, link, history } = state;
-  const { conversations, alsoElsewhere, joinsHere } = state;
+  const { conversations, alsoElsewhere, meetingFull, joinsHere } = state;
   useEffect(() => client.watchOwn(), [client]);
   const messagesOn = !!own?.features.messages;
   // The unread messages count also on the other pages.
@@ -206,6 +206,7 @@ function Workspace({
         floating={floating}
         meeting={<MeetingLink link={link} />}
         alsoElsewhere={alsoElsewhere}
+        meetingFull={meetingFull}
         joinsHere={joinsHere === call.id}
         onJoinHere={() => client.joinHere(call.id)}
         anotherDevice={

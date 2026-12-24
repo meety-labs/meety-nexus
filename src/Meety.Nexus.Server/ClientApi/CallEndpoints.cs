@@ -232,13 +232,18 @@ public static class CallEndpoints
             : NotAdmitted(joined.Admission, context, "Not available at the moment. Try again, or open the link.");
     }
 
-    /// <summary>The call is ready, but Meety let nobody in now: the client asks again.</summary>
+    /// <summary>The call is ready, but Meety let nobody in now: the client asks again. A full meeting has a place again only
+    /// when somebody leaves, so it is told apart and asked about less often.</summary>
     private static ProblemHttpResult NotAdmitted(AdmissionAnswer admission, HttpContext context, string title)
     {
-        context.Response.Headers.RetryAfter = "2";
-        return admission.Failure is AdmissionFailure.Busy
-            ? Problems.Create(StatusCodes.Status503ServiceUnavailable, Problems.Busy, "Busy. Try again.")
-            : Problems.Create(StatusCodes.Status503ServiceUnavailable, Problems.Unavailable, title);
+        context.Response.Headers.RetryAfter = admission.Failure is AdmissionFailure.Full ? "10" : "2";
+        return admission.Failure switch
+        {
+            AdmissionFailure.Busy => Problems.Create(StatusCodes.Status503ServiceUnavailable, Problems.Busy, "Busy. Try again."),
+            AdmissionFailure.Full => Problems.Create(StatusCodes.Status503ServiceUnavailable, Problems.MeetingFull,
+                "The meeting is full. Try again when someone leaves."),
+            _ => Problems.Create(StatusCodes.Status503ServiceUnavailable, Problems.Unavailable, title),
+        };
     }
 
     private static IResult Answer(CallResult result, TimeProvider time)

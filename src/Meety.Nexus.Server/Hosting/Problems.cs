@@ -86,6 +86,7 @@ public static class Problems
     public const string QuotaExceeded = Prefix + "quota-exceeded";
     public const string StorageFull = Prefix + "storage-full";
     public const string FilesUnavailable = Prefix + "files-unavailable";
+    public const string MeetingFull = Prefix + "meeting-full";
 
     public static ProblemHttpResult Create(int status, string type, string title) =>
         TypedResults.Problem(statusCode: status, type: type, title: title);

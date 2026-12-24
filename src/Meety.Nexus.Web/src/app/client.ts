@@ -53,6 +53,8 @@ export interface ClientState {
   link: string | null;
   /** The user is in the call on another device already; the link enters with everything off. */
   alsoElsewhere: boolean;
+  /** No link yet because the meeting is full; the client goes on asking until somebody leaves. */
+  meetingFull: boolean;
   /** The ready call that the user wants to join on this device too, though it is not the call's. */
   joinsHere: string | null;
   history: HistoryState;
@@ -91,6 +93,7 @@ const nobody: ClientState = {
   doubtful: false,
   link: null,
   alsoElsewhere: false,
+  meetingFull: false,
   joinsHere: null,
   history: noHistory,
   conversations: noConversations,
@@ -718,10 +721,12 @@ export class Client {
         : null;
     const link = joinable === this.#joining ? this.#state.link : null;
     const alsoElsewhere = link !== null && this.#state.alsoElsewhere;
+    const meetingFull =
+      joinable !== null && joinable === this.#joining && link === null && this.#state.meetingFull;
     const joinsHere = call?.state === 'ready' ? this.#state.joinsHere : null;
     this.#slept &&= !upToDate;
     this.#update(
-      { connected: connection === 'connected', call, link, alsoElsewhere, joinsHere },
+      { connected: connection === 'connected', call, link, alsoElsewhere, meetingFull, joinsHere },
       signal,
     );
     if (connection === 'connected' && !this.#wasConnected) {
@@ -877,9 +882,20 @@ export class Client {
         return;
       }
       // If the call has moved on instead, the event stream says so.
-      const answer = await this.#api.join(id, this.#platform.departure, signal);
+      let answer: Awaited<ReturnType<Api['join']>>;
+      try {
+        answer = await this.#api.join(id, this.#platform.departure, signal);
+      } catch (error) {
+        if (this.#joining === id) {
+          this.#update({ meetingFull: isMeetingFull(error) }, signal);
+        }
+        throw error; // `repeat` asks again after the time the server names.
+      }
       if (this.#joining === id && 'url' in answer) {
-        this.#update({ link: answer.url, alsoElsewhere: answer.alsoElsewhere }, signal);
+        this.#update(
+          { link: answer.url, alsoElsewhere: answer.alsoElsewhere, meetingFull: false },
+          signal,
+        );
         if (this.becomesMeeting) {
           this.#finish(() => this.#platform.enter(answer.url));
         }
@@ -903,6 +919,9 @@ export class Client {
 
 const isElsewhereOrOver = (call: Call) =>
   isOver(call) || (['provisioning', 'ready'].includes(call.state) && !call.onThisDevice);
+
+const isMeetingFull = (error: unknown) =>
+  error instanceof ApiError && error.type === 'urn:meety-nexus:meeting-full';
 
 /** Somebody else was faster. */
 const unlessGone = (error: unknown) => {

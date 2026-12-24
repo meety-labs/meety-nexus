@@ -6,6 +6,12 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A full meeting is told apart from an outage: joining, a link for another device and media credentials answer
+  `503 meeting-full` with `Retry-After: 10`. The web client says "The meeting is full. Waiting for a place." and keeps
+  asking.
+
 ### Changed
 
 - The client API description requires `expectedContentRevision` (not null) when a message is edited, as the server
