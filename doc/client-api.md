@@ -972,7 +972,7 @@ stateDiagram-v2
     ringing --> cancelled: cancel
     provisioning --> cancelled: cancel, hang up
     provisioning --> failed: no meeting, or 30 s
-    ready --> ended: hang up, meeting over, or 2 h
+    ready --> ended: hang up, meeting over, absent, or 4 h
 ```
 
 | State | Show the caller | Show the recipient | Over |
@@ -1437,6 +1437,13 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   It leaves its groups (a group without another owner gets all its members as owners) and stays the other person of its
   direct conversations, which can then be read but not written in (`person-removed`). It is never found, listed or
   called, and its login name is free for a new account.
+- **What a conversation says:** in the list, each has `id`, `kind`, `name` (of a group, or `null`: then the others
+  name it), `others` (up to three other members, the earliest first), `members` (how many, with the own user), `role`
+  (of the own user), `last` (the newest message the own user can see, or `null`), `unread`, `readUpTo` (the sequence
+  the own user has read, on any device), `version` (grows with every change) and `activeAt` (of the newest message, or
+  of the creation). `GET /conversations/{id}` has `id`, `kind`, `name`, `history`, `role`, `members` (each with `user`,
+  `role` and `joinedAt`, the earliest first), `visibleAfter`, `readUpTo`, `lastSequence` (of the newest message, `0`
+  before the first), `version` and `createdAt`.
 - **Deleting and clearing:** `DELETE` takes the conversation away for all members, with its messages, threads and
   reactions; their clients get the event `conversations`, and afterwards every request about it answers `404`. A direct
   conversation can then be opened again, empty. `PUT /cleared` with the `sequence` of the newest message shown hides

@@ -22,7 +22,7 @@ services:
           auto_create: false
 
   meety:
-    image: registry.digixoil.se/meety:feature-meeting-sync
+    image: russlank/meety:0.5.0
     directory: /app # Otherwise it starts in the workspace and does not find its files.
     environment:
       Meety__PublicBaseUrl: https://meet.example.test

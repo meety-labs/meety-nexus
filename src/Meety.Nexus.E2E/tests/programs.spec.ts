@@ -62,7 +62,7 @@ test('The example client and a person in a browser talk, whoever calls', async (
   const answering = example(info, device, 'listen', '--talk', '120');
   await page.getByLabel('Find people').fill(programName);
   const meeting = await inMeeting(await opens(page, `Video call to ${programName}`), 'Person');
-  await expect.poll(answering.said, { timeout: 40_000 }).toContain('hears Person');
+  await expect.poll(answering.said, { timeout: 40_000 }).toContain(`hears ${personName}`);
   expect(answering.said()).toContain(`${personName} calls (video)`);
   await expect.poll(() => heard(meeting), { timeout: 20_000 }).toBeGreaterThan(0.01);
   await expect.poll(() => moving(meeting)).toBe(1); // The own picture. The program has none.
@@ -96,7 +96,7 @@ test('The example client and a person in a browser talk, whoever calls', async (
   await talk.waitForURL((url) => url.origin === new URL(meetyUrl).origin);
   await expect.poll(() => heard(talk), { timeout: 20_000 }).toBeGreaterThan(0.01);
   expect(await calling.ended).toBe(0);
-  expect(calling.said()).toMatch(/hears Person\n(.*\n)*left\n$/);
+  expect(calling.said()).toMatch(new RegExp(`hears ${personName}\\n(.*\\n)*left\\n$`));
   await expect(card(page, 'Audio').getByRole('status')).toHaveText('Call ended');
   await page.context().close();
 });

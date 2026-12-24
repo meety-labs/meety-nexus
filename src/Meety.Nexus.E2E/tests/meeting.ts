@@ -14,11 +14,21 @@ export async function opens(nexus: Page, name: string) {
 export const becomesMeeting = (page: Page) =>
   page.waitForURL((url) => url.origin === new URL(meetyUrl).origin);
 
-/** Meety asks only for a name, once per browser. */
+/** In the meeting: a call's link enters at once with the user's name. A meeting's common link asks
+ * for a name once per browser, and may show the pre-join screen. */
 export async function inMeeting(meeting: Page, name: string) {
   await becomesMeeting(meeting);
-  await meeting.getByLabel('Your name').fill(name);
-  await meeting.getByRole('button', { name: 'Continue' }).click();
+  const inside = meeting.getByRole('button', { name: 'Leave' });
+  const asked = meeting.getByLabel('Your name');
+  const ready = meeting.getByRole('button', { name: 'Join meeting' });
+  await expect(inside.or(asked).or(ready).first()).toBeAttached({ timeout: 30_000 });
+  if (await asked.isVisible()) {
+    await asked.fill(name);
+    await meeting.getByRole('button', { name: 'Continue' }).click();
+    await expect(inside.or(ready).first()).toBeAttached();
+  }
+  if (await ready.isVisible()) await ready.click();
+  await expect(inside).toBeAttached();
   expect(await meeting.evaluate(() => window.opener as unknown)).toBeNull();
   return meeting;
 }

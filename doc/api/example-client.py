@@ -186,10 +186,13 @@ async def take_part(call_id, seconds):
         if lost.result() == rtc.DisconnectReason.DUPLICATE_IDENTITY:
             # Never enter again by yourself here: the two would push each other out for ever.
             return print("connected elsewhere", flush=True)
-        # After a short loss the SDK comes back by itself. This one is final, so look at the call.
+        # After a short loss the SDK comes back by itself. This one is final, so look at the call: ending a call
+        # ends its meeting, and that often arrives before the stream says so.
+        over = call_over.result() if call_over.done() else (await asyncio.to_thread(send, "GET", f"calls/{call_id}"))["call"]
+        if over["state"] != "ready":
+            print(f"{over['state']}: {over['endReason']}", flush=True)
+            return print("left", flush=True)
         print("connection lost", flush=True)
-        if call_over.done() or (await asyncio.to_thread(send, "GET", f"calls/{call_id}"))["call"]["state"] != "ready":
-            return
         await asyncio.sleep(1)
 
 

@@ -175,7 +175,7 @@ A user looks like this:
 
 | Request | Body → answer | Problems |
 |---|---|---|
-| `GET /invitations` | → `invitations` (the newest 200), `defaultHours`, `longestHours`, `mail`: whether they can be sent | |
+| `GET /invitations` | → `invitations` (the newest 200; each with `id`, `state`, `createdAt`, `expiresAt`, `email`, `note`, and once used `usedAt`, `userId`, `loginName`, or once withdrawn `withdrawnAt`), `defaultHours`, `longestHours`, `mail`: whether they can be sent | |
 | `POST /invitations` | Optional `expiresAt`, `email`, `note` → `201` `invitation`, `code`, `url`, `qrCode` | `invalid-expiry`, `invalid-email`, `invalid-name`, `email-taken`, `switched-off`, `too-many-requests`, `confirmation-required` |
 | `DELETE /invitations/{id}` | → `204`. The link stops working; repeating it changes nothing | `invitation-not-found`, `invitation-used` |
 
@@ -195,7 +195,7 @@ A user looks like this:
 
 | Request | Answer | Problems |
 |---|---|---|
-| `GET /status` | `server`, `database`, `accounts`, `calls`, `meety`, `mail`, `conversations` (with `groupsWithoutOwner` and `withoutMembers`: left by accounts deleted before 0.5.0). A part that is `null` could not be determined | |
+| `GET /status` | `server`, `database`, `accounts` (`users`, `disabledUsers`, `devices`, `connectedDevices`, `removedUsers`: deleted accounts kept without anything personal, so that their messages keep an author), `calls` (`current` with `id`, `caller` and `recipient` (display names), `type`, `state`, `startedAt`; `currentCount`, `lastDay`, `lastWeek`), `meety`, `mail`, `conversations` (`groups`, `direct`, and `groupsWithoutOwner` and `withoutMembers`: left by accounts deleted before 0.5.0). A part that is `null` could not be determined | |
 | `POST /mail/test` | `address` → `failure`: why the mail server has not taken the mail, or `null` | `invalid-email`, `switched-off` |
 | `GET /audit` | `records`, `more`. The newest first, 50 at a time. `from`, `to`, `action`, `user` choose, `before` continues with older ones | `invalid-search` |
 
@@ -208,7 +208,7 @@ A user looks like this:
   "accounts": { "users": 2, "disabledUsers": 1, "devices": 2, "connectedDevices": 2 },
   "calls": { "current": [], "currentCount": 0,
     "lastDay": [{ "outcome": "ended", "count": 1 }], "lastWeek": [{ "outcome": "ended", "count": 1 }] },
-  "meety": { "reachable": true, "integrationApi": true, "version": "0.4.3", "updateTo": null,
+  "meety": { "reachable": true, "integrationApi": true, "version": "0.5.0", "updateTo": null,
     "checkedAt": "2026-12-11T06:37:26.034+00:00",
     "lastRequest": { "at": "2026-12-11T06:36:58.412+00:00", "result": "created" } },
   "mail": { "on": true, "lastSentAt": "2026-12-11T06:30:02.118+00:00", "lastFailure": null }
@@ -244,7 +244,7 @@ When to use them: [After an incident](operations.md#after-an-incident).
 
 | Request | Answer | Problems |
 |---|---|---|
-| `GET /files` | `enabled`, `available`, `problem`, `space` (`freeBytes`, `totalBytes`), `states` (`state`, `count`, `bytes`), `unchecked` and `oldestCheckAt` (verification), `quarantine` (`count`, `bytes`, `oldestAt`), `sweep` (`pausedSince`, `sweptAt`, `last`: `listed`, `orphans`, `moved`, `tripped`), `topUsers` (`userId`, `loginName`, `displayName`, `files`, `bytes`), `settings`. Never names or content of files | |
+| `GET /files` | `enabled`, `available`, `problem`, `space` (`freeBytes`, `totalBytes`), `states` (`state`, `count`, `bytes`), `unchecked` and `oldestCheckAt` (verification), `quarantine` (`count`, `bytes`, `oldestAt`), `sweep` (`pausedSince`, `sweptAt`, `last`: `listed`, `orphans`, `moved`, `tripped`), `topUsers` (`userId`, `loginName`, `displayName`, `files`, `bytes`), `settings` (`maxFileBytes`, `quotaPerUserBytes`, `graceHours`, `quarantineDays`, `verifyDays`: every file is checked within so many days). Never names or content of files | |
 | `POST /files/verify` | `lostOnly` → `202` a [job](#jobs) whose `verify` is `checked`, `lost`, `found`. Missing bytes make a file lost, bytes that are back make it ready | `job-running`, `files-unavailable` |
 | `POST /files/sweep` | `dryRun`, `force` → `202` a [job](#jobs) whose `sweep` is `listed`, `orphans`, `moved`, `tripped`. Sets aside objects without a record, older than `graceHours`; with more than 1,000 or 5% of the store nothing moves without `force`. An object that got its record meanwhile stays | `confirmation-required` (not for a dry run), `job-running`, `files-unavailable` |
 | `GET /jobs/{id}` | → the job as it stands | `job-not-found` |

@@ -81,7 +81,9 @@ test('Two people call each other and are connected at once', async ({ browser })
     await inMeeting(callerPage, 'Alice'),
     await inMeeting(recipientPage, 'Bob'),
   ] as const;
-  expect(meetings[0].url().split('?')[0]).toBe(meetings[1].url().split('?')[0]);
+  // Each device has a link of its own to the same page.
+  for (const meeting of meetings) expect(new URL(meeting.url()).pathname).toBe('/join');
+  expect(meetings[0].url()).not.toBe(meetings[1].url());
   for (const meeting of meetings) {
     await expect.poll(() => heard(meeting), { timeout: 20_000 }).toBeGreaterThan(0.01);
     await expect.poll(() => moving(meeting), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);

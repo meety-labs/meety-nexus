@@ -106,7 +106,8 @@ recipient="$(example "" sign-in "$(nexus code create example | sed -nE 's/^Code 
 example "$recipient" listen > listen.txt &
 caller_link="$(example "$before" call example | tail -1)"
 wait $! || true
-if [[ "$caller_link" == http://127.0.0.1:8080/* && "$caller_link" = "$(tail -1 listen.txt)" ]]; then echo "ok    both get the same link"; else echo "FAIL  no common link"; cat listen.txt; status=1; fi
+# Each side gets a link of its own to the same meeting.
+if [[ "$caller_link" == http://127.0.0.1:8080/join#* && "$(tail -1 listen.txt)" == http://127.0.0.1:8080/join#* ]]; then echo "ok    both get a link"; else echo "FAIL  no link for both"; echo "$caller_link"; cat listen.txt; status=1; fi
 
 step "after an incident (doc/operations.md)"
 code="$(nexus code create before-backup | sed -nE 's/^Code for .*: (.*)$/\1/p')"
@@ -122,8 +123,11 @@ nexus admin reset incident >/dev/null
 expect "old sign-in refused" 401 "$(api me "$before")"
 expect "old code refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/v1/devices -H 'Content-Type: application/json' -d "{\"code\":\"$code\",\"deviceName\":\"check\"}")"
 expect "old password refused" 400 "$(admin session -H 'Content-Type: application/json' -d "$password")"
-./verify.sh | tail -1 # Its call needs a key.
-if [ -n "$old_key" ] && [ -n "$(keys)" ] && [[ "$(keys)" != *"$old_key"* ]]; then echo "ok    only a new key"; else echo "FAIL  the old key is still there"; status=1; fi
+./verify.sh | tail -1
+# Only push registrations use a key, and this installation has no push.
+if [ -z "$old_key" ]; then echo "SKIP  no key to renew"
+elif [ -z "$(comm -12 <(sort <<<"$old_key") <(keys | sort))" ]; then echo "ok    the old keys are gone"
+else echo "FAIL  an old key is still there"; status=1; fi
 
 step "a second server on the same database stops"
 code=0; docker compose run --rm --no-deps -T nexus >/dev/null 2>&1 || code=$?

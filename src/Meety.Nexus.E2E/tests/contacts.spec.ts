@@ -77,9 +77,8 @@ test('Contacts see each other, and one of them creates a meeting', async ({ brow
   const meeting = await inMeeting(await opened, name);
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(link ?? '');
-  await guest.getByLabel('Your name').fill('guest');
-  await guest.getByRole('button', { name: 'Continue' }).click();
-  await expect(meeting).not.toHaveURL(/#/);
+  await inMeeting(guest, 'guest');
+  await expect(meeting).toHaveURL(link ?? '');
   await goTo(other, 'Contacts');
   const call = await opens(other, `Audio call to ${name}`);
   await expect(me.getByRole('button', { name: 'Decline' })).toBeVisible();

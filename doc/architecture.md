@@ -216,7 +216,7 @@ stateDiagram-v2
     connecting --> unavailable: 20 s
     ringing --> missed: 45 s
     provisioning --> failed: no meeting, or 30 s
-    ready --> ended: hang up, meeting over, or 2 h
+    ready --> ended: hang up, meeting over, absent, or 4 h
 ```
 
 The recipient can also decline until the call is accepted (`declined`). The

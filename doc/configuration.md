@@ -126,7 +126,7 @@ and can be added in a file of your own.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MEETY_IMAGE` | `registry.digixoil.se/meety:feature-meeting-sync` until Meety 0.5.0 is released | Image of Meety |
+| `MEETY_IMAGE` | `docker.io/russlank/meety:0.5.0` | Image of Meety |
 | `MEETY_MEET_HOST` | `meet.localhost` | Name of Meety, for Traefik |
 | `MEETY_CREATION_CODE` 🔑 | Empty: everybody may | Code for starting a meeting on Meety's own page |
 | `MEETY_SCHEDULING_SIGNING_SECRET` 🔑 | Empty: no planning | Signs the links of planned meetings (`openssl rand -base64 32`). A new one ends all planned links |

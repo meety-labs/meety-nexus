@@ -6,10 +6,29 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
+Calls in step with their meetings in Meety 0.5, joining from several devices, messages read and edited in a new way,
+a discovery document that tells clients whether they fit, and removed accounts, photo locations and push for messages.
+Tested with Meety 0.5.0 and PostgreSQL 18.
+
 **Needs Meety 0.5.** Nexus uses Meety's new integration API; Meety 0.4 cannot create its meetings. Set
-`MEETY_INTEGRATION_ID=nexus` and the key on both sides (see [deployment](doc/deployment.md)). The update renames a column
-of `calls`; calls that are `ready` during it end at the next check. With `compose.meety.yaml`, add
-`NEXUS_MEETY_NOTIFICATION_SECRET=` and a new secret (`openssl rand -hex 32`) to `.env` before the update.
+`MEETY_INTEGRATION_ID=nexus` and the key on both sides (see [deployment](doc/deployment.md)).
+
+**Clients have to be updated:** messages are read on new routes, and edits name the revision they began from.
+Clients of 0.4 get `410 client-too-old` when they read messages, and their edits are refused. The web client and
+Nexus Admin come with the server. `@meety-labs/nexus-client` 0.5.0 is part of this release, and Meety Nexus Desktop
+0.2.0 is the first Desktop for it: Desktop 0.1.x shows no messages with this server.
+
+**This release adds tables and changes `calls`, so make a backup first.** Going back to 0.4.8 needs it. That also
+concerns installations that follow `latest`. Calls that are `ready` during the update end at the next check.
+
+Updating from 0.4.8, in this order: make the [backup](doc/deployment.md#update); update Meety to 0.5.0 and configure
+Nexus as its integration (`MEETY_INTEGRATION_ID=nexus`, `MEETY_INTEGRATION_API_KEY`); take the files of the
+installation of this version (`git pull`); with `compose.meety.yaml`, add `NEXUS_MEETY_NOTIFICATION_SECRET=` and a new
+secret (`openssl rand -hex 32`) to `.env`; set `NEXUS_VERSION=0.5.0` and start it; then tell the people who use Desktop
+to update to 0.2.0, which the server names in `/.well-known/meety-nexus`. `backup.sh` saves its sets in a new layout
+(see below). Open pages of Nexus say that they should be reloaded.
 
 ### Changed
 
@@ -39,28 +58,8 @@ of `calls`; calls that are `ready` during it end at the next check. With `compos
   leaving. Meety needs the web client among its return origins (`MEETY_INTEGRATION_RETURN_ORIGIN` there;
   `compose.meety.yaml` sets it); otherwise the page closes and Nexus writes a warning.
 - The web client says "End call" instead of "Hang up".
-
-## [0.5.0] - 2026-12-23
-
-Messages are read and edited in a new way, a discovery document tells clients whether they fit, and removed accounts,
-photo locations and push for messages come along. Tested with Meety 0.4.3 and PostgreSQL 18.
-
-**Clients have to be updated:** messages are read on new routes, and edits name the revision they began from.
-Clients of 0.4 get `410 client-too-old` when they read messages, and their edits are refused; calls keep working.
-The web client and Nexus Admin come with the server. `@meety-labs/nexus-client` 0.5.0 is part of this release, and
-Meety Nexus Desktop 0.2.0 is the first Desktop for it: Desktop 0.1.x shows calls but no messages with this server.
-
-**This release adds tables, so make a backup first.** Going back to 0.4.8 needs it. That also concerns installations
-that follow `latest`.
-
-Updating from 0.4.8, in this order: make the [backup](doc/deployment.md#update), take the files of the installation of
-this version (`git pull`), set `NEXUS_VERSION=0.5.0` and start it; then tell the people who use Desktop to update to
-0.2.0, which the server names in `/.well-known/meety-nexus`. No setting has to change, and Meety 0.4.x stays: Nexus
-0.5 begins its family before Meety does. `backup.sh` saves its sets in a new layout (see below). Open pages of Nexus
-say that they should be reloaded.
-
-### Changed
-
+- The [example client](doc/api/example-client.py) says how a call ended also when the end of its meeting arrives
+  first.
 - Messages are read on three routes. `GET …/messages` has the history of the conversation without replies,
   `GET …/threads/{message}/replies` the replies with their `root`, and `GET …/changes?after={position}` every message
   and reply that changed after a position, with `hasMore`, `reset` and `visibleAfter`. What changed together always
