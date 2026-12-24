@@ -580,6 +580,25 @@ test('an open window behind other programs is not seen: nothing counts as read u
   expect(calls.read).toEqual([2]);
 });
 
+test('a late answer to marking as read keeps the details that came meanwhile', async () => {
+  const { conversations, answers, state } = start();
+  let answer: () => void = () => undefined;
+  answers.readGate = new Promise<void>((resolve) => (answer = resolve));
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(1)], position: '1.0', complete: true });
+  conversations.open('c');
+  await settle(); // Marking as read at version 1 waits for its answer.
+
+  answers.details = { ...details(0), name: 'Renamed', version: 2 };
+  conversations.follow(2);
+  await settle();
+  expect(state()?.open?.details?.name).toBe('Renamed');
+  answers.readGate = null;
+  answer();
+  await settle();
+  expect(state()?.open?.details).toMatchObject({ name: 'Renamed', version: 2, readUpTo: 1 });
+});
+
 test('what comes while it is marking as read is marked right afterwards', async () => {
   const { conversations, calls, answers } = start();
   let answer: () => void = () => undefined;

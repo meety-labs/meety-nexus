@@ -384,8 +384,10 @@ export class Conversations {
       const details = this.#details;
       if (this.#chat !== chat || !details || last <= details.readUpTo) return;
       await this.#api.markRead(chat.id, last);
-      if (this.#chat !== chat) return;
-      this.#details = { ...details, readUpTo: Math.max(details.readUpTo, last) };
+      // Details may have come meanwhile: the read position moves forward on what is there now.
+      const now = this.#details;
+      if (this.#chat !== chat || !now) return;
+      this.#details = { ...now, readUpTo: Math.max(now.readUpTo, last) };
       this.#list.read(chat.id, last);
       this.#show();
     } catch {

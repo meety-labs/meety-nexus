@@ -22,6 +22,8 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- A late answer to marking a conversation as read no longer brings back older details (name, members, version) that
+  had been replaced meanwhile.
 - An edit in the web client saves against the revision it began from, also after another device's change has
   arrived on the screen: that change is no longer overwritten unseen; the edit gets `edit-conflict`, keeps its draft
   and saves knowingly the second time. Save with a file that is still uploading or was refused keeps the edit open
