@@ -41,6 +41,21 @@ export const pause = (time: number, signal: AbortSignal) =>
     signal.addEventListener('abort', done);
   });
 
+type Visibility = { isVisible(): boolean; onVisible(listener: () => void): () => void };
+
+/** Somebody looks at the page (see `Platform.isSeen`), in the shape `untilVisible` takes. */
+export function seenOf(
+  platform: Visibility & { isSeen?(): boolean; onSeen?(listener: () => void): () => void },
+): Visibility {
+  const { isSeen, onSeen } = platform;
+  return isSeen && onSeen
+    ? {
+        isVisible: () => isSeen.call(platform),
+        onVisible: (listener) => onSeen.call(platform, listener),
+      }
+    : platform;
+}
+
 /** Resolves when somebody can see the page, or when `signal` ends the waiting. */
 export const untilVisible = (
   platform: { isVisible(): boolean; onVisible(listener: () => void): () => void },

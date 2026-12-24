@@ -22,6 +22,10 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- A window of Nexus that is open behind other programs no longer counts as read: new messages in the open
+  conversation stay unread, so other devices are woken by push, and the window shows a notification of the system.
+  Only a visible window with the focus marks messages as read. Programs that embed the client (`Platform.isSeen`,
+  `onSeen`; the browser parts export `isSeen` and `onSeen`) get the same.
 - Replies in a thread whose message the user cleared, or that came before the user joined, no longer appear in
   `changes`, in the news of a device or in push notifications. Repeating a send that was cleared since answers
   `message-not-found` instead of the cleared text, and still sends nothing twice.

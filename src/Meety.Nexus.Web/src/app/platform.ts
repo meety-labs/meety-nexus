@@ -77,9 +77,14 @@ export interface Platform {
   badge?(count: number): void;
   /** A suggestion; the person can change it. */
   readonly deviceName: string;
-  /** Whether somebody can see the page. */
+  /** Whether somebody can see the page. A call rings for a page that is visible. */
   isVisible(): boolean;
   onVisible(listener: () => void): () => void;
+  /** Whether somebody looks at the page: visible and in front, with the focus. Only then do messages count as read,
+   * and only otherwise does the system show who wrote. A window open behind others is not seen. Missing: as
+   * `isVisible`. */
+  isSeen?(): boolean;
+  onSeen?(listener: () => void): () => void;
   /** The network has returned. */
   onOnline(listener: () => void): () => void;
   /** The computer has slept, and the clock that deadlines follow may have stood still. */

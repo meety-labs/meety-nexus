@@ -26,7 +26,7 @@ import { Settings, type Ringing } from './settings';
 import { Freshness } from './freshness';
 import { Wakes, type WakeState } from './wakes';
 import { Watched } from './watched';
-import { pause, repeat, untilVisible } from './work';
+import { pause, repeat, seenOf, untilVisible } from './work';
 
 export interface ClientState {
   account: 'checking' | 'signedOut' | 'signedIn';
@@ -847,7 +847,7 @@ export class Client {
     const { notifications } = this.#platform;
     if (
       heard.length === 0 ||
-      this.#platform.isVisible() ||
+      seenOf(this.#platform).isVisible() ||
       this.becomesMeeting ||
       this.#state.own?.notifiesMessages === false ||
       notifications.permission !== 'granted'

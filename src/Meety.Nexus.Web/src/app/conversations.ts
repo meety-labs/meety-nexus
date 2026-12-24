@@ -13,7 +13,7 @@ import type { Platform, ShownMessages } from './platform';
 import { UploadQueue } from './uploads';
 import { Timeline, type TimelineState } from './timeline';
 import { placeOf, TypingBoard } from './typing';
-import { untilVisible } from './work';
+import { seenOf, untilVisible } from './work';
 
 export type { Outgoing, TimelineState } from './timeline';
 
@@ -42,6 +42,8 @@ export const noConversations: ConversationsState = { ...noList, open: null };
 export class Conversations {
   readonly #api: Api;
   readonly #platform: Platform;
+  /** Somebody looks at the page: only then is a message read, and only otherwise shown by the system. */
+  readonly #seen: ReturnType<typeof seenOf>;
   readonly #random: () => number;
   readonly #changed: (state: ConversationsState) => void;
   readonly #now: () => number;
@@ -87,6 +89,7 @@ export class Conversations {
   ) {
     this.#api = api;
     this.#platform = platform;
+    this.#seen = seenOf(platform);
     this.#random = random;
     this.#changed = changed;
     this.#now = now;
@@ -150,7 +153,7 @@ export class Conversations {
     this.#openStale = true;
     this.#show();
     this.#look();
-    const forget = this.#platform.onVisible(() => void this.#markRead());
+    const forget = this.#seen.onVisible(() => void this.#markRead());
     return () => {
       forget();
       if (this.#chat === chat) {
@@ -174,7 +177,7 @@ export class Conversations {
       (news, first) => {
         this.#wrote(thread, news, first);
         const others = news.some(({ author }) => this.#fromOthers(author));
-        if (!first && others && !this.#platform.isVisible()) this.#incoming([]);
+        if (!first && others && !this.#seen.isVisible()) this.#incoming([]);
       },
       {
         outbox: this.#outboxes.of(chat.id, root),
@@ -373,7 +376,7 @@ export class Conversations {
     this.#reading = true;
     this.#readAgain = false;
     try {
-      await untilVisible(this.#platform, chat.signal);
+      await untilVisible(this.#seen, chat.signal);
       const last = chat.state.messages.at(-1)?.sequence ?? 0;
       const details = this.#details;
       if (this.#chat !== chat || !details || last <= details.readUpTo) return;
@@ -395,7 +398,7 @@ export class Conversations {
   #hear(list: readonly ConversationSummary[], before: readonly ConversationSummary[] | null) {
     if (!before) return;
     const known = new Map(before.map(({ id, last }) => [id, last?.sequence ?? 0]));
-    const looking = this.#platform.isVisible() ? this.#chat?.id : undefined;
+    const looking = this.#seen.isVisible() ? this.#chat?.id : undefined;
     const heard = list.flatMap(({ id, kind, last, readUpTo, unread }) =>
       last?.author &&
       !last.deletedAt &&

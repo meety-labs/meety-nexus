@@ -1,6 +1,6 @@
 import { ApiError, type Api, type HistoryPage, type PastCall } from '../protocol';
 import type { Platform } from './platform';
-import { repeat, untilVisible } from './work';
+import { repeat, seenOf, untilVisible } from './work';
 
 export interface HistoryState {
   missedOnly: boolean;
@@ -50,9 +50,9 @@ export class History {
   readonly #lookers = new Set<() => void>();
   /** Visible, and the history is on it. */
   readonly #seeing = {
-    isVisible: () => this.#looking > 0 && this.#platform.isVisible(),
+    isVisible: () => this.#looking > 0 && seenOf(this.#platform).isVisible(),
     onVisible: (listener: () => void) => {
-      const forget = this.#platform.onVisible(listener);
+      const forget = seenOf(this.#platform).onVisible(listener);
       this.#lookers.add(listener);
       return () => {
         forget();

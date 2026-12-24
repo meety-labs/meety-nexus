@@ -2,3 +2,4 @@
 // system. A program that shows the client in its own window can use them too.
 export { BrowserNotifications } from '../platform/notifications';
 export { BrowserSound } from '../platform/sound';
+export { isSeen, onSeen } from '../platform/seen';

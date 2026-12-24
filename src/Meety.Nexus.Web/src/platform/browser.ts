@@ -1,6 +1,7 @@
 import type { Platform } from '../app';
 import { BrowserNotifications } from './notifications';
 import { browserPush, closeShown } from './push';
+import { isSeen, onSeen } from './seen';
 import { BrowserSound } from './sound';
 import { thumbnail } from './thumbnail';
 
@@ -25,6 +26,8 @@ export const browser: Platform = {
     document.addEventListener('visibilitychange', changed);
     return () => document.removeEventListener('visibilitychange', changed);
   },
+  isSeen,
+  onSeen,
   onOnline: (listener) => {
     window.addEventListener('online', listener);
     return () => window.removeEventListener('online', listener);

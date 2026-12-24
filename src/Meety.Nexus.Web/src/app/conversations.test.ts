@@ -552,6 +552,34 @@ test('what was on a visible screen counts as read, once', async () => {
   expect(calls.read).toEqual([2]);
 });
 
+test('an open window behind other programs is not seen: nothing counts as read until it has the focus', async () => {
+  const { api, calls, answers } = fakeApi();
+  const seen = { now: false, listeners: new Set<() => void>() };
+  const platform = fakePlatform({
+    isVisible: () => true, // Visible to the engine, but behind other windows.
+    isSeen: () => seen.now,
+    onSeen: (listener) => {
+      seen.listeners.add(listener);
+      return () => seen.listeners.delete(listener);
+    },
+  });
+  const conversations = new Conversations(
+    api,
+    platform,
+    () => 0.5,
+    () => undefined,
+  );
+  conversations.follow(1);
+  answers.pages.push({ messages: [message(1), message(2)], position: '2.0', complete: true });
+  conversations.open('c');
+  await settle();
+  expect(calls.read).toEqual([]); // Other devices still hear of it, the phone by push.
+  seen.now = true;
+  seen.listeners.forEach((listener) => listener());
+  await settle();
+  expect(calls.read).toEqual([2]);
+});
+
 test('what comes while it is marking as read is marked right afterwards', async () => {
   const { conversations, calls, answers } = start();
   let answer: () => void = () => undefined;
