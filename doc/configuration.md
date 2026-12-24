@@ -93,6 +93,7 @@ Without a mail server everything that needs one is hidden. How to set it up: [Ma
 | `NEXUS_MEETY_PUBLIC_URL` | Required | Address of Meety as people open it. Links to meetings must begin with it |
 | `NEXUS_MEETY_API_KEY` 🔑 | Required | Key of Meety's integration API, at least 32 characters |
 | `NEXUS_MEETY_API_URL` | The public address | Address of Meety for Nexus itself. With `compose.meety.yaml` it is set already |
+| `NEXUS_MEETY_NOTIFICATION_SECRET` 🔑, `NEXUS_MEETY_NOTIFICATION_KEY_ID` | Empty: no notifications | Secret and key id of Meety's notifications for Nexus, as the integration has them there. With `compose.meety.yaml` the secret is required and the key id is `1` |
 
 ### Reverse proxy
 
@@ -177,6 +178,7 @@ services:
 | `Nexus:Meety:PublicUrl` | Required | Address of Meety as people open it, without a path. Links to meetings must have it. HTTPS, except on this machine |
 | `Nexus:Meety:ApiUrl` | The public one | Address for requests of the server, for example in a container network |
 | `Nexus:Meety:ApiKey` 🔑 | Required | Key of Meety's integration API |
+| `Nexus:Meety:NotificationSecret` 🔑, `NotificationKeyId` | Empty: Nexus takes no notifications | Meety's [notifications](architecture.md#meetings) end calls sooner. The integration's `NotificationSecret` (at least 32 characters) and `NotificationKeyId` (1 to 32 letters or digits) in Meety, set together. Its `NotificationUrl` there is `<Nexus:PublicBaseUrl>/integration/meety/v1/notifications` |
 | `Nexus:Proxy:TrustedNetworks:0`, `:1`, … | None | Networks of the reverse proxies, like `172.19.0.0/16`. Only they may say where a request comes from |
 | `Nexus:Admin:PublicBaseUrl` | Empty: no Nexus Admin, and its port is closed | Address of Nexus Admin as browsers use it, without a path. Not the one of the web client. HTTPS, except on this machine |
 | `Nexus:Admin:ListenUrl` | `http://127.0.0.1:8091` | Where the server listens for Nexus Admin. In the image: `http://*:8091` |

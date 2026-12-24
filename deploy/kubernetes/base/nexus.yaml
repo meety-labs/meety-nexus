@@ -50,6 +50,9 @@ spec:
             - name: Nexus__Meety__ApiKey
               valueFrom:
                 secretKeyRef: { name: meety-nexus-secrets, key: meety-api-key }
+            - name: Nexus__Meety__NotificationSecret
+              valueFrom:
+                secretKeyRef: { name: meety-nexus-secrets, key: meety-notification-secret, optional: true }
             - name: Nexus__Mail__Password
               valueFrom:
                 secretKeyRef: { name: meety-nexus-secrets, key: mail-password, optional: true }

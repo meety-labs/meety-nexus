@@ -22,6 +22,9 @@ services:
       Nexus__Meety__PublicUrl: ${NEXUS_MEETY_PUBLIC_URL:?set NEXUS_MEETY_PUBLIC_URL in .env (for example https://meet.example.com)}
       Nexus__Meety__ApiUrl: ${NEXUS_MEETY_API_URL:-}
       Nexus__Meety__ApiKey: ${NEXUS_MEETY_API_KEY:?set NEXUS_MEETY_API_KEY in .env (a key of Meety's integration API)}
+      # Meety's notifications for Nexus: the secret and key id of the integration there. Empty: none.
+      Nexus__Meety__NotificationSecret: ${NEXUS_MEETY_NOTIFICATION_SECRET:-}
+      Nexus__Meety__NotificationKeyId: ${NEXUS_MEETY_NOTIFICATION_KEY_ID:-}
       Nexus__Proxy__TrustedNetworks__0: ${NEXUS_TRUSTED_PROXY_NETWORK:-}
       Nexus__Devices__RemoveAfterUnusedDays: ${NEXUS_REMOVE_DEVICES_AFTER_DAYS:-}
       Nexus__Calls__HistoryDays: ${NEXUS_HISTORY_DAYS:-30}

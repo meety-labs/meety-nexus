@@ -8,7 +8,8 @@ All notable changes are recorded here. The format follows
 
 **Needs Meety 0.5.** Nexus uses Meety's new integration API; Meety 0.4 cannot create its meetings. Set
 `MEETY_INTEGRATION_ID=nexus` and the key on both sides (see [deployment](doc/deployment.md)). The update renames a column
-of `calls`; calls that are `ready` during it end at the next check.
+of `calls`; calls that are `ready` during it end at the next check. With `compose.meety.yaml`, add
+`NEXUS_MEETY_NOTIFICATION_SECRET=` and a new secret (`openssl rand -hex 32`) to `.env` before the update.
 
 ### Changed
 
@@ -25,6 +26,10 @@ of `calls`; calls that are `ready` during it end at the next check.
   back within a minute, while the other is there (`Nexus:Calls:JoinAllowanceSeconds`, `AbsenceSeconds`).
 - The time limit is 4 hours (`Nexus:Calls:ReadyMinutes`), ends the meeting too, and `0` switches it off. The web client
   says so 5 minutes before, and why a call has ended.
+- Nexus takes Meety's signed notifications (`Nexus:Meety:NotificationSecret`, `NotificationKeyId`): the end of a
+  meeting ends its call at once, and someone who comes or goes is noticed soon. `compose.meety.yaml` switches them on
+  and needs `NEXUS_MEETY_NOTIFICATION_SECRET`. The meetings of ready calls are read every 2 minutes instead of 30 s.
+- Meetings that no call needs any more are ended, also after a backup was restored.
 
 ## [0.5.0] - 2026-12-23
 

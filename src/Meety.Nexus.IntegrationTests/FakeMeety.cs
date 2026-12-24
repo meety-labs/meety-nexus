@@ -50,6 +50,12 @@ internal sealed class FakeMeety : IAsyncDisposable
 
     public const string AnyOccurrence = "o_any";
 
+    /// <summary>When the listing says a meeting was created; without an entry, long ago.</summary>
+    public ConcurrentDictionary<string, DateTimeOffset> CreatedAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The occurrence the listing shows instead of the running one, as a stale listing would.</summary>
+    public ConcurrentDictionary<string, string> Listed { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The connections that a status lists, by meeting id.</summary>
     public ConcurrentDictionary<string, object[]> Connections { get; } = new(StringComparer.Ordinal);
 
@@ -223,13 +229,14 @@ internal sealed class FakeMeety : IAsyncDisposable
             : (object)new { id, state = "absent" });
     }
 
-    private Task ListAsync(HttpContext context) => context.Response.WriteAsJsonAsync(new
+    /// <summary>The listing as Meety answers it.</summary>
+    public Task ListingAsync(HttpContext context) => context.Response.WriteAsJsonAsync(new
     {
         meetings = Meetings.Select(meeting => new
         {
             id = meeting.Key,
-            occurrence = meeting.Value,
-            createdAt = DateTimeOffset.UnixEpoch,
+            occurrence = Listed.TryGetValue(meeting.Key, out string? listed) ? listed : meeting.Value,
+            createdAt = CreatedAt.TryGetValue(meeting.Key, out DateTimeOffset at) ? at : DateTimeOffset.UnixEpoch,
             connections = Connections.TryGetValue(meeting.Key, out object[]? connections) ? connections.Length : 0,
         }).ToArray(),
     });
@@ -275,7 +282,7 @@ internal sealed class FakeMeety : IAsyncDisposable
             .Enqueue($"{context.Request.Method} {context.Request.Path}{context.Request.QueryString} {context.Request.Headers.Authorization} [{body}]");
         if (question)
         {
-            await (AnswerQuestion ?? (path == "/integration/v1/meetings" ? ListAsync : StatusAsync))(context);
+            await (AnswerQuestion ?? (path == "/integration/v1/meetings" ? ListingAsync : StatusAsync))(context);
             return;
         }
 

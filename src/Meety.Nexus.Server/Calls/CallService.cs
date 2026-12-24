@@ -328,6 +328,69 @@ public sealed partial class CallService(
             return true;
         }, cancellationToken, ownership);
 
+    /// <summary>Meety has said that this occurrence of the call's meeting has ended. Of another occurrence, it changes nothing.</summary>
+    internal Task MeetingEndedAsync(Ownership ownership, Guid callId, string occurrence, CancellationToken cancellationToken) =>
+        RunAsync([], async work =>
+        {
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { State: CallState.Ready } call || call.MeetingOccurrence != occurrence)
+            {
+                return false;
+            }
+
+            await SaveAsync(work, call, CallRules.EndReady(Progress(call), CallEndReason.MeetingOver, work.Change.Now).Call).ConfigureAwait(false);
+            return true;
+        }, cancellationToken, ownership);
+
+    /// <summary>Another occurrence runs under the call's name, so the call's own is gone: one name, one meeting. The call
+    /// ends, and so does the meeting that runs, which no call has.</summary>
+    /// <param name="ownership">The one under which Meety was asked.</param>
+    /// <param name="callId">The call.</param>
+    /// <param name="recorded">The occurrence the call had when Meety was asked; if it has another one now, nothing happens.</param>
+    /// <param name="running">The occurrence Meety has reported.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
+    internal Task ReplacedMeetingAsync(Ownership ownership, Guid callId, string recorded, string running, CancellationToken cancellationToken) =>
+        RunAsync([], async work =>
+        {
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { State: CallState.Ready } call || call.MeetingOccurrence != recorded)
+            {
+                return false;
+            }
+
+            EndMeeting(work, callId, running);
+            await SaveAsync(work, call, CallRules.EndReady(Progress(call), CallEndReason.MeetingOver, work.Change.Now).Call).ConfigureAwait(false);
+            return true;
+        }, cancellationToken, ownership);
+
+    /// <summary>What the cleanup needs to know of the calls of listed meetings, read without a lock.</summary>
+    internal Task<Dictionary<Guid, (CallState State, string? Occurrence)>> CallsOfMeetingsAsync(Guid[] calls, CancellationToken cancellationToken) =>
+        ReadAsync(
+            async database => await database.Calls.Where(call => calls.Contains(call.Id))
+                .ToDictionaryAsync(call => call.Id, call => (call.State, call.MeetingOccurrence), cancellationToken).ConfigureAwait(false),
+            cancellationToken);
+
+    /// <summary>Ends a listed meeting that no call needs any more: its call is over, or there is none. Decided under the call's
+    /// lock, from the call as it is then; nothing happens if it is not over after all, or its end is written already.</summary>
+    /// <param name="ownership">Nothing happens under another one.</param>
+    /// <param name="callId">From the meeting's name.</param>
+    /// <param name="occurrence">The listed one: only it is ended.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
+    internal Task<bool> EndUnneededMeetingAsync(Ownership ownership, Guid callId, string occurrence, CancellationToken cancellationToken) =>
+        RunAsync([], async work =>
+        {
+            NexusDbContext database = work.Change.Database;
+            string reference = MeetingEnd.ReferenceOf(callId);
+            if ((await LoadAsync(work, callId).ConfigureAwait(false) is { } call && !CallRules.IsFinal(call.State))
+                || await database.MeetingEnds.AnyAsync(end => end.Reference == reference && (end.Occurrence == occurrence || end.Occurrence == null), CancellationToken.None)
+                    .ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            EndMeeting(work, callId, occurrence);
+            await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            return true;
+        }, cancellationToken, ownership);
+
     /// <summary>The meeting is over, so the call is too.</summary>
     /// <param name="ownership">The one under which Meety was asked.</param>
     /// <param name="callId">The call. Each has one meeting only.</param>

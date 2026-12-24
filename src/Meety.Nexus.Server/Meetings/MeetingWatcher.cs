@@ -7,8 +7,8 @@ namespace Meety.Nexus.Server.Meetings;
 /// <summary>How often Meety is asked about the meetings of calls. Its guide allows no more than this.</summary>
 public sealed record WatchTimes
 {
-    /// <summary>Between two readings of a call's meeting.</summary>
-    public TimeSpan Between { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>Between two readings of a call's meeting, the reconciliation for notifications that were lost.</summary>
+    public TimeSpan Between { get; init; } = TimeSpan.FromMinutes(2);
 
     /// <summary>Between two readings at a deadline while Meety cannot answer.</summary>
     public TimeSpan Retry { get; init; } = TimeSpan.FromSeconds(15);
@@ -17,12 +17,37 @@ public sealed record WatchTimes
     public TimeSpan Tick => Between < TimeSpan.FromSeconds(1) ? Between : TimeSpan.FromSeconds(1);
 }
 
+/// <summary>Calls whose meeting a notification has said something about: the watcher reads them at its next look.</summary>
+public sealed class MeetingReadings
+{
+    private readonly Lock _lock = new();
+    private HashSet<Guid> _calls = [];
+
+    /// <summary>Several notifications about one meeting lead to one reading.</summary>
+    public void Ask(Guid call)
+    {
+        lock (_lock)
+        {
+            _calls.Add(call);
+        }
+    }
+
+    internal HashSet<Guid> Take()
+    {
+        lock (_lock)
+        {
+            (HashSet<Guid> taken, _calls) = (_calls, []);
+            return taken;
+        }
+    }
+}
+
 /// <summary>Keeps ready calls in step with their meetings: ends a call whose meeting is over, and one whose second party
 /// did not come or left while the other was there. Only a clear answer counts: if Meety is away, or does not know, the call
 /// goes on. Each meeting is read every <see cref="WatchTimes.Between"/>, and once more at a deadline of the call.</summary>
 public sealed partial class MeetingWatcher(
-    CallService calls, MeetyClient meety, DatabaseOwner owner, WatchTimes times, IOptions<CallOptions> options, TimeProvider time,
-    ILogger<MeetingWatcher> logger) : BackgroundService
+    CallService calls, MeetyClient meety, DatabaseOwner owner, WatchTimes times, IOptions<CallOptions> options, MeetingReadings wanted,
+    TimeProvider time, ILogger<MeetingWatcher> logger) : BackgroundService
 {
     private Dictionary<Guid, DateTimeOffset> _asked = [];
     private bool _failing;
@@ -55,6 +80,7 @@ public sealed partial class MeetingWatcher(
         {
             string? unclear = null;
             bool asked = false;
+            HashSet<Guid> nudged = wanted.Take();
             List<ReadyCall> ready = await calls.ReadyAsync(ending.Token).ConfigureAwait(false);
             Dictionary<Guid, DateTimeOffset> before = _asked;
             _asked = ready.Where(call => before.ContainsKey(call.Id)).ToDictionary(call => call.Id, call => before[call.Id]);
@@ -63,7 +89,7 @@ public sealed partial class MeetingWatcher(
             foreach (ReadyCall call in ready)
             {
                 DateTimeOffset now = time.GetUtcNow();
-                if (!IsDue(call, _asked.TryGetValue(call.Id, out DateTimeOffset last) ? last : call.ReadyAt, now))
+                if (!nudged.Contains(call.Id) && !IsDue(call, _asked.TryGetValue(call.Id, out DateTimeOffset last) ? last : call.ReadyAt, now))
                 {
                     continue;
                 }
@@ -73,10 +99,13 @@ public sealed partial class MeetingWatcher(
                 MeetingStatus status = await meety.StatusAsync(MeetyClient.ReferenceOf(call.Id), ending.Token).ConfigureAwait(false);
                 switch (status.Presence)
                 {
-                    // One name, one meeting: another occurrence means that the call's own has ended.
                     case MeetingPresence.Absent:
-                    case MeetingPresence.Running when call.Occurrence is not null && status.Occurrence != call.Occurrence:
                         await calls.MeetingOverAsync(ownership, call.Id, ending.Token).ConfigureAwait(false);
+                        break;
+
+                    // One name, one meeting: another occurrence means that the call's own has ended.
+                    case MeetingPresence.Running when call.Occurrence is { } recorded && status.Occurrence != recorded:
+                        await calls.ReplacedMeetingAsync(ownership, call.Id, recorded, status.Occurrence!, ending.Token).ConfigureAwait(false);
                         break;
                     case MeetingPresence.Running:
                         await calls.PresenceSeenAsync(

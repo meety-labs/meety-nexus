@@ -17,6 +17,14 @@ public sealed class MeetyOptions
     /// <summary>A key of Meety's integration API.</summary>
     public string ApiKey { get; set; } = string.Empty;
 
+    /// <summary>The secret with which Meety signs its notifications. Empty: Nexus takes none, and reconciles only.</summary>
+    public string NotificationSecret { get; set; } = string.Empty;
+
+    /// <summary>The key id that Meety names with the signature; only notifications with it are taken.</summary>
+    public string NotificationKeyId { get; set; } = string.Empty;
+
+    internal bool TakesNotifications => NotificationSecret.Length > 0;
+
     internal Uri PublicAddress => new(PublicUrl);
 
     internal Uri ApiAddress => new(string.IsNullOrWhiteSpace(ApiUrl) ? PublicUrl : ApiUrl);
@@ -24,6 +32,8 @@ public sealed class MeetyOptions
 
 public sealed class MeetyOptionsValidator : IValidateOptions<MeetyOptions>
 {
+    private const int MinimumSecretLength = 32;
+
     public ValidateOptionsResult Validate(string? name, MeetyOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -46,6 +56,18 @@ public sealed class MeetyOptionsValidator : IValidateOptions<MeetyOptions>
         if (options.ApiKey.Length == 0 || options.ApiKey.Any(character => character is <= ' ' or > '~'))
         {
             failures.Add($"{MeetyOptions.SectionName}:{nameof(MeetyOptions.ApiKey)} must be a key of Meety's integration API.");
+        }
+
+        if (options.NotificationSecret.Length > 0
+            && (options.NotificationSecret.Length < MinimumSecretLength || options.NotificationSecret.Any(character => character is <= ' ' or > '~')))
+        {
+            failures.Add($"{MeetyOptions.SectionName}:{nameof(MeetyOptions.NotificationSecret)} must be Meety's notification secret, at least {MinimumSecretLength} characters, or empty.");
+        }
+
+        if (options.NotificationSecret.Length > 0 != options.NotificationKeyId.Length > 0
+            || options.NotificationKeyId.Length > 32 || !options.NotificationKeyId.All(char.IsAsciiLetterOrDigit))
+        {
+            failures.Add($"{MeetyOptions.SectionName}:{nameof(MeetyOptions.NotificationKeyId)} must be Meety's notification key id, 1 to 32 letters or digits, set together with the secret.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

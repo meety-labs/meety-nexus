@@ -30,6 +30,7 @@ public sealed class EntranceTests(PostgresServer postgres)
         "POST /api/v1/sign-in/email",
         "POST /api/v1/invitations/check",
         "POST /api/v1/accounts",
+        "POST /integration/meety/v1/notifications", // Meety's signature instead; refused without it.
         "any /health/live",
         "any /health/ready",
     ];

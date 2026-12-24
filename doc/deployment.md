@@ -193,6 +193,17 @@ Look at these lines in `.env`:
 
 You have no Traefik? See [Another reverse proxy](#another-reverse-proxy).
 
+**Calls end sooner** when Meety tells Nexus about its meetings. Optional; otherwise Nexus notices within 2 minutes.
+In Meety's `.env`, with LiveKit's webhooks on there:
+
+```bash
+MEETY_INTEGRATION_NOTIFICATION_URL=https://nexus.your-domain.org/integration/meety/v1/notifications
+MEETY_INTEGRATION_NOTIFICATION_SECRET=<openssl rand -hex 32>
+MEETY_INTEGRATION_NOTIFICATION_KEY_ID=1
+```
+
+and the same secret and key id in `NEXUS_MEETY_NOTIFICATION_SECRET` and `NEXUS_MEETY_NOTIFICATION_KEY_ID` here.
+
 **Can Nexus reach Meety?** It uses the public address. Some routers do not let a
 server use its own public address. Then name an address inside:
 

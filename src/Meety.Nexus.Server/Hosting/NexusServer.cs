@@ -217,6 +217,7 @@ public static partial class NexusServer
         app.MapDiagnosticsEndpoints();
         app.MapDiscoveryEndpoints();
         app.MapClientApi();
+        app.MapMeetyNotifications();
         app.MapAdminEndpoints();
         return app;
     }

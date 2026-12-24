@@ -370,7 +370,7 @@ a call.
 
 **When the meeting is over, so is the call.** People forget to hang up, and would
 stay "in a call". So Nexus asks Meety about the meeting of every `ready` call,
-every 30 seconds, one after the other, under the call's name:
+every 2 minutes, one after the other, under the call's name:
 
 ```mermaid
 flowchart LR
@@ -378,8 +378,8 @@ flowchart LR
     A -- "running, its occurrence" --> K[The call goes on]
     A -- "absent, or another occurrence" --> E["The call ends: ended"]
     A -- "Anything else, or none" --> K
-    K -- "after 30 s" --> Q
-    K -- "after 2 h" --> E
+    K -- "after 2 min, or a notification" --> Q
+    K -- "after 4 h" --> E
 ```
 
 - **Only a clear answer ends a call.** If Meety is away or busy, people may well be talking. Nexus writes one warning and asks again.
@@ -390,6 +390,14 @@ flowchart LR
   saw it, and a party that joined and left between two readings counts as not having joined.
 - **Meety decides when a meeting is over:** 2 minutes after it was created if nobody came, or soon after the last person has left. Asking does not keep a meeting alive.
 - **Hanging up stays the quick way,** and the only one that ends the call while somebody is still in the meeting.
+- **Notifications make it quicker.** With a notification secret, Meety sends signed notifications to
+  `/integration/meety/v1/notifications` at the address for users. `meeting.ended` for the call's own occurrence ends the
+  call at once; someone who comes or goes leads to a reading of that meeting. They are hints: a lost one changes nothing
+  but the time, an unsigned, older than 5 minutes or repeated one changes nothing at all.
+- **What no call needs is ended.** Every 2 minutes Nexus also reads Meety's list of its meetings. A `call:` meeting is
+  ended when its call is over, or when there is no such call and the meeting is older than 5 minutes, for example
+  after a backup was restored. A listing can be old by the time it is read: a call with another occurrence is decided
+  by the meeting's status, and every decision is made under the call's lock. Other meetings are never touched.
 
 ## Events
 

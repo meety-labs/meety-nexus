@@ -106,5 +106,27 @@ public sealed class MeetingLinksTests
         Assert.DoesNotContain("secret", result.FailureMessage, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("0123456789abcdef0123456789abcdef", "1", true)]
+    [InlineData("0123456789abcdef0123456789abcdef", "", false)]
+    [InlineData("", "1", false)]
+    [InlineData("0123456789abcdef0123456789abcde", "1", false)]
+    [InlineData("0123456789abcdef 123456789abcdef", "1", false)]
+    [InlineData("0123456789abcdef0123456789abcdef", "k-1", false)]
+    [InlineData("0123456789abcdef0123456789abcdef", "123456789012345678901234567890123", false)]
+    public void Settings_NotificationSecret_ComesWithAKeyId(string secret, string keyId, bool valid)
+    {
+        ValidateOptionsResult result = Validate(new MeetyOptions
+        {
+            PublicUrl = "https://meet.test",
+            ApiKey = "key",
+            NotificationSecret = secret,
+            NotificationKeyId = keyId,
+        });
+        Assert.Equal(valid, result.Succeeded);
+        Assert.DoesNotContain("0123456789", result.FailureMessage ?? string.Empty, StringComparison.Ordinal);
+    }
+
     private static ValidateOptionsResult Validate(MeetyOptions options) => new MeetyOptionsValidator().Validate(null, options);
 }

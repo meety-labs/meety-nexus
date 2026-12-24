@@ -5,6 +5,13 @@ services:
   nexus:
     environment:
       Nexus__Meety__ApiUrl: http://${COMPOSE_PROJECT_NAME:-meety-nexus}-meety:8080
+      # Meety tells Nexus at once when a meeting ends or someone comes or goes.
+      Nexus__Meety__NotificationSecret: ${NEXUS_MEETY_NOTIFICATION_SECRET:?set NEXUS_MEETY_NOTIFICATION_SECRET in .env (at least 32 characters)}
+      Nexus__Meety__NotificationKeyId: "1"
+    networks:
+      internal:
+        aliases: ["${COMPOSE_PROJECT_NAME:-meety-nexus}-nexus"]
+      edge:
 
   meety:
     image: ${MEETY_IMAGE:-registry.digixoil.se/meety:feature-meeting-sync}
@@ -19,6 +26,11 @@ services:
       # Nexus is one integration of Meety, with its own id and key.
       Meety__Integrations__0__Id: nexus
       Meety__Integrations__0__Keys__0: ${NEXUS_MEETY_API_KEY:?set NEXUS_MEETY_API_KEY in .env (at least 32 characters)}
+      Meety__Integrations__0__NotificationUrl: http://${COMPOSE_PROJECT_NAME:-meety-nexus}-nexus:8090/integration/meety/v1/notifications
+      Meety__Integrations__0__NotificationSecret: ${NEXUS_MEETY_NOTIFICATION_SECRET:?set NEXUS_MEETY_NOTIFICATION_SECRET in .env (at least 32 characters)}
+      Meety__Integrations__0__NotificationKeyId: "1"
+      # The notifications come from LiveKit's events, which LiveKit sends to Meety inside the installation.
+      Meety__Observability__LiveKitWebhooks: "true"
       # Meety needs a value here. Without a proxy: only itself.
       Meety__Proxy__TrustedNetworks__0: ${NEXUS_TRUSTED_PROXY_NETWORK:-127.0.0.0/8}
       Meety__DataProtection__KeysPath: /data/keys
@@ -68,6 +80,9 @@ services:
           udp_port: ${MEETY_RTC_UDP_PORT:-7882}
           use_external_ip: ${MEETY_RTC_USE_EXTERNAL_IP:-false}
           node_ip: "${MEETY_RTC_NODE_IP:-}"
+        webhook:
+          api_key: "${MEETY_LIVEKIT_API_KEY:?set MEETY_LIVEKIT_API_KEY in .env}"
+          urls: ["http://${COMPOSE_PROJECT_NAME:-meety-nexus}-meety:8080/system/livekit/webhook"]
         room:
           auto_create: false
           empty_timeout: 300

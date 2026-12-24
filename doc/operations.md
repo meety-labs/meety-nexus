@@ -255,7 +255,7 @@ If somebody may have had a copy of **the server, the database or `.env`**:
    and `./nexus admin reset <name>` for the others.
 4. **Change the secrets in `.env`:** [the password of the
    database](#change-the-password-of-the-database), and the key of Meety's
-   integration API, in Meety and here. If LiveKit belongs to this
+   integration API and the notification secret, in Meety and here. If LiveKit belongs to this
    installation, also `MEETY_LIVEKIT_API_SECRET`. With notifications, also
    `NEXUS_WEB_PUSH_PRIVATE_KEY`: browsers subscribe again when their users open Nexus. Then
    `docker compose up -d --wait` and `./verify.sh`.
