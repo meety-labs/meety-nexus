@@ -14,7 +14,7 @@ fail() { echo "FAIL  $1"; failed=1; }
 # The configuration of a preset whose secrets are set. The environment wins over the file.
 rendered() {
   value=placeholder-0123456789-0123456789-0123
-  NEXUS_DATABASE_PASSWORD="$value" NEXUS_MEETY_API_KEY="$value" MEETY_LIVEKIT_API_SECRET="$value" \
+  NEXUS_DATABASE_PASSWORD="$value" NEXUS_MEETY_API_KEY="$value" NEXUS_MEETY_NOTIFICATION_SECRET="$value" MEETY_LIVEKIT_API_SECRET="$value" \
     docker compose --env-file "$1" config
 }
 

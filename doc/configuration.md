@@ -199,8 +199,14 @@ services:
 | `Nexus:Email:CodeMinutes` | `10` | How long a code from a mail is valid |
 | `Nexus:Email:MailsPerHour` | `6` | Mails with codes to one address, whoever asks for them |
 | `Nexus:Pictures:Gravatar` | `false` | Users can take over their picture from gravatar.com |
+| `Nexus:Notifications:WebPush:Enabled` | `false` | Closed browsers can be woken for calls (`NEXUS_WEB_PUSH`) |
+| `Nexus:Notifications:WebPush:PrivateKey` 🔑 | Required when enabled | The P-256 key that signs the wakes (`NEXUS_WEB_PUSH_PRIVATE_KEY`) |
+| `Nexus:Notifications:WebPush:Subject` | `Nexus:PublicBaseUrl` | Where the push services can reach you (`NEXUS_WEB_PUSH_SUBJECT`) |
+| `Nexus:Notifications:WebPush:Hosts:0`, `:1`, … | The services of Chrome, Edge, Firefox and Safari | The only push services that Nexus sends to; `*.` stands for any subdomain |
 | `Nexus:Meetings:OnRequest` | `true` | Users can create meetings without a call |
 | `Nexus:Meetings:PerHour` | `20` | Meetings that a user can create |
+| `Nexus:Meetings:InviteOthers` | `false` | Users can mail a meeting's link to addresses other than their own (`NEXUS_INVITATIONS`) |
+| `Nexus:Meetings:InvitationsPerDay` | `50` | Such mails per user in 24 hours (`NEXUS_INVITATIONS_PER_DAY`) |
 | `Nexus:Messages:Enabled` | `true` | Users can write to each other in private conversations |
 | `Nexus:Messages:MaxMembers` | `100` | Members of a group, the creator included. 2 to 1000 |
 | `Nexus:Messages:MessagesPerMinute` | `60` | Messages that a user can send |
@@ -214,6 +220,7 @@ services:
 | `Nexus:Attachments:QuarantineDays` | `30` | What is set aside is deleted after so many days |
 | `Nexus:Attachments:VerifyDays` | `7` | Every file is checked in the store within so many days |
 | `Nexus:Attachments:UploadsPerMinute` | `30` | Uploads that a user can begin |
+| `Nexus:Files:Store` | `Folder` | Where the bytes of files are kept; `Folder` is the only kind so far |
 | `Nexus:Files:Folder` | `/var/lib/nexus/files` | Where the bytes of files are kept. An absolute path, on a volume of its own |
 | `Nexus:Files:MinFreeBytes` | `2000000000` | Uploads stop when less than this would stay free on the volume |
 | `Nexus:Files:MinFreePercent` | `5` | The same, as a share of the volume; the larger of the two counts |

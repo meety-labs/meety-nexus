@@ -147,6 +147,22 @@ kubectl -n meety-nexus port-forward svc/meety-nexus 8091:8091
 
 ## Meety in the same cluster
 
+Nexus 0.5 needs Meety 0.5, with Nexus as one of its integrations. In Meety's configuration, with the addresses of
+your installation:
+
+```properties
+Meety__Integrations__0__Id=nexus
+Meety__Integrations__0__Keys__0=<meety-api-key of secrets.properties>
+# Back to Nexus after a meeting; without it Meety's page closes, and Nexus writes a warning.
+Meety__Integrations__0__ReturnOrigins__0=https://nexus.example.com
+# Optional: calls end sooner. Needs LiveKit's webhooks in Meety (Meety__Observability__LiveKitWebhooks=true).
+Meety__Integrations__0__NotificationUrl=https://nexus.example.com/integration/meety/v1/notifications
+Meety__Integrations__0__NotificationSecret=<meety-notification-secret of secrets.properties>
+Meety__Integrations__0__NotificationKeyId=1
+```
+
+The notifications go through Nexus's public address: its pods let only the ingress controller in.
+
 Planned meetings need a signing secret in Meety (`Meety__Scheduling__SigningSecret` there); without it, users get
 meetings for now only.
 
