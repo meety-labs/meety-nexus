@@ -1166,8 +1166,9 @@ These times are part of the protocol, not settings of the server.
   leads to the address of Meety.
 - **After `503` the call is still `ready`.** Ask again after `Retry-After`.
 - **Every device of the two users gets it,** also one that did not take the call (Join here). While
-  the user is in the meeting from another device already, `alsoElsewhere` is `true` and the link
-  enters with camera, microphone and sound off: say "You are also in this call on another device."
+  the user is in the meeting already, `alsoElsewhere` is `true` and the link enters with camera,
+  microphone and sound off: say "You are also in this call on another device." That holds for the
+  device that took the call too, and for a reload just after leaving, until Nexus sees the user gone.
 - **Leaving** is Meety's: it ends this connection only. **Ending the call** (`hang-up`) ends the
   call and its meeting for both, and makes both free for the next one.
 

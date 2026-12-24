@@ -251,14 +251,15 @@ public sealed partial class CallService(
                 return (new CallResult(CallOutcome.UnknownCall), null);
             }
 
-            // Every device of a party may enter: the one of the call, and others of the same user.
+            // Every device of a party may enter: the one of the call, and others of the same user. While the party is in the
+            // meeting, any further connection is additional, also from the device of the call: the user may still be in it
+            // on the phone, and two open microphones feed back. A reload while Nexus still sees the party enters muted too.
             CallOutcome outcome = call.State is not CallState.Ready ? CallOutcome.Refused : CallOutcome.Done;
             bool caller = call.CallerId == me;
             MeetingEntry? entry = outcome is CallOutcome.Done
                 ? new MeetingEntry(
                     call.Type, caller ? CallRole.Caller : CallRole.Recipient,
-                    (caller ? call.CallingDeviceId : call.AcceptingDeviceId) != device.DeviceId
-                        && new PartyPresence(caller ? call.CallerJoined : call.RecipientJoined, caller ? call.CallerAbsentSince : call.RecipientAbsentSince).IsHere)
+                    new PartyPresence(caller ? call.CallerJoined : call.RecipientJoined, caller ? call.CallerAbsentSince : call.RecipientAbsentSince).IsHere)
                 : null;
             if (entry is { Role: CallRole.Caller } && admitted is not null)
             {
@@ -840,5 +841,5 @@ public sealed partial class CallService(
 /// <summary>A device may enter the meeting of its call.</summary>
 /// <param name="Type">The call's type.</param>
 /// <param name="Role">The device user's side.</param>
-/// <param name="Additional">Another device of the party is in the meeting already, as far as Nexus has seen.</param>
+/// <param name="Additional">The party is in the meeting already, as far as Nexus has seen, from whichever device.</param>
 internal sealed record MeetingEntry(CallType Type, CallRole Role, bool Additional);

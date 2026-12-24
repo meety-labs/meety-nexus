@@ -16,6 +16,8 @@ All notable changes are recorded here. The format follows
 - Replies in a thread whose message the user cleared, or that came before the user joined, no longer appear in
   `changes`, in the news of a device or in push notifications. Repeating a send that was cleared since answers
   `message-not-found` instead of the cleared text, and still sends nothing twice.
+- The device that took a call no longer comes back into its meeting with microphone and sound on while the user is
+  still in it on another device: every entry while the user is present starts with everything off.
 - A direct conversation whose other person was removed is read-only for edits and reactions too
   (`409 person-removed`), as for new messages. Deleting an own message still works.
 

@@ -36,9 +36,14 @@ public sealed class JoinFromDevicesTests(PostgresServer postgres) : IAsyncLifeti
         Assert.Contains(_meety.CredentialRequests, admission => admission.Contains(
             "\"participant\":\"recipient\",\"displayName\":\"Bob Berg\",\"camera\":false,\"microphone\":false,\"sound\":false,\"joinDirectly\":true", StringComparison.Ordinal));
 
-        // The device of the call keeps the call type's devices when it comes back.
+        // The device of the call coming back while Bob is still in the meeting elsewhere: everything off as well.
         Accounts.Answer own = await scene.Bob.ActAsync(call, "join");
-        Assert.False(own.Body.GetProperty("alsoElsewhere").GetBoolean());
+        Assert.True(own.Body.GetProperty("alsoElsewhere").GetBoolean());
+        Assert.Contains("\"microphone\":false,\"sound\":false", _meety.CredentialRequests.Last(), StringComparison.Ordinal);
+
+        // Once Bob has left the meeting, the next entry is the first again, with the call type's devices.
+        _meety.Present(call, "caller");
+        await scene.Server.UntilAsync(async () => !(await scene.Bob.ActAsync(call, "join")).Body.GetProperty("alsoElsewhere").GetBoolean());
         Assert.Contains("\"microphone\":true,\"sound\":true", _meety.CredentialRequests.Last(), StringComparison.Ordinal);
         Assert.Equal("ready", await scene.Alice.StateAsync(call));
     }
