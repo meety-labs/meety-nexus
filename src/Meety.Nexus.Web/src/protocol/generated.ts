@@ -263,6 +263,8 @@ export interface CreateConversationRequest {
   history?: null | HistoryRule;
 }
 
+export type Departure = 'close' | 'return' | 'closeOrReturn';
+
 export interface DeviceAnswer {
   id: string;
   name: string;
@@ -285,6 +287,13 @@ export interface EditRequest {
   attachments?: null | string[];
   /** The `contentRevision` of the message that the edit began from. Required; if the message has changed since, the edit is refused with `edit-conflict` and the message as it is now. */
   expectedContentRevision?: null | number;
+}
+
+export interface ElsewhereAnswer {
+  /** A personal link for another browser, to show as text and QR code. Whoever has it can join as the user while it is valid; keep it only in memory, and hide it when it expires. */
+  url: string;
+  /** The time to enter with it. */
+  expiresInSeconds: number;
 }
 
 export interface EmailRequest {
@@ -348,6 +357,14 @@ export interface InvitationRequest {
 export interface JoinAnswer {
   /** The link to the meeting. Whoever has it can enter the meeting, so it is kept only in memory. */
   url: string;
+  /** The user is in this call on another device already: the link enters with camera, microphone and sound off. Say so. */
+  alsoElsewhere?: boolean;
+}
+
+export interface JoinRequest {
+  /** What Meety's page does when the person leaves: `close` (default; a window of the client's
+    own), `return` to the web client (an installed web app), or `closeOrReturn` (a browser tab). */
+  onLeave?: null | Departure;
 }
 
 export type JsonElement = unknown;

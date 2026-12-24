@@ -27,6 +27,7 @@ export type { WakeState } from './wakes';
 export {
   ApiError,
   isOver,
+  type ActionResult,
   type Attachment,
   type AttachmentLimits,
   type Call,
@@ -35,6 +36,8 @@ export {
   type ChatMessage,
   type Contact,
   type ConversationDetails,
+  type Departure,
+  type ElsewhereLink,
   type ConversationSummary,
   type HistoryRule,
   type Member,

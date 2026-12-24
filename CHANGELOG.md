@@ -30,6 +30,15 @@ of `calls`; calls that are `ready` during it end at the next check. With `compos
   meeting ends its call at once, and someone who comes or goes is noticed soon. `compose.meety.yaml` switches them on
   and needs `NEXUS_MEETY_NOTIFICATION_SECRET`. The meetings of ready calls are read every 2 minutes instead of 30 s.
 - Meetings that no call needs any more are ended, also after a backup was restored.
+- Every device of the two users may join a ready call (Join here), not only the two of the call; `409
+  on-another-device` is gone. While the user is in the meeting from another device, `join` says `alsoElsewhere` and
+  the link enters with camera, microphone and sound off.
+- `POST /calls/{id}/join-elsewhere`: a personal link for a browser without Nexus, valid for 5 minutes, shown by the
+  web client as text and QR code (Join from another device).
+- `join` takes `onLeave` (`close`, `return`, `closeOrReturn`): Meety's page goes back to the web client after
+  leaving. Meety needs the web client among its return origins (`MEETY_INTEGRATION_RETURN_ORIGIN` there;
+  `compose.meety.yaml` sets it); otherwise the page closes and Nexus writes a warning.
+- The web client says "End call" instead of "Hang up".
 
 ## [0.5.0] - 2026-12-23
 

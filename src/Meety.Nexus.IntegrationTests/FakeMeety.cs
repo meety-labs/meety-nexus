@@ -50,6 +50,9 @@ internal sealed class FakeMeety : IAsyncDisposable
 
     public const string AnyOccurrence = "o_any";
 
+    /// <summary>As if the web client were not among the integration's return origins.</summary>
+    public bool RefuseReturns { get; set; }
+
     /// <summary>When the listing says a meeting was created; without an entry, long ago.</summary>
     public ConcurrentDictionary<string, DateTimeOffset> CreatedAt { get; } = new(StringComparer.Ordinal);
 
@@ -249,8 +252,15 @@ internal sealed class FakeMeety : IAsyncDisposable
             return;
         }
 
-        int number = Interlocked.Increment(ref _admitted);
         string body = context.Items["body"] as string ?? string.Empty;
+        if (RefuseReturns && Read(body, "returnUrl") is not null)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { type = "urn:meety:invalid-admission", field = "returnUrl" });
+            return;
+        }
+
+        int number = Interlocked.Increment(ref _admitted);
         string participant = ParticipantOf(Read(body, "participant") ?? "anybody");
         if (Read(body, "deliver") == "credentials")
         {

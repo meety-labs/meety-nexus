@@ -13,6 +13,7 @@ import {
   ZoomScope,
 } from '@meety-labs/ui';
 import { isOver, type Call, type Client, type ClientState } from '../app';
+import { AnotherDevice } from './AnotherDevice';
 import { CallPanel } from './CallCard';
 import type { Shown } from './Contacts';
 import { pictureAddress } from './contactView';
@@ -164,7 +165,7 @@ function Workspace({
   extraSettings?: ReactNode;
 }) {
   const { offeredCode, user, own, connected, newVersion, call, doubtful, link, history } = state;
-  const { conversations } = state;
+  const { conversations, alsoElsewhere, joinsHere } = state;
   useEffect(() => client.watchOwn(), [client]);
   const messagesOn = !!own?.features.messages;
   // The unread messages count also on the other pages.
@@ -204,6 +205,16 @@ function Workspace({
         rings={calling && !!ringing?.sound && !soundBlocked && silenced !== call.id}
         floating={floating}
         meeting={<MeetingLink link={link} />}
+        alsoElsewhere={alsoElsewhere}
+        joinsHere={joinsHere === call.id}
+        onJoinHere={() => client.joinHere(call.id)}
+        anotherDevice={
+          <AnotherDevice
+            key={call.id}
+            ask={() => client.linkForAnotherDevice(call.id)}
+            copy={client.copy}
+          />
+        }
         controls={controls}
       />
     );

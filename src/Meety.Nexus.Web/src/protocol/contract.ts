@@ -149,6 +149,17 @@ export const isPictureVersion = (value: unknown): value is { picture: string } =
 export const isLink = (value: unknown): value is { url: string } =>
   isObject(value) && typeof value.url === 'string' && /^https?:\/\//.test(value.url);
 
+/** A link to the meeting of a call for this device. */
+export const isJoinLink = (value: unknown): value is { url: string; alsoElsewhere?: boolean } =>
+  isLink(value) &&
+  ['undefined', 'boolean'].includes(typeof (value as { alsoElsewhere?: unknown }).alsoElsewhere);
+
+/** A personal link for another browser. */
+export const isElsewhereLink = (
+  value: unknown,
+): value is { url: string; expiresInSeconds: number } =>
+  isLink(value) && isCounter((value as { expiresInSeconds?: unknown }).expiresInSeconds);
+
 export function isMeeting(value: unknown): value is Meeting {
   if (!isLink(value)) {
     return false;

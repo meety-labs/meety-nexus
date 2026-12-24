@@ -28,7 +28,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
     public ValueTask DisposeAsync() => _meety.DisposeAsync();
 
     [Fact]
-    public async Task AcceptedCall_GetsOneMeeting_AndOnlyTheTwoDevicesGetIn()
+    public async Task AcceptedCall_GetsOneMeeting_AndOnlyTheTwoUsersGetIn()
     {
         await using Scene scene = await SceneAsync();
         Device phone = await scene.SecondDeviceAsync("bob", scene.Bob);
@@ -38,7 +38,8 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         await UntilAsync(scene, id, "ready");
 
         HashSet<string> links = [];
-        foreach (Device device in (Device[])[scene.Alice, scene.Bob, scene.Alice])
+        // Every device of the two, also one that did not take the call.
+        foreach (Device device in (Device[])[scene.Alice, scene.Bob, scene.Alice, phone])
         {
             Accounts.Answer joined = await device.ActAsync(id, "join");
             Assert.Equal(HttpStatusCode.OK, joined.Status);
@@ -48,8 +49,6 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
             Assert.True(joined.Headers.CacheControl?.NoStore);
         }
 
-        Accounts.Answer elsewhere = await phone.ActAsync(id, "join");
-        Assert.Equal((HttpStatusCode.Conflict, Problems.OnAnotherDevice), (elsewhere.Status, elsewhere.Type));
         Accounts.Answer stranger = await scene.Carol.ActAsync(id, "join");
         Assert.Equal((HttpStatusCode.NotFound, Problems.CallNotFound), (stranger.Status, stranger.Type));
 
@@ -63,7 +62,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
             """, created, StringComparison.Ordinal);
 
         // Nobody's camera goes on in an audio call.
-        Assert.Equal(3, _meety.CredentialRequests.Count);
+        Assert.Equal(4, _meety.CredentialRequests.Count);
         Assert.All(_meety.CredentialRequests, admission =>
         {
             Assert.StartsWith($"POST /integration/v1/meetings/{reference}/admissions Bearer {FakeMeety.Key} [", admission, StringComparison.Ordinal);
@@ -462,7 +461,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], both.Select(answer => answer.Status).Order());
         await UntilAsync(scene, id, "ready");
         Accounts.Answer[] joined = [await scene.Bob.ActAsync(id, "join"), await phone.ActAsync(id, "join")];
-        Assert.Equal(both.Select(answer => answer.Status), joined.Select(answer => answer.Status)); // Whoever accepted.
+        Assert.All(joined, answer => Assert.Equal(HttpStatusCode.OK, answer.Status)); // Both are Bob's.
         await Task.Delay(1200, Cancelled);
         Assert.Single(_meety.Requests);
     }

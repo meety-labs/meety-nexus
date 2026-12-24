@@ -29,6 +29,8 @@ services:
       Meety__Integrations__0__NotificationUrl: http://${COMPOSE_PROJECT_NAME:-meety-nexus}-nexus:8090/integration/meety/v1/notifications
       Meety__Integrations__0__NotificationSecret: ${NEXUS_MEETY_NOTIFICATION_SECRET:?set NEXUS_MEETY_NOTIFICATION_SECRET in .env (at least 32 characters)}
       Meety__Integrations__0__NotificationKeyId: "1"
+      # After leaving a meeting, Meety's page may go back to the web client of Nexus.
+      Meety__Integrations__0__ReturnOrigins__0: ${NEXUS_URL:?set NEXUS_URL in .env}
       # The notifications come from LiveKit's events, which LiveKit sends to Meety inside the installation.
       Meety__Observability__LiveKitWebhooks: "true"
       # Meety needs a value here. Without a proxy: only itself.

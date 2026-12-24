@@ -13,7 +13,8 @@ import {
   isIdentity,
   isIdText,
   isInvitation,
-  isLink,
+  isElsewhereLink,
+  isJoinLink,
   isListOf,
   isMeeting,
   isMessageChanges,
@@ -41,6 +42,7 @@ import type {
   ChangeMemberRequest,
   CreateConversationRequest,
   EditRequest,
+  JoinRequest,
   ReactRequest,
   ClearRequest,
   ReadRequest,
@@ -60,7 +62,10 @@ import type {
   Contact,
   ConversationDetails,
   ConversationPage,
+  Departure,
+  ElsewhereLink,
   HistoryRule,
+  JoinLink,
   MemberRole,
   MessageChanges,
   MessagePage,
@@ -651,11 +656,37 @@ export class Api {
     return this.#action(`/calls/${encodeURIComponent(id)}/${action}`, { signal });
   }
 
-  /** The link to the meeting, or what is true now if there is none. Whoever has the link can enter
-   * the meeting, so keep it only in memory. */
-  async join(id: string, signal?: AbortSignal): Promise<string | ActionResult> {
-    const answer = await this.#json('POST', `/calls/${encodeURIComponent(id)}/join`, { signal });
-    return answer.refused === null ? valid(answer.body, isLink).url : toResult(answer);
+  /** The link to the meeting for this device, or what is true now if there is none. Whoever has the
+   * link can enter the meeting, so keep it only in memory.
+   * @param onLeave What Meety's page does when the person leaves; without it, it closes. */
+  async join(
+    id: string,
+    onLeave?: Departure,
+    signal?: AbortSignal,
+  ): Promise<JoinLink | ActionResult> {
+    const content: JoinRequest | undefined = onLeave ? { onLeave } : undefined;
+    const answer = await this.#json('POST', `/calls/${encodeURIComponent(id)}/join`, {
+      content,
+      signal,
+    });
+    if (answer.refused !== null) {
+      return toResult(answer);
+    }
+    const { url, alsoElsewhere } = valid(answer.body, isJoinLink);
+    return { url, alsoElsewhere: alsoElsewhere ?? false };
+  }
+
+  /** A personal link for another browser, which needs no Nexus, or what is true now if there is none.
+   * Anyone with it can join as the user while it is valid: show it on request only. */
+  async joinElsewhere(id: string, signal?: AbortSignal): Promise<ElsewhereLink | ActionResult> {
+    const answer = await this.#json('POST', `/calls/${encodeURIComponent(id)}/join-elsewhere`, {
+      signal,
+    });
+    if (answer.refused !== null) {
+      return toResult(answer);
+    }
+    const { url, expiresInSeconds } = valid(answer.body, isElsewhereLink);
+    return { url, expiresInSeconds };
   }
 
   /** The stream stays open until `signal` ends it.

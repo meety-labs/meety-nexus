@@ -43,7 +43,6 @@ public static class Problems
     public const string CallNotFound = Prefix + "call-not-found";
     public const string CallMovedOn = Prefix + "call-moved-on";
     public const string InACall = Prefix + "in-a-call";
-    public const string OnAnotherDevice = Prefix + "on-another-device";
     public const string HistoryChanged = Prefix + "history-changed";
     public const string InvalidToken = Prefix + "invalid-token";
     public const string InvalidEmail = Prefix + "invalid-email";

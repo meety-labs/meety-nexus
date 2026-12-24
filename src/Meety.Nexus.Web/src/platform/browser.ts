@@ -43,6 +43,11 @@ export const browser: Platform = {
     return () => clearInterval(timer);
   },
   becomesMeeting: location.hash === meetingPage,
+  // An installed web app has no tab to close: it comes back to the call.
+  departure:
+    typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches
+      ? 'return'
+      : 'closeOrReturn',
   openMeetingPage: () => {
     const page = window.open(`/${meetingPage}`, '_blank');
     return () => page?.close();

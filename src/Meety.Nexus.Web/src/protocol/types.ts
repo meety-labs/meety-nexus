@@ -26,6 +26,8 @@ export type {
   CallType,
   ContactAnswer as Contact,
   ConversationKind,
+  Departure,
+  ElsewhereAnswer as ElsewhereLink,
   HistoryRule,
   MemberItem as Member,
   MemberRole,
@@ -44,6 +46,14 @@ export type {
 } from './generated';
 
 export type CallAction = 'ringing' | 'accept' | 'decline' | 'cancel' | 'hang-up';
+
+/** A link to the meeting for this device. */
+export interface JoinLink {
+  url: string;
+  /** The user is in the call on another device already; the link enters with camera, microphone
+   * and sound off. */
+  alsoElsewhere: boolean;
+}
 
 /** What the Client API sends about a call. */
 export type CallData = CallAnswer;

@@ -49,9 +49,20 @@ public static class CallEndpoints
     /// <param name="Call">The call the request was about, also if it is over.</param>
     public sealed record ActionAnswer(long Revision, long SettingsVersion, CallAnswer? Current, CallAnswer? Call);
 
+    /// <param name="OnLeave">What Meety's page does when the person leaves: <c>close</c> (default; a window of the client's
+    /// own), <c>return</c> to the web client (an installed web app), or <c>closeOrReturn</c> (a browser tab).</param>
+    public sealed record JoinRequest(Departure? OnLeave = null);
+
     /// <param name="Url">The link to the meeting. Whoever has it can enter the meeting, so it is kept
     /// only in memory.</param>
-    public sealed record JoinAnswer(string Url);
+    /// <param name="AlsoElsewhere">The user is in this call on another device already: the link enters with camera,
+    /// microphone and sound off. Say so.</param>
+    public sealed record JoinAnswer(string Url, bool AlsoElsewhere = false);
+
+    /// <param name="Url">A personal link for another browser, to show as text and QR code. Whoever has it can join as the
+    /// user while it is valid; keep it only in memory, and hide it when it expires.</param>
+    /// <param name="ExpiresInSeconds">The time to enter with it.</param>
+    public sealed record ElsewhereAnswer(string Url, int ExpiresInSeconds);
 
     /// <summary>For clients that show the conversation themselves, with one of LiveKit's SDKs.</summary>
     /// <param name="ServerUrl">Where the SDK connects to.</param>
@@ -117,11 +128,18 @@ public static class CallEndpoints
         api.MapGet("/calls/{id:guid}", FindAsync).WithName("OneCall").WithSummary("One call, also if it is over")
             .Produces<OneCallAnswer>().ProducesProblem(StatusCodes.Status404NotFound);
         api.MapPost("/calls/{id:guid}/join", JoinAsync).WithName("JoinMeeting").WithSummary("A link of this device's own to the meeting of a call that is ready")
-            .WithDescription("Each request is a new link and a connection of its own; open it right away, it can be used to enter for 15 minutes. "
-                + "After `503` the call is still `ready`: ask again.")
+            .WithDescription("For every device of the two users, also one that did not take the call. Each request is a new link and a connection "
+                + "of its own; open it right away, it can be used to enter for 15 minutes. After `503` the call is still `ready`: ask again.")
             .Produces<JoinAnswer>().ProducesProblem(StatusCodes.Status404NotFound)
             .Produces<RefusedAnswer>(StatusCodes.Status409Conflict, Problem)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        api.MapPost("/calls/{id:guid}/join-elsewhere", ElsewhereAsync).RequireRateLimiting(ClientLimits.MediaCredentials)
+            .WithName("JoinElsewhere").WithSummary("A personal link to the meeting for another browser, which needs no Nexus")
+            .WithDescription("The same user, a connection of its own, camera, microphone and sound off; valid to enter for 5 minutes. "
+                + "Anyone with the link can join as the user meanwhile: show it on request only. Not an invitation.")
+            .Produces<ElsewhereAnswer>().ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<RefusedAnswer>(StatusCodes.Status409Conflict, Problem)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         api.MapPost("/calls/{id:guid}/media-credentials", MediaCredentialsAsync).RequireRateLimiting(ClientLimits.MediaCredentials)
             .WithName("MediaCredentials").WithSummary("Enter the meeting of a call that is ready with a client of your own")
             .WithDescription("Instead of the link, under the same conditions. Ask right before entering: each request is a connection of its own. "
@@ -151,7 +169,7 @@ public static class CallEndpoints
         ("accept", CallAction.Accept, "Accept on this device"),
         ("decline", CallAction.Decline, "Decline for all devices"),
         ("cancel", CallAction.Cancel, "Cancel an own call"),
-        ("hang-up", CallAction.HangUp, "End the call, but not the meeting"),
+        ("hang-up", CallAction.HangUp, "End the call and its meeting, for both"),
     ];
 
     private static async Task<IResult> StartAsync(StartRequest request, CallService calls, TimeProvider time, HttpContext context) =>
@@ -189,11 +207,19 @@ public static class CallEndpoints
             ? TypedResults.Ok(new OneCallAnswer(call))
             : UnknownCall();
 
-    private static async Task<IResult> JoinAsync(Guid id, MeetingJoining joining, TimeProvider time, HttpContext context)
+    private static async Task<IResult> JoinAsync(Guid id, JoinRequest? request, MeetingJoining joining, TimeProvider time, HttpContext context)
     {
-        JoinOutcome joined = await joining.JoinAsync(context.Device(), id, context.RequestAborted).ConfigureAwait(false);
+        JoinOutcome joined = await joining.JoinAsync(context.Device(), id, request?.OnLeave ?? Departure.Close, context.RequestAborted).ConfigureAwait(false);
         return joined.Admission is null ? Answer(joined.Result, time)
-            : joined.Admission.Link is { } link ? TypedResults.Ok(new JoinAnswer(link))
+            : joined.Admission.Link is { } link ? TypedResults.Ok(new JoinAnswer(link, joined.Additional))
+            : NotAdmitted(joined.Admission, context, "Not available at the moment. Try again.");
+    }
+
+    private static async Task<IResult> ElsewhereAsync(Guid id, MeetingJoining joining, TimeProvider time, HttpContext context)
+    {
+        JoinOutcome joined = await joining.ElsewhereAsync(context.Device(), id, context.RequestAborted).ConfigureAwait(false);
+        return joined.Admission is null ? Answer(joined.Result, time)
+            : joined.Admission.Link is { } link ? TypedResults.Ok(new ElsewhereAnswer(link, (int)MeetingJoining.ElsewhereLifetime.TotalSeconds))
             : NotAdmitted(joined.Admission, context, "Not available at the moment. Try again.");
     }
 
@@ -227,7 +253,6 @@ public static class CallEndpoints
             CallOutcome.UnknownUser => Problems.Create(StatusCodes.Status404NotFound, Problems.UserNotFound, "There is no such user."),
             CallOutcome.Refused => Conflict(Problems.CallMovedOn, "The call has moved on."),
             CallOutcome.InACall => Conflict(Problems.InACall, "You are in a call."),
-            CallOutcome.OnAnotherDevice => Conflict(Problems.OnAnotherDevice, "Join on the device that has the call."),
             CallOutcome.HistoryChanged => Conflict(Problems.HistoryChanged, "There are newer calls. Fetch the history again."),
             CallOutcome.RequestIdReused => Conflict(Problems.RequestIdReused, "This request ID was used for another call."),
             _ => throw new InvalidOperationException($"No answer for {result.Outcome}."),

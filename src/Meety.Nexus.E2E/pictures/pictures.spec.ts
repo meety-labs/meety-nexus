@@ -210,7 +210,7 @@ test('Pictures', async ({ browser }) => {
   await expect(admin.getByRole('img', { name: 'QR code of the link' })).toBeVisible();
   await take(admin, 'admin-invitation');
 
-  await press(computer, 'Hang up');
+  await press(computer, 'End call');
   await press(computer, 'Close');
   await computer.getByRole('navigation').getByRole('button', { name: /^History/ }).click();
   await expect(computer.getByText('Bob Lindqvist').first()).toBeVisible();

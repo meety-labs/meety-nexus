@@ -124,9 +124,10 @@ test('finding and calling somebody, up to the meeting', async () => {
   expect(meeting).toHaveAttribute('href', link);
   expect(meeting).toHaveAttribute('target', '_blank');
   expect(meeting).toHaveAttribute('rel', 'noopener noreferrer');
-  expect(buttons()).toEqual(['Hang up']);
+  expect(buttons()).toEqual(['Join from another device', 'End call']);
+  expect(screen.queryByText('You are also in this call on another device.')).toBeNull();
 
-  await press('Hang up');
+  await press('End call');
   const ended = { ...call('1', 'ended', 5, null), ...mine };
   await answer({ revision: 6, current: null, call: ended });
   expect(card.getByRole('status')).toHaveTextContent('Call ended');
@@ -153,7 +154,7 @@ test('being called: shown first, then reported', async () => {
   const elsewhere = call('1', 'provisioning', 3);
   await answer({ type: 'urn:x', revision: 3, current: elsewhere, call: elsewhere }, 409);
   expect(screen.getByText('On another device')).toBeInTheDocument();
-  expect(buttons()).toEqual(['Hang up']);
+  expect(buttons()).toEqual(['End call']);
   expect(document.title).toBe('Meety Nexus');
 });
 
@@ -168,11 +169,34 @@ test('the page that becomes the meeting asks and reports nothing', async () => {
   expect(screen.getByText('Preparing the meeting…')).toBeInTheDocument();
 });
 
-test('a meeting on another device is not offered here', async () => {
+test('a meeting on another device is offered here only on request, and says so', async () => {
   await connect(call('1', 'ready', 4));
   expect(screen.getByText('On another device')).toBeInTheDocument();
   expect(screen.queryByText('Getting the link…')).toBeNull();
-  expect(buttons()).toEqual(['Hang up']);
+  expect(buttons()).toEqual(['Join here', 'Join from another device', 'End call']);
+
+  await press('Join here');
+  expect(server.requests.at(-1)?.path).toBe('/calls/1/join');
+  await answer({ url: 'https://meet.test/join#x', alsoElsewhere: true });
+  expect(screen.getByRole('link', { name: 'Open meeting' })).toHaveAttribute(
+    'href',
+    'https://meet.test/join#x',
+  );
+  expect(screen.getByText('You are also in this call on another device.')).toBeInTheDocument();
+  expect(buttons()).toEqual(['Join from another device', 'End call']);
+});
+
+test('a personal link for another device is shown on request, until it expires', async () => {
+  await connect(call('1', 'ready', 4));
+  await press('Join from another device');
+  expect(server.requests.at(-1)?.path).toBe('/calls/1/join-elsewhere');
+  await answer({ url: 'https://meet.test/join#personal', expiresInSeconds: 300 });
+  expect(screen.getByRole('img', { name: 'QR code of the link' })).toBeInTheDocument();
+  expect(
+    screen.getByText('Anyone with this link can join as you for 5 minutes.'),
+  ).toBeInTheDocument();
+  await wait(300_000);
+  expect(screen.queryByRole('img', { name: 'QR code of the link' })).toBeNull();
 });
 
 test('without a connection an incoming call goes after its time, and returns only as what it was', async () => {

@@ -80,7 +80,7 @@ test('The example client and a person in a browser talk, whoever calls', async (
   expect(await heard(meeting)).toBeGreaterThan(0.01);
 
   // The program learns from Nexus that the call is over, and leaves.
-  await press(page, 'Hang up');
+  await press(page, 'End call');
   expect(await answering.ended).toBe(0);
   expect(answering.said()).toMatch(/inside\n(.*\n)*ended: hungUp\nleft\n$/);
   await expect.poll(() => heard(meeting), { timeout: 20_000 }).toBeLessThan(0.001);

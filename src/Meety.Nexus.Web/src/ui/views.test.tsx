@@ -274,6 +274,6 @@ test('a call: the meeting comes from outside, actions go out', () => {
     />,
   );
   expect(screen.getByRole('link', { name: 'Join' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Hang up' }));
+  fireEvent.click(screen.getByRole('button', { name: 'End call' }));
   expect(controls.act).toHaveBeenCalledWith('1', 'hang-up');
 });

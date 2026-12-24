@@ -51,6 +51,10 @@ export interface ClientState {
   doubtful: boolean;
   /** To the meeting of a call that is ready on this device. It is a secret and stays in memory. */
   link: string | null;
+  /** The user is in the call on another device already; the link enters with everything off. */
+  alsoElsewhere: boolean;
+  /** The ready call that the user wants to join on this device too, though it is not the call's. */
+  joinsHere: string | null;
   history: HistoryState;
   /** Only where the server offers them; see `watchConversations` and `openConversation`. */
   conversations: ConversationsState;
@@ -86,6 +90,8 @@ const nobody: ClientState = {
   call: null,
   doubtful: false,
   link: null,
+  alsoElsewhere: false,
+  joinsHere: null,
   history: noHistory,
   conversations: noConversations,
   contacts: null,
@@ -381,6 +387,18 @@ export class Client {
 
   /** The link to a new meeting. Keep it only in memory. */
   createMeeting = (order?: MeetingOrder) => this.#api.createMeeting(order);
+
+  /** Joins a ready call on this device, also when another device of the user took it. */
+  joinHere = (id: string) => {
+    this.#update({ joinsHere: id }, this.#life.signal);
+    if (this.#session) {
+      this.#follow(this.#session, this.#life.signal);
+    }
+  };
+
+  /** A personal link for another browser, or what is true now if there is none. Anyone with it can
+   * join as the user while it is valid: show it on request only, and keep it only in memory. */
+  linkForAnotherDevice = (id: string) => this.#api.joinElsewhere(id, this.#life.signal);
 
   /** Keeps `online` up to date until the returned function is called. */
   watchOnline = () => this.#online.watch();
@@ -694,10 +712,18 @@ export class Client {
       this.#finish(() => this.#platform.leave());
       return;
     }
-    const joinable = call?.state === 'ready' && call.onThisDevice ? call.id : null;
+    const joinable =
+      call?.state === 'ready' && (call.onThisDevice || this.#state.joinsHere === call.id)
+        ? call.id
+        : null;
     const link = joinable === this.#joining ? this.#state.link : null;
+    const alsoElsewhere = link !== null && this.#state.alsoElsewhere;
+    const joinsHere = call?.state === 'ready' ? this.#state.joinsHere : null;
     this.#slept &&= !upToDate;
-    this.#update({ connected: connection === 'connected', call, link }, signal);
+    this.#update(
+      { connected: connection === 'connected', call, link, alsoElsewhere, joinsHere },
+      signal,
+    );
     if (connection === 'connected' && !this.#wasConnected) {
       void this.#freshness?.check(signal);
     }
@@ -851,11 +877,11 @@ export class Client {
         return;
       }
       // If the call has moved on instead, the event stream says so.
-      const answer = await this.#api.join(id, signal);
-      if (this.#joining === id && typeof answer === 'string') {
-        this.#update({ link: answer }, signal);
+      const answer = await this.#api.join(id, this.#platform.departure, signal);
+      if (this.#joining === id && 'url' in answer) {
+        this.#update({ link: answer.url, alsoElsewhere: answer.alsoElsewhere }, signal);
         if (this.becomesMeeting) {
-          this.#finish(() => this.#platform.enter(answer));
+          this.#finish(() => this.#platform.enter(answer.url));
         }
       }
     });

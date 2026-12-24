@@ -2308,7 +2308,7 @@
           "CallEndpoints"
         ],
         "summary": "A link of this device's own to the meeting of a call that is ready",
-        "description": "Each request is a new link and a connection of its own; open it right away, it can be used to enter for 15 minutes. After `503` the call is still `ready`: ask again.",
+        "description": "For every device of the two users, also one that did not take the call. Each request is a new link and a connection of its own; open it right away, it can be used to enter for 15 minutes. After `503` the call is still `ready`: ask again.",
         "operationId": "JoinMeeting",
         "parameters": [
           {
@@ -2321,6 +2321,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/JoinRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "503": {
             "description": "Service Unavailable",
@@ -2368,6 +2384,94 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/RefusedAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/calls/{id}/join-elsewhere": {
+      "post": {
+        "tags": [
+          "CallEndpoints"
+        ],
+        "summary": "A personal link to the meeting for another browser, which needs no Nexus",
+        "description": "The same user, a connection of its own, camera, microphone and sound off; valid to enter for 5 minutes. Anyone with the link can join as the user meanwhile: show it on request only. Not an invitation.",
+        "operationId": "JoinElsewhere",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsewhereAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedAnswer"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -2858,7 +2962,7 @@
         "tags": [
           "Meety.Nexus.IntegrationTests"
         ],
-        "summary": "End the call, but not the meeting",
+        "summary": "End the call and its meeting, for both",
         "operationId": "HangUp",
         "parameters": [
           {
@@ -6185,6 +6289,14 @@
           }
         }
       },
+      "Departure": {
+        "enum": [
+          "close",
+          "return",
+          "closeOrReturn"
+        ],
+        "type": "string"
+      },
       "DeviceAnswer": {
         "required": [
           "id",
@@ -6259,6 +6371,24 @@
             ],
             "description": "The `contentRevision` of the message that the edit began from. Required; if the message has changed since, the edit is refused with `edit-conflict` and the message as it is now.",
             "format": "int64"
+          }
+        }
+      },
+      "ElsewhereAnswer": {
+        "required": [
+          "url",
+          "expiresInSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A personal link for another browser, to show as text and QR code. Whoever has it can join as the user while it is valid; keep it only in memory, and hide it when it expires."
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "description": "The time to enter with it.",
+            "format": "int32"
           }
         }
       },
@@ -6430,6 +6560,27 @@
           "url": {
             "type": "string",
             "description": "The link to the meeting. Whoever has it can enter the meeting, so it is kept only in memory."
+          },
+          "alsoElsewhere": {
+            "type": "boolean",
+            "description": "The user is in this call on another device already: the link enters with camera, microphone and sound off. Say so.",
+            "default": false
+          }
+        }
+      },
+      "JoinRequest": {
+        "type": "object",
+        "properties": {
+          "onLeave": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "What Meety's page does when the person leaves: `close` (default; a window of the client's\n    own), `return` to the web client (an installed web app), or `closeOrReturn` (a browser tab).",
+                "$ref": "#/components/schemas/Departure"
+              }
+            ]
           }
         }
       },

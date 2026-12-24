@@ -204,6 +204,9 @@ MEETY_INTEGRATION_NOTIFICATION_KEY_ID=1
 
 and the same secret and key id in `NEXUS_MEETY_NOTIFICATION_SECRET` and `NEXUS_MEETY_NOTIFICATION_KEY_ID` here.
 
+**Back to Nexus after a meeting:** `MEETY_INTEGRATION_RETURN_ORIGIN=https://nexus.your-domain.org` in Meety's `.env`.
+Without it, Meety's page closes instead, and Nexus writes a warning.
+
 **Can Nexus reach Meety?** It uses the public address. Some routers do not let a
 server use its own public address. Then name an address inside:
 

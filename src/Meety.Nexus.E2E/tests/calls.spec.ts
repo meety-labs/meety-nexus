@@ -17,7 +17,7 @@ test('Two people call each other and are connected at once', async ({ browser })
 
   // A call that an interrupted run has left behind.
   const field = caller.getByLabel('Find people');
-  const left = caller.getByRole('button', { name: /^(Hang up|Cancel)$/ });
+  const left = caller.getByRole('button', { name: /^(End call|Cancel)$/ });
   await expect(field.or(left)).toBeVisible();
   if (await left.isVisible()) {
     await left.click();
@@ -92,10 +92,9 @@ test('Two people call each other and are connected at once', async ({ browser })
   await meetings[0].getByRole('button', { name: 'Microphone: on' }).press('Enter');
   await expect.poll(() => heard(meetings[1]), { timeout: 20_000 }).toBeLessThan(0.001);
 
-  // Hanging up ends the call, but not the meeting.
-  await press(caller, 'Hang up');
+  // Ending the call ends the meeting for both.
+  await press(caller, 'End call');
   await expect(card(recipient).getByRole('status')).toHaveText('Call ended');
-  expect(await heard(meetings[0])).toBeGreaterThan(0.01);
 
   // The browsers are known to Meety now: an audio call connects without any question.
   await Promise.all(meetings.map((meeting) => meeting.close()));
@@ -110,7 +109,7 @@ test('Two people call each other and are connected at once', async ({ browser })
     await expect(talk.getByRole('button', { name: 'Camera: off' })).toBeAttached();
     expect(await moving(talk)).toBe(0);
   }
-  await press(recipient, 'Hang up');
+  await press(recipient, 'End call');
   await expect(card(caller, 'Audio').getByRole('status')).toHaveText('Call ended');
 
   // Without a meeting the caller's second page closes by itself.

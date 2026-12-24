@@ -1019,7 +1019,7 @@ A call looks like this, wherever it appears:
 | `state` | See above. Treat an unknown one like "nothing to do" |
 | `otherUser` | The other person |
 | `secondsLeft` | Until the state ends by itself, counted from the request. `null` once the call is over |
-| `onThisDevice` | This device started or accepted the call, so it may join |
+| `onThisDevice` | This device started or accepted the call. Other devices of the user may join too (Join here) |
 | `failure` | Only with `failed`: `noFreeMeeting` or `unavailable` |
 | `endReason` | Only with `ended`: [why](#when-a-call-ends). `null` also for calls from before Nexus 0.4.0 |
 
@@ -1140,13 +1140,22 @@ These times are part of the protocol, not settings of the server.
 `POST /calls/{id}/join` gives a link of this device's own when the call is `ready`:
 
 ```json
-{ "url": "https://meet.example.com/join#CfDJ8…" }
+{ "url": "https://meet.example.com/join#CfDJ8…", "alsoElsewhere": false }
 ```
 
 - **Open it at once** in a browser or a web view that may use the microphone
   and the camera. It enters without Meety's page for choosing devices, and
-  can be used to enter for 15 minutes. Leaving closes the page where the
-  browser allows it.
+  can be used to enter for 15 minutes.
+- **Say where it opens,** with `{ "onLeave": … }`, so that leaving the meeting goes back the right way:
+
+  | Client | `onLeave` | Leaving |
+  |---|---|---|
+  | A window of its own, like Desktop's | `close` (default, also without a body) | The window closes |
+  | A tab of a browser | `closeOrReturn` | The tab closes, or goes back to the web client |
+  | An installed web app | `return` | Back to the web client |
+
+  Nexus names the web client of this server as the way back, never another address. Back there, the
+  client shows the call as Nexus says, and asks for a new link to enter again.
 - **Each request is a new link and a connection of its own.** The same link
   opened again (a reload) is the same connection. Ask again for a new one
   when it has expired.
@@ -1156,9 +1165,27 @@ These times are part of the protocol, not settings of the server.
 - **Change nothing in it** and expect nothing of its form, except that it
   leads to the address of Meety.
 - **After `503` the call is still `ready`.** Ask again after `Retry-After`.
-- **Only the two devices of the call get it:** the one that started and the one
-  that accepted. Others get `409 on-another-device`.
-- Hanging up in Nexus ends the call and its meeting, and makes both free for the next one.
+- **Every device of the two users gets it,** also one that did not take the call (Join here). While
+  the user is in the meeting from another device already, `alsoElsewhere` is `true` and the link
+  enters with camera, microphone and sound off: say "You are also in this call on another device."
+- **Leaving** is Meety's: it ends this connection only. **Ending the call** (`hang-up`) ends the
+  call and its meeting for both, and makes both free for the next one.
+
+### Join from another device
+
+`POST /calls/{id}/join-elsewhere` gives a personal link for a browser without Nexus, for example a
+phone for sound while a computer shares its screen:
+
+```json
+{ "url": "https://meet.example.com/join#CfDJ8…", "expiresInSeconds": 300 }
+```
+
+- It enters as the same user, a connection of its own, with camera, microphone and sound off, after
+  Meety's page for choosing devices. Leaving keeps the page open.
+- Show it as text and QR code, **on request only**, and hide it when it expires. Say what it is:
+  "Anyone with this link can join as you for 5 minutes." It is not an invitation.
+- Opened twice, it is one connection: the later use replaces the earlier. After expiry, the other
+  browser says to get a new link: make one on a Nexus device again.
 
 ### With a client of your own
 
@@ -1291,7 +1318,8 @@ are possible in many places and not repeated here; see [Problems](#problems).
 | `POST /calls/{id}/decline` | → the situation. For all devices | The same |
 | `POST /calls/{id}/cancel` | → the situation. Only the caller, until it is `ready` | The same |
 | `POST /calls/{id}/hang-up` | → the situation. Both, from `provisioning` on | The same |
-| `POST /calls/{id}/join` | → `url`, a link of this device's own. See [The meeting](#the-meeting) | `on-another-device`, `call-moved-on`, `call-not-found`; `busy`, `unavailable` |
+| `POST /calls/{id}/join` | `onLeave` (optional) → `url`, `alsoElsewhere`: a link of this device's own. See [The meeting](#the-meeting) | `call-moved-on`, `call-not-found`; `busy`, `unavailable` |
+| `POST /calls/{id}/join-elsewhere` | → `url`, `expiresInSeconds`: a personal link for another browser. See [Join from another device](#join-from-another-device) | The same; `429` |
 | `POST /calls/{id}/media-credentials` | → `serverUrl`, `accessToken`, `expiresInSeconds`. See [With a client of your own](#with-a-client-of-your-own) | The same; `busy`, `unavailable` |
 
 **`ringing` is a promise** to the caller that somebody can notice the call: it
@@ -1576,7 +1604,6 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `call-not-found` | 404 | There is none with this ID, or it belongs to others |
 | `call-moved-on` | 409 | Somebody was faster, or time was up. Look at `call` |
 | `in-a-call` | 409 | The own user is in another call. Look at `current` |
-| `on-another-device` | 409 | Another device of the user has the call |
 | `request-id-reused` | 409 | The ID belongs to a start or a message with other data. Choose a new one for each wish |
 | `provider-not-found` | 404 | The operator has not switched on this way of waking devices |
 | `invalid-registration` | 400 | The provider cannot use the registration |

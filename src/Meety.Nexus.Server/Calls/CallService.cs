@@ -31,9 +31,6 @@ public enum CallOutcome
     /// <summary>The request ID was used for something else.</summary>
     RequestIdReused,
 
-    /// <summary>Another device of the user has the call.</summary>
-    OnAnotherDevice,
-
     /// <summary>The history is not the one that the user has seen.</summary>
     HistoryChanged,
 }
@@ -239,12 +236,13 @@ public sealed partial class CallService(
     /// <param name="callId">The call.</param>
     /// <param name="admitted">Meety's id of this party after an admission: the meeting's status lists its connections under it.</param>
     /// <param name="cancellationToken">Counts until the change begins.</param>
-    /// <returns>With the call's type and the device user's role when it may.</returns>
-    internal Task<(CallResult Result, (CallType Type, CallRole Role)? Entry)> MeetingEntryAsync(
+    /// <returns>With the call's type and the device user's role when it may, and whether the party is in the meeting from
+    /// another of its devices already.</returns>
+    internal Task<(CallResult Result, MeetingEntry? Entry)> MeetingEntryAsync(
         SignedInDevice device, Guid callId, CancellationToken cancellationToken, string? admitted = null)
     {
         Guid me = device.User.Id;
-        return RunAsync<(CallResult, (CallType, CallRole)?)>([me], async work =>
+        return RunAsync<(CallResult, MeetingEntry?)>([me], async work =>
         {
             await work.Change.RequireSignedInAsync(device).ConfigureAwait(false);
             await CurrentAsync(work, me).ConfigureAwait(false);
@@ -253,15 +251,20 @@ public sealed partial class CallService(
                 return (new CallResult(CallOutcome.UnknownCall), null);
             }
 
-            CallOutcome outcome = call.State is not CallState.Ready ? CallOutcome.Refused
-                : (call.CallerId == me ? call.CallingDeviceId : call.AcceptingDeviceId) != device.DeviceId ? CallOutcome.OnAnotherDevice
-                : CallOutcome.Done;
-            (CallType, CallRole)? entry = outcome is CallOutcome.Done ? (call.Type, call.CallerId == me ? CallRole.Caller : CallRole.Recipient) : null;
-            if (entry is (_, CallRole.Caller) && admitted is not null)
+            // Every device of a party may enter: the one of the call, and others of the same user.
+            CallOutcome outcome = call.State is not CallState.Ready ? CallOutcome.Refused : CallOutcome.Done;
+            bool caller = call.CallerId == me;
+            MeetingEntry? entry = outcome is CallOutcome.Done
+                ? new MeetingEntry(
+                    call.Type, caller ? CallRole.Caller : CallRole.Recipient,
+                    (caller ? call.CallingDeviceId : call.AcceptingDeviceId) != device.DeviceId
+                        && new PartyPresence(caller ? call.CallerJoined : call.RecipientJoined, caller ? call.CallerAbsentSince : call.RecipientAbsentSince).IsHere)
+                : null;
+            if (entry is { Role: CallRole.Caller } && admitted is not null)
             {
                 call.CallerParticipant ??= admitted;
             }
-            else if (entry is (_, CallRole.Recipient) && admitted is not null)
+            else if (entry is { Role: CallRole.Recipient } && admitted is not null)
             {
                 call.RecipientParticipant ??= admitted;
             }
@@ -833,3 +836,9 @@ public sealed partial class CallService(
     [LoggerMessage(EventId = 3000, Level = LogLevel.Information, Message = "Call {CallId} is now {State}")]
     private static partial void CallChanged(ILogger logger, Guid callId, CallState state);
 }
+
+/// <summary>A device may enter the meeting of its call.</summary>
+/// <param name="Type">The call's type.</param>
+/// <param name="Role">The device user's side.</param>
+/// <param name="Additional">Another device of the party is in the meeting already, as far as Nexus has seen.</param>
+internal sealed record MeetingEntry(CallType Type, CallRole Role, bool Additional);

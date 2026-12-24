@@ -387,7 +387,16 @@ public sealed partial class MeetyClient : IDisposable
                     admission.ExpiresIn is { } expires ? (int)expires.TotalSeconds : null, admission.OnLeave, admission.ReturnUrl?.ToString());
             using HttpResponseMessage response = await SendAsync(HttpMethod.Post, $"/integration/v1/meetings/{Uri.EscapeDataString(id)}/admissions", body, limit.Token)
                 .ConfigureAwait(false);
-            answer = Admission(response.StatusCode, await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false), admission.Credentials);
+            string given = await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
+
+            // The way back is a comfort: without the web client among Meety's return origins, the page closes instead.
+            if (response.StatusCode is HttpStatusCode.BadRequest && admission.ReturnUrl is not null && Text(given, "field") is "returnUrl")
+            {
+                NoWayBack(_logger, admission.ReturnUrl.GetLeftPart(UriPartial.Authority));
+                return await AdmitAsync(id, admission with { OnLeave = LeaveAction.Close, ReturnUrl = null }, cancellationToken).ConfigureAwait(false);
+            }
+
+            answer = Admission(response.StatusCode, given, admission.Credentials);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -738,6 +747,10 @@ public sealed partial class MeetyClient : IDisposable
 
     [LoggerMessage(EventId = 4014, Level = LogLevel.Warning, Message = "Meety's operator allows less than Nexus asks for ({Field}); Meety's limit applies")]
     private static partial void BeyondLimit(ILogger logger, string field);
+
+    [LoggerMessage(EventId = 4015, Level = LogLevel.Warning,
+        Message = "Meety does not return to {Origin} after a meeting; its page closes instead. Add it to Meety:Integrations:N:ReturnOrigins there")]
+    private static partial void NoWayBack(ILogger logger, string origin);
 
     [LoggerMessage(EventId = 4013, Level = LogLevel.Warning, Message = "Meety did not end a meeting or a connection (status {Status}); trying again")]
     private static partial void NotEnded(ILogger logger, int status);

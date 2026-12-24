@@ -27,7 +27,7 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
         Device phone = await scene.SecondDeviceAsync("bob", scene.Bob);
         Guid call = await ReadyAsync(scene);
 
-        foreach (Device device in (Device[])[scene.Alice, scene.Bob, scene.Alice])
+        foreach (Device device in (Device[])[scene.Alice, scene.Bob, scene.Alice, phone])
         {
             Accounts.Answer given = await device.ActAsync(call, Credentials);
             Assert.Equal(HttpStatusCode.OK, given.Status);
@@ -35,15 +35,14 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
             Assert.True(given.Headers.CacheControl?.NoStore);
         }
 
-        Accounts.Answer elsewhere = await phone.ActAsync(call, Credentials);
-        Assert.Equal((HttpStatusCode.Conflict, Problems.OnAnotherDevice), (elsewhere.Status, elsewhere.Type));
         Accounts.Answer stranger = await scene.Carol.ActAsync(call, Credentials);
         Assert.Equal((HttpStatusCode.NotFound, Problems.CallNotFound), (stranger.Status, stranger.Type));
 
         // Each request is a connection of its own. The call still has its one meeting.
         string path = $"POST /integration/v1/meetings/call:{call:N}/admissions Bearer {FakeMeety.Key} ";
         string alice = path + """[{"deliver":"credentials","participant":"caller","displayName":"Alice Ahl"}]""";
-        Assert.Equal([alice, path + """[{"deliver":"credentials","participant":"recipient","displayName":"Bob Berg"}]""", alice], _meety.CredentialRequests);
+        string bob = path + """[{"deliver":"credentials","participant":"recipient","displayName":"Bob Berg"}]""";
+        Assert.Equal([alice, bob, alice, bob], _meety.CredentialRequests);
         Assert.Single(_meety.Requests);
         AssertNothingSecretInLogs();
     }
@@ -72,7 +71,7 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
         release.SetResult();
         await UntilAsync(scene, call, "ready");
         await AssertSameAsync(call, "ready");
-        Assert.Equal(4, _meety.CredentialRequests.Count); // a link and credentials each, not for the other device and the stranger
+        Assert.Equal(6, _meety.CredentialRequests.Count); // a link and credentials for each of Bob's devices and Alice, none for the stranger
 
         await scene.Bob.ActAsync(call, "hang-up");
         await AssertSameAsync(call, "ended");
@@ -85,7 +84,7 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
         await UntilAsync(scene, failed, "failed");
         await AssertSameAsync(failed, "failed");
         await AssertSameAsync(Guid.NewGuid(), null);
-        Assert.Equal(4, _meety.CredentialRequests.Count);
+        Assert.Equal(6, _meety.CredentialRequests.Count);
 
         async Task AssertSameAsync(Guid id, string? state)
         {
@@ -99,7 +98,7 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
                 Accounts.Answer link = await device.ActAsync(id, "join");
                 Accounts.Answer credentials = await device.ActAsync(id, Credentials);
                 Assert.Equal((link.Status, link.Type), (credentials.Status, credentials.Type));
-                Assert.Equal(state is "ready" && (device == scene.Alice || device == scene.Bob), credentials.Status is HttpStatusCode.OK);
+                Assert.Equal(state is "ready" && device != scene.Carol, credentials.Status is HttpStatusCode.OK);
             }
         }
     }

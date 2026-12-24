@@ -127,6 +127,7 @@ void AddMeety(string media)
         .WithEnvironment("Meety__LiveKit__ApiSecret", liveKitSecret)
         .WithEnvironment("Meety__Integrations__0__Id", "nexus")
         .WithEnvironment("Meety__Integrations__0__Keys__0", integrationKey)
+        .WithEnvironment("Meety__Integrations__0__ReturnOrigins__0", Ports.Url(Ports.Web))
         .WithEnvironment("Meety__Integration__ReferencePage", "true")
         // New at every start: links planned before a restart no longer open.
         .WithEnvironment("Meety__Scheduling__SigningSecret", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))

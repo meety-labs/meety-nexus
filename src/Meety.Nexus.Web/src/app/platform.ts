@@ -1,4 +1,4 @@
-import type { CallType } from '../protocol';
+import type { CallType, Departure } from '../protocol';
 
 /** The tones that people can choose. The names are stored in their settings. */
 export const ringTones = ['classic', 'chime', 'soft'] as const;
@@ -99,6 +99,9 @@ export interface Platform {
   copy(text: string): Promise<void>;
   /** Shows the meeting in place of this page. */
   enter(link: string): void;
+  /** What the meeting's page does when the person leaves: `closeOrReturn` in a tab of a browser,
+   * `return` in an installed web app. Missing: it closes, as a window of the program's own. */
+  readonly departure?: Departure;
   /** Closes this page. */
   leave(): void;
   /** Loads this page again, from the server. Missing where the client does not come from the server, as in

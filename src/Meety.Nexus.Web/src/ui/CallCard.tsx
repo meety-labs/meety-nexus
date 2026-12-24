@@ -8,7 +8,7 @@ const actions: Record<CallAction, string> = {
   accept: 'Accept',
   decline: 'Decline',
   cancel: 'Cancel',
-  'hang-up': 'Hang up',
+  'hang-up': 'End call',
 };
 
 function actionsFor(call: Call): CallAction[] {
@@ -56,6 +56,10 @@ export function CallPanel({
   rings,
   floating,
   meeting,
+  alsoElsewhere = false,
+  joinsHere = false,
+  onJoinHere,
+  anotherDevice,
   controls: { busy, problemFor, act, again, close, silence },
 }: {
   call: Call;
@@ -68,6 +72,14 @@ export function CallPanel({
   floating?: boolean;
   /** How to get into the ready meeting on this device; it depends on where the client runs. */
   meeting: ReactNode;
+  /** The user is in the call on another device already. */
+  alsoElsewhere?: boolean;
+  /** The user has asked to join here, though another device of theirs took the call. */
+  joinsHere?: boolean;
+  /** Joins here a call that another device of the user took; missing where that is not offered. */
+  onJoinHere?: () => void;
+  /** A personal link for another browser; missing where that is not offered. */
+  anotherDevice?: ReactNode;
   controls: CallControls;
 }) {
   const { id, state, otherUser } = call;
@@ -80,12 +92,19 @@ export function CallPanel({
       <p role="status" className="state">
         {doubtful && !connected ? 'No connection' : stateText(call)}
       </p>
-      {state === 'ready' && call.onThisDevice && (
+      {state === 'ready' && (call.onThisDevice || joinsHere) && (
         <>
           {meeting}
-          <p className="note">Hanging up ends the meeting.</p>
+          {alsoElsewhere && <p className="note">You are also in this call on another device.</p>}
+          <p className="note">Ending the call ends the meeting.</p>
         </>
       )}
+      {state === 'ready' && !call.onThisDevice && !joinsHere && onJoinHere && !doubtful && (
+        <Button variant="primary" disabled={busy} onClick={onJoinHere}>
+          Join here
+        </Button>
+      )}
+      {state === 'ready' && !doubtful && anotherDevice}
       {endsSoon && <p className="note">The call ends in 5 minutes.</p>}
       <ErrorMessage>{problemFor(id)}</ErrorMessage>
       <div className="actions">

@@ -67,7 +67,7 @@ test('Three tabs ring once, and the meeting opens once', async ({ browser, brows
   await (await opened).waitForURL((address) => address.origin === new URL(meetyUrl).origin);
   expect(context.pages()).toHaveLength(3);
 
-  await press(tab, 'Hang up');
+  await press(tab, 'End call');
   await expect(card(other, 'Audio').getByRole('status')).toHaveText('Call ended');
   https?.close();
 });
