@@ -11,7 +11,7 @@ const signedIn = {
   device: { id: 'd', name: 'Test' },
   user: { ...bob, displayName: 'Alice', picture: null },
 };
-const link = 'https://meet.test/conference/secret';
+const link = 'https://meet.test/join#secret';
 type Call = ReturnType<typeof call>;
 
 let server: FakeServer;

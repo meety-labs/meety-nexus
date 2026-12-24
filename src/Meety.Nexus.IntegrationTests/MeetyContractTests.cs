@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Meetings;
+using Meety.Nexus.Server.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -16,36 +16,56 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Calls_GetAMeeting_OrTheReasonWhyNot()
+    public async Task Calls_GetAMeeting_AndEachDeviceItsOwnAdmission()
     {
-        // A wrong key first, because afterwards Meety is full.
         ConcurrentQueue<string> logs = [];
         Assert.Equal(("failed", "unavailable", null), await CallAsync("a-wrong-key-0123456789-0123456789-0123456789", logs));
         Assert.Contains(logs, line => line.Contains("(status 401): the key in Nexus:Meety:ApiKey is wrong", StringComparison.Ordinal));
 
         (string state, string? failure, string? link) = await CallAsync();
         Assert.Equal(("ready", null), (state, failure));
-        Assert.Matches($"^{MeetyServer.PublicUrl}/conference/[A-Za-z0-9_-]{{22}}\\?launch=[^&#]+$", link); // with the way to open it
+        Assert.Matches($"^{MeetyServer.PublicUrl}/join#[A-Za-z0-9_-]+$", link);
+    }
 
-        // Nobody has joined yet, but the meeting exists. One that does not exist has ended.
-        await using RunningServer server = await RunningServer.StartAsync(await postgres.CreateDatabaseAsync(), configure: builder =>
-        {
-            meety.Configure(builder);
-            builder.Logging.AddProvider(new LogCollector(logs));
-        });
+    [Fact]
+    public async Task Client_CreatesFindsAdmitsAndEnds_ByReference()
+    {
+        await using RunningServer server = await RunningServer.StartAsync(await postgres.CreateDatabaseAsync(), configure: builder => meety.Configure(builder));
         MeetyClient client = server.Services.GetRequiredService<MeetyClient>();
-        Assert.Equal(MeetingPresence.Running, (await client.LookForAsync(link!, Cancelled)).Presence);
-        Assert.Equal(MeetingPresence.Over, (await client.LookForAsync($"{MeetyServer.PublicUrl}/conference/AAAAAAAAAAAAAAAAAAAAAA", Cancelled)).Presence);
-        Assert.Equal((MeetingPresence.Unknown, "status 404"), await client.LookForAsync($"{MeetyServer.PublicUrl}/conference/no-key", Cancelled));
+        string reference = MeetyClient.ReferenceOf(Guid.NewGuid());
+        CallMeetingRequest request = new(reference, DateTimeOffset.UtcNow.AddSeconds(30), TimeSpan.FromMinutes(130));
 
-        foreach (CallRole role in (CallRole[])[CallRole.Caller, CallRole.Recipient, CallRole.Caller])
-        {
-            MediaCredentials? credentials = (await client.CredentialsAsync(link!, "Älva 👩‍👩‍👧 Öst", role, Cancelled)).Credentials;
-            Assert.Equal((MeetyServer.MediaUrl, 300), (credentials?.ServerUrl, credentials?.ExpiresInSeconds));
-        }
+        CallMeetingAnswer created = await client.CreateForCallAsync(request, Cancelled);
+        Assert.Null(created.Failure);
+        Assert.StartsWith("o_", created.Occurrence, StringComparison.Ordinal);
+        Assert.Equal(created, await client.CreateForCallAsync(request, Cancelled)); // found again
+        Assert.Equal(new CallMeetingAnswer(null, CallFailure.Unavailable), await client.CreateForCallAsync(request with { CreateBefore = DateTimeOffset.UtcNow.AddSeconds(-1), Reference = MeetyClient.ReferenceOf(Guid.NewGuid()) }, Cancelled));
 
-        Assert.Equal(new MediaCredentialsAnswer(null), await client.CredentialsAsync($"{MeetyServer.PublicUrl}/conference/AAAAAAAAAAAAAAAAAAAAAA", "Bob", CallRole.Caller, Cancelled));
-        Assert.Equal(("failed", "noFreeMeeting", null), await CallAsync());
+        MeetingStatus status = await client.StatusAsync(reference, Cancelled);
+        Assert.Equal((MeetingPresence.Running, created.Occurrence, true), (status.Presence, status.Occurrence, status.PoliciesKnown));
+        Assert.Contains(await client.ListAsync(Cancelled) ?? [], listed => listed.Id == reference && listed.Occurrence == created.Occurrence);
+
+        AdmissionAnswer link = await client.AdmitAsync(reference, new AdmissionRequest("caller", "Älva 👩‍👩‍👧 Öst", Camera: true, Microphone: true, JoinDirectly: true,
+            ExpiresIn: TimeSpan.FromMinutes(15), OnLeave: LeaveAction.Close), Cancelled);
+        Assert.Matches($"^{MeetyServer.PublicUrl}/join#", link.Link);
+        AdmissionAnswer credentials = await client.AdmitAsync(reference, new AdmissionRequest("recipient", "Bob", Credentials: true), Cancelled);
+        Assert.Equal((MeetyServer.MediaUrl, 300), (credentials.Credentials?.ServerUrl, credentials.Credentials?.ExpiresInSeconds));
+        Assert.NotEqual(link.Connection, credentials.Connection);
+        Assert.True(await client.RemoveConnectionAsync(reference, credentials.Connection!, Cancelled));
+
+        Assert.True(await client.EndAsync(reference, created.Occurrence, Cancelled));
+        Assert.Equal(MeetingPresence.Absent, (await client.StatusAsync(reference, Cancelled)).Presence);
+        Assert.Equal(AdmissionFailure.Absent, (await client.AdmitAsync(reference, new AdmissionRequest("caller", "Alice"), Cancelled)).Failure);
+        Assert.True(await client.EndAsync(reference, created.Occurrence, Cancelled)); // also when it no longer runs
+    }
+
+    [Fact]
+    public async Task OpenMeeting_HasACommonLink()
+    {
+        await using RunningServer server = await RunningServer.StartAsync(await postgres.CreateDatabaseAsync(), configure: builder => meety.Configure(builder));
+        MeetingAnswer open = await server.Services.GetRequiredService<MeetyClient>().CreateOpenAsync(DateTimeOffset.UtcNow.AddSeconds(30), Cancelled);
+        Assert.Null(open.Failure);
+        Assert.Matches($"^{MeetyServer.PublicUrl}/join#[A-Za-z0-9_-]+$", open.Link);
     }
 
     /// <summary>Meety creates nothing for a planned meeting: the link works only in its time.</summary>
@@ -68,44 +88,31 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
     {
         JsonElement description = await DescriptionAsync();
         Assert.NotEmpty(description.GetProperty("info").GetProperty("version").GetString()!);
-        JsonElement create = description.GetProperty("paths").GetProperty("/integration/v1/meetings").GetProperty("post");
-        string request = create.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString()!;
-        JsonElement options = description.GetProperty("components").GetProperty("schemas").GetProperty(request.Split('/')[^1]).GetProperty("properties");
-        Assert.All((string[])["camera", "microphone", "joinDirectly", "closeOnLeave"], option => Assert.True(options.TryGetProperty(option, out _), option));
-
-        JsonElement status = description.GetProperty("paths").GetProperty("/integration/v1/meetings/{key}").GetProperty("get").GetProperty("responses");
-        Assert.Contains("running", status.GetProperty("200").ToString() + description.GetProperty("components").GetProperty("schemas"), StringComparison.Ordinal);
-        Assert.True(status.TryGetProperty("503", out _));
-
-        JsonElement plan = description.GetProperty("paths").GetProperty("/integration/v1/scheduled-meetings").GetProperty("post");
-        string times = plan.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString()!;
-        JsonElement fields = description.GetProperty("components").GetProperty("schemas").GetProperty(times.Split('/')[^1]).GetProperty("properties");
-        Assert.All((string[])["startsAt", "endsAt"], field => Assert.True(fields.TryGetProperty(field, out _), field));
-        Assert.Contains("urn:meety:invalid-schedule", plan.GetProperty("responses").ToString(), StringComparison.Ordinal);
-        Assert.True(plan.GetProperty("responses").TryGetProperty("404", out _));
-
-        // This Meety is never busy and always has its LiveKit, so only the description can say these.
-        JsonElement unavailable = create.GetProperty("responses").GetProperty("503");
-        Assert.True(unavailable.GetProperty("headers").TryGetProperty("Retry-After", out _));
-        string meaning = unavailable.GetProperty("description").GetString()!;
-        Assert.All(
-            (string[])["urn:meety:server-busy", "urn:meety:capacity-reached", "urn:meety:media-unavailable"],
-            type => Assert.Contains(type, meaning, StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task Description_NamesMediaCredentials()
-    {
-        JsonElement description = await DescriptionAsync();
-        JsonElement give = description.GetProperty("paths").GetProperty("/integration/v1/meetings/{key}/media-credentials").GetProperty("post");
+        JsonElement paths = description.GetProperty("paths");
         string schemas = description.GetProperty("components").GetProperty("schemas").ToString();
         Assert.All(
-            (string[])["displayName", "participant", "serverUrl", "accessToken", "expiresInSeconds"],
+            (string[])["reference", "access", "createBefore", "startTimeoutSeconds", "departureTimeoutSeconds", "maxConnections", "maxDurationMinutes", "occurrence",
+                "link", "state", "policies", "connections", "participant", "connection", "deliver", "displayName", "camera", "microphone", "sound", "joinDirectly",
+                "expiresInSeconds", "onLeave", "returnUrl", "credentials", "serverUrl", "accessToken"],
             field => Assert.Contains($"\"{field}\"", schemas, StringComparison.Ordinal));
-        string answers = give.GetProperty("responses").ToString();
-        Assert.All(
-            (string[])["urn:meety:conference-not-found", "urn:meety:conference-full", "urn:meety:server-busy"],
-            type => Assert.Contains(type, answers, StringComparison.Ordinal));
+
+        JsonElement create = paths.GetProperty("/integration/v1/meetings").GetProperty("post").GetProperty("responses");
+        Assert.All((string[])["urn:meety:reference-conflict", "urn:meety:too-late", "urn:meety:invalid-meeting", "urn:meety:server-busy", "urn:meety:media-unavailable"],
+            type => Assert.Contains(type, create.ToString(), StringComparison.Ordinal));
+        Assert.True(create.GetProperty("503").GetProperty("headers").TryGetProperty("Retry-After", out _));
+        Assert.True(paths.GetProperty("/integration/v1/meetings").TryGetProperty("get", out _));
+
+        JsonElement meeting = paths.GetProperty("/integration/v1/meetings/{id}");
+        Assert.True(meeting.GetProperty("get").GetProperty("responses").TryGetProperty("503", out _));
+        Assert.True(meeting.GetProperty("delete").GetProperty("responses").TryGetProperty("204", out _));
+        Assert.True(paths.GetProperty("/integration/v1/meetings/{id}/connections/{connection}").GetProperty("delete").GetProperty("responses").TryGetProperty("204", out _));
+        Assert.All((string[])["urn:meety:conference-not-found", "urn:meety:conference-full", "urn:meety:participant-limit", "urn:meety:policies-unknown", "urn:meety:server-busy"],
+            type => Assert.Contains(type, paths.GetProperty("/integration/v1/meetings/{id}/admissions").GetProperty("post").GetProperty("responses").ToString(), StringComparison.Ordinal));
+
+        JsonElement plan = paths.GetProperty("/integration/v1/scheduled-meetings").GetProperty("post");
+        Assert.All((string[])["startsAt", "endsAt"], field => Assert.Contains($"\"{field}\"", schemas, StringComparison.Ordinal));
+        Assert.Contains("urn:meety:invalid-schedule", plan.GetProperty("responses").ToString(), StringComparison.Ordinal);
+        Assert.True(plan.GetProperty("responses").TryGetProperty("404", out _));
     }
 
     /// <summary>The dashboard asks without the key, so it cannot use up the attempts that Meety allows.</summary>

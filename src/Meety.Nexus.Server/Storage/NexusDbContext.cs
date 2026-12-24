@@ -282,7 +282,7 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
                 table.HasCheckConstraint("ck_calls_two_people", "caller_id <> recipient_id");
                 table.HasCheckConstraint("ck_calls_open_with_both", $"NOT ({Open}) OR (caller_id IS NOT NULL AND recipient_id IS NOT NULL)");
                 table.HasCheckConstraint("ck_calls_open_until_deadline", $"({Open}) = (deadline IS NOT NULL) AND ({Open}) = (ended_at IS NULL)");
-                table.HasCheckConstraint("ck_calls_link_while_ready", "(state = 'ready') = (meeting_link IS NOT NULL)");
+                table.HasCheckConstraint("ck_calls_occurrence_only_while_ready", "meeting_occurrence IS NULL OR state = 'ready'");
                 table.HasCheckConstraint("ck_calls_failure", "failure IS NULL OR (state = 'failed' AND failure IN ('nofreemeeting', 'unavailable'))");
                 table.HasCheckConstraint("ck_calls_end_reason", "end_reason IS NULL OR (state = 'ended' AND end_reason IN ('hungup', 'meetingover', 'timelimit', 'other'))");
             });

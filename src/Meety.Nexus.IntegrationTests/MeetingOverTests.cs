@@ -27,16 +27,16 @@ public sealed class MeetingOverTests(PostgresServer postgres) : IAsyncLifetime
         Guid id = await ReadyAsync(scene, scene.Alice, scene.Bob);
         await AskedAsync(scene, 2);
         Assert.Equal("ready", await scene.Alice.StateAsync(id));
-        Assert.All(_meety.Questions, question => Assert.Equal($"GET /integration/v1/meetings/meeting-1 Bearer {FakeMeety.Key} []", question));
+        Assert.All(_meety.Questions, question => Assert.Equal($"GET /integration/v1/meetings/call:{id:N} Bearer {FakeMeety.Key} []", question));
 
         _meety.AnswerQuestion = FakeMeety.Running(false);
         await scene.Server.UntilAsync(async () => await scene.Alice.StateAsync(id) is "ended");
         Assert.Equal("ended", await scene.Bob.StateAsync(id));
-        Assert.Equal("", await PostgresServer.ReadAsync<string>(scene.Connection, $"SELECT coalesce(meeting_link, '') FROM calls WHERE id = '{id}'"));
+        Assert.Equal("", await PostgresServer.ReadAsync<string>(scene.Connection, $"SELECT coalesce(meeting_occurrence, '') FROM calls WHERE id = '{id}'"));
 
         _meety.AnswerQuestion = null;
         await ReadyAsync(scene, scene.Bob, scene.Alice);
-        Assert.DoesNotContain(_logs, line => line.Contains("meeting-1", StringComparison.Ordinal) || line.Contains(FakeMeety.Key, StringComparison.Ordinal)
+        Assert.DoesNotContain(_logs, line => line.Contains(FakeMeety.Admission, StringComparison.Ordinal) || line.Contains(FakeMeety.Key, StringComparison.Ordinal)
             || line.StartsWith(Unclear, StringComparison.Ordinal));
     }
 
@@ -50,6 +50,8 @@ public sealed class MeetingOverTests(PostgresServer postgres) : IAsyncLifetime
     [InlineData(404, null, null)]
     [InlineData(302, null, null)]
     [InlineData(200, null, "{}")]
+    [InlineData(200, null, "{\"state\":\"running\"}")]
+    [InlineData(200, null, "{\"state\":\"running\",\"occurrence\":\"o_1\",\"connections\":{}}")]
     [InlineData(200, null, "{\"running\":\"false\"}")]
     [InlineData(200, null, "{\"running\":null}")]
     [InlineData(200, null, "[false]")]
@@ -61,7 +63,7 @@ public sealed class MeetingOverTests(PostgresServer postgres) : IAsyncLifetime
         Guid id = await ReadyAsync(scene, scene.Alice, scene.Bob);
         await AskedAsync(scene, 4);
         Assert.Equal("ready", await scene.Alice.StateAsync(id));
-        Assert.Contains($"(status {status})", Assert.Single(_logs, line => line.StartsWith(Unclear, StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.Contains($"(status {status}", Assert.Single(_logs, line => line.StartsWith(Unclear, StringComparison.Ordinal)), StringComparison.Ordinal);
 
         _meety.AnswerQuestion = FakeMeety.Running(false);
         await scene.Server.UntilAsync(async () => await scene.Alice.StateAsync(id) is "ended");
@@ -85,12 +87,15 @@ public sealed class MeetingOverTests(PostgresServer postgres) : IAsyncLifetime
     [Fact]
     public async Task UnknownMeeting_DoesNotKeepOthersFromEnding()
     {
-        _meety.AnswerQuestion = context => (context.Request.Path.Value!.EndsWith("meeting-1", StringComparison.Ordinal)
-            ? FakeMeety.Problem(404, "urn:meety:conference-not-found") : FakeMeety.Running(false))(context);
+        string? ending = null;
+        _meety.AnswerQuestion = context => (Volatile.Read(ref ending) is { } over && context.Request.Path.Value!.EndsWith(over, StringComparison.Ordinal)
+            ? FakeMeety.Running(false) : FakeMeety.Problem(404, null))(context);
         await using Scene scene = await SceneAsync();
         Guid unknown = await ReadyAsync(scene, scene.Alice, scene.Bob);
         Device dora = await scene.SignInAsync("dora");
-        Guid over = await ReadyAsync(scene, scene.Carol, dora);
+        Guid over = (await scene.Carol.CallAsync(dora)).Body.GetProperty("call").GetProperty("id").GetGuid();
+        Volatile.Write(ref ending, $"call:{over:N}");
+        Assert.Equal(HttpStatusCode.OK, (await dora.ActAsync(over, "accept")).Status);
         await scene.Server.UntilAsync(async () => await dora.StateAsync(over) is "ended");
         Assert.Equal("ready", await scene.Alice.StateAsync(unknown));
     }

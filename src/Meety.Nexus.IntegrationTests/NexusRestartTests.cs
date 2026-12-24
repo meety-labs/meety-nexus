@@ -68,7 +68,7 @@ public sealed class NexusRestartTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task MeetingIsBeingCreated_TheCallFails_IsNotContinued_AndBothCanCallAgain()
+    public async Task MeetingIsBeingCreated_TheNextStartAsksAgain_AndTheCallGetsItsMeeting()
     {
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await using FakeMeety meety = await FakeMeety.StartAsync();
@@ -84,15 +84,10 @@ public sealed class NexusRestartTests(PostgresServer postgres)
 
         await server.KillAsync();
         meety.Answer = null;
-        long started = Stopwatch.GetTimestamp();
         await server.StartReadyAsync();
-        await UntilAsync(alice, id, "failed");
-        Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), "It waited for the deadline.");
-        Assert.Single(meety.Requests);
-
-        Guid next = (await bob.CallAsync(alice)).Body.GetProperty("call").GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await alice.ActAsync(next, "accept")).Status);
-        await UntilAsync(bob, next, "ready");
+        await UntilAsync(alice, id, "ready");
+        Assert.Equal(2, meety.Requests.Count); // Meety finds the meeting under the call's name.
+        Assert.Single(meety.Requests.Distinct());
         release.SetResult();
     }
 

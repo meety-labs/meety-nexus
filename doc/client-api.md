@@ -1140,20 +1140,25 @@ These times are part of the protocol, not settings of the server.
 
 ## The meeting
 
-`POST /calls/{id}/join` gives the link when the call is `ready`:
+`POST /calls/{id}/join` gives a link of this device's own when the call is `ready`:
 
 ```json
-{ "url": "https://meet.example.com/conference/Sm4qnTmo_u5ss3r7TNYjmg?launch=CfDJ8…" }
+{ "url": "https://meet.example.com/join#CfDJ8…" }
 ```
 
 - **Open it at once** in a browser or a web view that may use the microphone
-  and the camera. The link skips Meety's page for choosing devices; it does
-  this for 15 minutes and for the first opening.
-- **Treat it as a secret.** Whoever has it can enter the meeting. Keep it in
-  memory only, never in a log or a history. You can fetch it again while the
-  call is `ready`.
+  and the camera. It enters without Meety's page for choosing devices, and
+  can be used to enter for 15 minutes. Leaving closes the page where the
+  browser allows it.
+- **Each request is a new link and a connection of its own.** The same link
+  opened again (a reload) is the same connection. Ask again for a new one
+  when it has expired.
+- **Treat it as a secret.** Whoever has it can enter the meeting as this user.
+  Keep it in memory only, never in a log or a history. The part after `#`
+  reaches no server.
 - **Change nothing in it** and expect nothing of its form, except that it
   leads to the address of Meety.
+- **After `503` the call is still `ready`.** Ask again after `Retry-After`.
 - **Only the two devices of the call get it:** the one that started and the one
   that accepted. Others get `409 on-another-device`.
 - Nexus does not know who has opened the link. Hanging up in Nexus ends the
@@ -1191,17 +1196,16 @@ media credentials; neither notices a difference. Nothing else changes, so
 1. **Ask right before entering.** The credentials are for entering within
    `expiresInSeconds`; a connection that exists goes on after that. Keep them
    in memory only: whoever has them can enter the meeting as this user.
-2. **Begin one attempt at a time.** Each of the two has one place in the
-   meeting. Asking again does no harm, but a new connection replaces the earlier one.
+2. **Begin one attempt at a time.** Each request is a connection of its own:
+   ask again only for a new attempt.
 3. **After a short loss do nothing:** the SDK comes back by itself. After a final
    loss look at the call. If it is still `ready`, ask again and enter again.
-4. **`DUPLICATE_IDENTITY` means that this user is now connected elsewhere,** for
-   example with the link. Say so, and enter again only when the person asks for
-   it. Otherwise two clients push each other out for ever.
+4. **`DUPLICATE_IDENTITY` means that the same credentials entered elsewhere.**
+   Say so, and enter again only when the person asks for it, with new ones.
 5. **When the call has ended, leave,** except after `timeLimit`: see
    [When a call ends](#when-a-call-ends). Nexus cannot end your connection.
 6. **After `503` the call is still `ready`.** Ask again after `Retry-After`. If that does not
-   help either, open the link: Meety may be older than 0.4.0, which this needs.
+   help either, open the link.
 
 Turn the camera on only in a call of the type `video`. Expect nothing of the
 content of the token, or of the identities that LiveKit shows.
@@ -1292,7 +1296,7 @@ are possible in many places and not repeated here; see [Problems](#problems).
 | `POST /calls/{id}/decline` | → the situation. For all devices | The same |
 | `POST /calls/{id}/cancel` | → the situation. Only the caller, until it is `ready` | The same |
 | `POST /calls/{id}/hang-up` | → the situation. Both, from `provisioning` on | The same |
-| `POST /calls/{id}/join` | → `url`. See [The meeting](#the-meeting) | `on-another-device`, `call-moved-on`, `call-not-found` |
+| `POST /calls/{id}/join` | → `url`, a link of this device's own. See [The meeting](#the-meeting) | `on-another-device`, `call-moved-on`, `call-not-found`; `busy`, `unavailable` |
 | `POST /calls/{id}/media-credentials` | → `serverUrl`, `accessToken`, `expiresInSeconds`. See [With a client of your own](#with-a-client-of-your-own) | The same; `busy`, `unavailable` |
 
 **`ringing` is a promise** to the caller that somebody can notice the call: it

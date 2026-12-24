@@ -2307,7 +2307,8 @@
         "tags": [
           "CallEndpoints"
         ],
-        "summary": "The link to the meeting of a call that is ready",
+        "summary": "A link of this device's own to the meeting of a call that is ready",
+        "description": "Each request is a new link and a connection of its own; open it right away, it can be used to enter for 15 minutes. After `503` the call is still `ready`: ask again.",
         "operationId": "JoinMeeting",
         "parameters": [
           {
@@ -2385,7 +2386,7 @@
           "CallEndpoints"
         ],
         "summary": "Enter the meeting of a call that is ready with a client of your own",
-        "description": "Instead of the link, under the same conditions. Ask right before entering. Asking again does no harm: each of the two has one place in the meeting, and a new connection replaces the earlier one. After `503` the call is still `ready`: ask again, or open the link.",
+        "description": "Instead of the link, under the same conditions. Ask right before entering: each request is a connection of its own. After `503` the call is still `ready`: ask again, or open the link.",
         "operationId": "MediaCredentials",
         "parameters": [
           {

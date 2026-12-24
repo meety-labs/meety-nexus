@@ -7,7 +7,7 @@ services:
       Nexus__Meety__ApiUrl: http://${COMPOSE_PROJECT_NAME:-meety-nexus}-meety:8080
 
   meety:
-    image: ${MEETY_IMAGE:-docker.io/russlank/meety:0.4.3}
+    image: ${MEETY_IMAGE:-registry.digixoil.se/meety:feature-meeting-sync}
     restart: unless-stopped
     depends_on: [livekit]
     environment:
@@ -16,7 +16,9 @@ services:
       Meety__LiveKit__ApiUrl: http://${COMPOSE_PROJECT_NAME:-meety-nexus}-livekit:7880
       Meety__LiveKit__ApiKey: ${MEETY_LIVEKIT_API_KEY:?set MEETY_LIVEKIT_API_KEY in .env}
       Meety__LiveKit__ApiSecret: ${MEETY_LIVEKIT_API_SECRET:?set MEETY_LIVEKIT_API_SECRET in .env (at least 32 characters)}
-      Meety__Integration__ApiKeys__0: ${NEXUS_MEETY_API_KEY:?set NEXUS_MEETY_API_KEY in .env (at least 32 characters)}
+      # Nexus is one integration of Meety, with its own id and key.
+      Meety__Integrations__0__Id: nexus
+      Meety__Integrations__0__Keys__0: ${NEXUS_MEETY_API_KEY:?set NEXUS_MEETY_API_KEY in .env (at least 32 characters)}
       # Meety needs a value here. Without a proxy: only itself.
       Meety__Proxy__TrustedNetworks__0: ${NEXUS_TRUSTED_PROXY_NETWORK:-127.0.0.0/8}
       Meety__DataProtection__KeysPath: /data/keys

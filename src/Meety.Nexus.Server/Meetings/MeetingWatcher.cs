@@ -12,7 +12,7 @@ public sealed record WatchTimes
 /// <summary>Ends calls whose meeting is over, so that nobody stays "in a call" who has forgotten to hang up. Only
 /// a clear answer counts: if Meety is away, or does not know, the call goes on.</summary>
 public sealed partial class MeetingWatcher(
-    CallService calls, MeetyClient meety, MeetingLinks links, DatabaseOwner owner, WatchTimes times, ILogger<MeetingWatcher> logger) : BackgroundService
+    CallService calls, MeetyClient meety, DatabaseOwner owner, WatchTimes times, ILogger<MeetingWatcher> logger) : BackgroundService
 {
     private bool _failing;
     private bool _unclear;
@@ -45,26 +45,27 @@ public sealed partial class MeetingWatcher(
             string? unclear = null;
 
             // One after the other: Meety answers only a few of these questions at a time.
-            foreach ((Guid call, string protectedLink) in await calls.WithMeetingAsync(times.Between, ending.Token).ConfigureAwait(false))
+            foreach ((Guid call, string? occurrence) in await calls.WithMeetingAsync(times.Between, ending.Token).ConfigureAwait(false))
             {
-                // Whoever wants to join a call with an unreadable link ends it.
-                if (links.Unprotect(call, protectedLink) is not { } link)
+                MeetingStatus status = await meety.StatusAsync(MeetyClient.ReferenceOf(call), ending.Token).ConfigureAwait(false);
+                switch (status.Presence)
                 {
-                    continue;
+                    // One name, one meeting: another occurrence means that the call's own has ended.
+                    case MeetingPresence.Absent:
+                    case MeetingPresence.Running when occurrence is not null && status.Occurrence != occurrence:
+                        await calls.MeetingOverAsync(ownership, call, ending.Token).ConfigureAwait(false);
+                        break;
+                    case MeetingPresence.Running when occurrence is null:
+                        await calls.OccurrenceSeenAsync(ownership, call, status.Occurrence!, ending.Token).ConfigureAwait(false);
+                        break;
+                    case MeetingPresence.NoAnswer:
+                        unclear ??= status.Reason;
+                        break;
                 }
 
-                (MeetingPresence presence, string reason) = await meety.LookForAsync(link, ending.Token).ConfigureAwait(false);
-                if (presence is MeetingPresence.Over)
+                if (status.Away)
                 {
-                    await calls.MeetingOverAsync(ownership, call, ending.Token).ConfigureAwait(false);
-                }
-                else if (presence is not MeetingPresence.Running)
-                {
-                    unclear ??= reason;
-                    if (presence is MeetingPresence.NoAnswer)
-                    {
-                        break; // It would not say more about the others now.
-                    }
+                    break; // It would not say more about the others now.
                 }
             }
 

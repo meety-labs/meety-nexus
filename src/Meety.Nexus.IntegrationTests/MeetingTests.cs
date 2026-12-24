@@ -7,6 +7,7 @@ using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Meetings;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,7 +28,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
     public ValueTask DisposeAsync() => _meety.DisposeAsync();
 
     [Fact]
-    public async Task AcceptedCall_GetsOneMeeting_AndOnlyTheTwoDevicesGetItsLink()
+    public async Task AcceptedCall_GetsOneMeeting_AndOnlyTheTwoDevicesGetIn()
     {
         await using Scene scene = await SceneAsync();
         Device phone = await scene.SecondDeviceAsync("bob", scene.Bob);
@@ -36,11 +37,14 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         await alice.UntilRevisionAsync(3); // connecting, provisioning, ready
         await UntilAsync(scene, id, "ready");
 
-        string link = $"{FakeMeety.PublicUrl}/conference/meeting-1";
+        HashSet<string> links = [];
         foreach (Device device in (Device[])[scene.Alice, scene.Bob, scene.Alice])
         {
             Accounts.Answer joined = await device.ActAsync(id, "join");
-            Assert.Equal((HttpStatusCode.OK, link), (joined.Status, joined.Body.GetProperty("url").GetString()));
+            Assert.Equal(HttpStatusCode.OK, joined.Status);
+            string link = joined.Body.GetProperty("url").GetString()!;
+            Assert.StartsWith($"{FakeMeety.PublicUrl}/join#{FakeMeety.Admission}-", link, StringComparison.Ordinal);
+            Assert.True(links.Add(link)); // A connection of its own each time.
             Assert.True(joined.Headers.CacheControl?.NoStore);
         }
 
@@ -49,19 +53,30 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Accounts.Answer stranger = await scene.Carol.ActAsync(id, "join");
         Assert.Equal((HttpStatusCode.NotFound, Problems.CallNotFound), (stranger.Status, stranger.Type));
 
-        // One request with the key. Nobody's camera goes on in an audio call.
-        Assert.Equal(
-            $$"""POST /integration/v1/meetings Bearer {{FakeMeety.Key}} [{"camera":false,"microphone":true,"joinDirectly":true,"closeOnLeave":true}]""",
-            Assert.Single(_meety.Requests));
+        // One restricted meeting under the call's name, with the key: only admissions lead in.
+        string reference = $"call:{id:N}";
+        string created = Assert.Single(_meety.Requests);
+        Assert.StartsWith(
+            $$"""POST /integration/v1/meetings Bearer {{FakeMeety.Key}} [{"reference":"{{reference}}","access":"restricted","createBefore":""", created, StringComparison.Ordinal);
+        Assert.EndsWith("""
+            "startTimeoutSeconds":120,"departureTimeoutSeconds":15,"maxConnections":8,"maxDurationMinutes":130}]
+            """, created, StringComparison.Ordinal);
 
-        string stored = await StoredLinkAsync(scene, id);
-        Assert.NotEmpty(stored);
-        Assert.DoesNotContain("meeting-1", stored, StringComparison.Ordinal);
+        // Nobody's camera goes on in an audio call.
+        Assert.Equal(3, _meety.CredentialRequests.Count);
+        Assert.All(_meety.CredentialRequests, admission =>
+        {
+            Assert.StartsWith($"POST /integration/v1/meetings/{reference}/admissions Bearer {FakeMeety.Key} [", admission, StringComparison.Ordinal);
+            Assert.Contains("\"camera\":false,\"microphone\":true,\"sound\":true,\"joinDirectly\":true,\"expiresInSeconds\":900,\"onLeave\":\"close\"}", admission, StringComparison.Ordinal);
+        });
+        Assert.Equal(2, _meety.CredentialRequests.Count(admission => admission.Contains("\"participant\":\"caller\"", StringComparison.Ordinal)));
+
+        Assert.Equal(_meety.Meetings[reference], await StoredOccurrenceAsync(scene, id));
         await phone.ActAsync(id, "hang-up");
-        Assert.Empty(await StoredLinkAsync(scene, id));
+        Assert.Empty(await StoredOccurrenceAsync(scene, id));
         Accounts.Answer late = await scene.Alice.ActAsync(id, "join");
         Assert.Equal((HttpStatusCode.Conflict, Problems.CallMovedOn), (late.Status, late.Type));
-        AssertNothingSecretInLogs("meeting-1");
+        AssertNothingSecretInLogs(FakeMeety.Admission);
     }
 
     [Fact]
@@ -97,21 +112,8 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Guid id = (await scene.Alice.CallAsync(scene.Bob, type: "video")).Body.GetProperty("call").GetProperty("id").GetGuid();
         await scene.Bob.ActAsync(id, "accept");
         await UntilAsync(scene, id, "ready");
-        Assert.EndsWith("""[{"camera":true,"microphone":true,"joinDirectly":true,"closeOnLeave":true}]""", Assert.Single(_meety.Requests), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Link_OfOneCall_IsOfNoUseInAnother()
-    {
-        await using Scene scene = await SceneAsync();
-        Guid first = await AcceptedAsync(scene);
-        await UntilAsync(scene, first, "ready");
-        string link = await StoredLinkAsync(scene, first);
-        await scene.Alice.ActAsync(first, "hang-up");
-        Guid second = await AcceptedAsync(scene);
-        await UntilAsync(scene, second, "ready");
-        await PostgresServer.ExecuteAsync(scene.Connection, $"UPDATE calls SET meeting_link = '{link}' WHERE id = '{second}'");
-        Assert.Equal(HttpStatusCode.Conflict, (await scene.Alice.ActAsync(second, "join")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.ActAsync(id, "join")).Status);
+        Assert.Contains("\"camera\":true,\"microphone\":true,", Assert.Single(_meety.CredentialRequests), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -162,90 +164,114 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("https://other.test/conference/abc")]
-    [InlineData("https://meet.test.evil.test/conference/abc")]
-    [InlineData("https://meet.test@evil.test/conference/abc")]
-    [InlineData("https://somebody@meet.test/conference/abc")]
-    [InlineData("https://meet.test:8443/conference/abc")]
-    [InlineData("http://meet.test/conference/abc")]
-    [InlineData("https://meet.test/")]
-    [InlineData("/conference/abc")]
+    [InlineData("https://other.test/join#abc")]
+    [InlineData("https://meet.test.evil.test/join#abc")]
+    [InlineData("https://meet.test@evil.test/join#abc")]
+    [InlineData("https://somebody@meet.test/join#abc")]
+    [InlineData("https://meet.test:8443/join#abc")]
+    [InlineData("http://meet.test/join#abc")]
+    [InlineData("https://meet.test/join")]
+    [InlineData("https://meet.test/join?x=1#abc")]
+    [InlineData("https://meet.test/conference/abc")]
+    [InlineData("/join#abc")]
     [InlineData(null)]
-    public async Task LinkToSomewhereElse_IsNeverHandedOut(string? link)
+    public async Task AdmissionToSomewhereElse_IsNeverHandedOut(string? link)
     {
-        _meety.Answer = FakeMeety.Created(link);
+        _meety.AnswerCredentials = context => context.Response.WriteAsJsonAsync(
+            new { participant = "p_test", connection = "c_test", expiresAt = DateTimeOffset.UnixEpoch, link });
         await using Scene scene = await SceneAsync();
         Guid id = await AcceptedAsync(scene);
-        await UntilAsync(scene, id, "failed");
+        await UntilAsync(scene, id, "ready");
         Accounts.Answer refused = await scene.Alice.ActAsync(id, "join");
-        Assert.Equal((HttpStatusCode.Conflict, Problems.CallMovedOn), (refused.Status, refused.Type));
-        Assert.Equal("unavailable", refused.Body.GetProperty("call").GetProperty("failure").GetString());
-        Assert.Contains(_logs, line => line.StartsWith("Error", StringComparison.Ordinal) && line.Contains("Nexus:Meety:PublicUrl", StringComparison.Ordinal));
-        AssertNothingSecretInLogs("conference/abc");
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, Problems.Unavailable), (refused.Status, refused.Type));
+        Assert.Equal("ready", await scene.Alice.StateAsync(id));
+        Assert.Contains(_logs, line => line.StartsWith("Error", StringComparison.Ordinal)
+            && (link is null || line.Contains("Nexus:Meety:PublicUrl", StringComparison.Ordinal)));
+        AssertNothingSecretInLogs("#abc");
     }
 
     [Theory]
-    [InlineData(503, "urn:meety:capacity-reached", "noFreeMeeting", "Warning")]
-    [InlineData(503, "urn:meety:media-unavailable", "unavailable", "Warning")]
-    [InlineData(500, null, "unavailable", "Warning")]
-    [InlineData(401, "urn:meety:api-key-invalid", "unavailable", "Error")]
-    [InlineData(404, null, "unavailable", "Error")]
-    [InlineData(429, "urn:meety:rate-limited", "unavailable", "Error")]
-    [InlineData(400, "urn:meety:something", "unavailable", "Error")]
-    [InlineData(302, null, "unavailable", "Error")]
-    public async Task Refusal_FailsTheCall_IsNotRepeated_AndTellsTheOperator(int status, string? type, string failure, string level)
+    [InlineData(401, "urn:meety:api-key-invalid", "Error")]
+    [InlineData(404, null, "Error")]
+    [InlineData(409, "urn:meety:reference-conflict", "Error")]
+    [InlineData(410, "urn:meety:too-late", null)]
+    [InlineData(429, "urn:meety:rate-limited", "Error")]
+    [InlineData(400, "urn:meety:invalid-meeting", "Error")]
+    [InlineData(302, null, "Error")]
+    public async Task Refusal_FailsTheCall_IsNotRepeated_AndTellsTheOperator(int status, string? type, string? level)
     {
         _meety.Answer = FakeMeety.Problem(status, type, retryAfter: 1);
         await using Scene scene = await SceneAsync();
         Guid id = await AcceptedAsync(scene);
         await UntilAsync(scene, id, "failed");
-        Assert.Equal(failure, (await CallAsync(scene.Bob, id)).GetProperty("failure").GetString());
+        Assert.Equal("unavailable", (await CallAsync(scene.Bob, id)).GetProperty("failure").GetString());
         Assert.Null(await scene.Alice.StateAsync()); // Nobody is busy any more.
         await Task.Delay(1500, Cancelled);
         Assert.Single(_meety.Requests);
-        Assert.Contains(_logs, line => line.StartsWith($"{level} Meety", StringComparison.Ordinal));
+        Assert.True(level is null || _logs.Any(line => line.StartsWith($"{level} Meety", StringComparison.Ordinal)));
+        AssertNothingSecretInLogs();
+    }
+
+    /// <summary>Meety finds the meeting under the call's name again, so asking again is safe; somebody waits, so not for long.</summary>
+    [Theory]
+    [InlineData(503, "urn:meety:server-busy", "noFreeMeeting")]
+    [InlineData(503, "urn:meety:media-unavailable", "unavailable")]
+    [InlineData(500, null, "unavailable")]
+    [InlineData(0, null, "unavailable")]
+    public async Task Failure_IsAskedAgainTwice_ThenTheCallFails(int status, string? type, string failure)
+    {
+        _meety.Answer = status == 0
+            ? context =>
+            {
+                context.Abort();
+                return Task.CompletedTask;
+            }
+        : FakeMeety.Problem(status, type, retryAfter: 1);
+        await using Scene scene = await SceneAsync();
+        Guid id = await AcceptedAsync(scene);
+        await UntilAsync(scene, id, "failed");
+        Assert.Equal(failure, (await CallAsync(scene.Bob, id)).GetProperty("failure").GetString());
+        await Task.Delay(1500, Cancelled);
+        Assert.Equal(3, _meety.Requests.Count);
+        Assert.Contains(_logs, line => line.StartsWith("Warning Meety did not create the meeting", StringComparison.Ordinal));
         AssertNothingSecretInLogs();
     }
 
     [Fact]
-    public async Task MeetyIsBusy_IsAskedOnceMore()
+    public async Task MeetyIsBusy_TheCallGetsTheMeeting_WhenItIsFreeSoon()
     {
         int requests = 0;
-        _meety.Answer = context => Interlocked.Increment(ref requests) % 3 == 2
+        _meety.Answer = context => Interlocked.Increment(ref requests) == 3
             ? _meety.CreateAsync(context)
             : FakeMeety.Problem(503, "urn:meety:server-busy", retryAfter: 1)(context);
         await using Scene scene = await SceneAsync();
-        Guid second = await AcceptedAsync(scene);
-        await UntilAsync(scene, second, "ready");
-        Assert.Equal(2, _meety.Requests.Count);
-        await scene.Alice.ActAsync(second, "hang-up");
-
-        // Busy twice: not a third time.
-        _meety.Answer = FakeMeety.Problem(503, "urn:meety:server-busy", retryAfter: 1);
-        Guid never = await AcceptedAsync(scene);
-        await UntilAsync(scene, never, "failed");
-        Assert.Equal(4, _meety.Requests.Count);
+        Guid id = await AcceptedAsync(scene);
+        await UntilAsync(scene, id, "ready");
+        Assert.Equal(3, _meety.Requests.Count);
+        await scene.Alice.ActAsync(id, "hang-up");
 
         // A pause that ends after the deadline is of no use.
         _meety.Answer = FakeMeety.Problem(503, "urn:meety:server-busy", retryAfter: 30);
         Guid late = await AcceptedAsync(scene);
         await UntilAsync(scene, late, "failed");
-        Assert.Equal(5, _meety.Requests.Count);
+        Assert.Equal(4, _meety.Requests.Count);
     }
 
-    [Fact]
-    public async Task MeetyBreaksTheConnection_FailsTheCall_WithoutAnotherRequest()
+    /// <summary>A meeting with lower limits is better than none: Meety's own apply.</summary>
+    [Theory]
+    [InlineData("maxConnections")]
+    [InlineData("maxDurationMinutes")]
+    public async Task LimitBeyondTheOperators_IsLeftOut(string field)
     {
-        _meety.Answer = context =>
-        {
-            context.Abort();
-            return Task.CompletedTask;
-        };
+        _meety.Answer = context => (context.Items["body"] as string ?? "").Contains($"\"{field}\"", StringComparison.Ordinal)
+            ? FakeMeety.Problem(400, "urn:meety:invalid-meeting", field: field)(context)
+            : _meety.CreateAsync(context);
         await using Scene scene = await SceneAsync();
         Guid id = await AcceptedAsync(scene);
-        await UntilAsync(scene, id, "failed");
-        await Task.Delay(1200, Cancelled);
-        Assert.Single(_meety.Requests);
+        await UntilAsync(scene, id, "ready");
+        Assert.Equal(2, _meety.Requests.Count);
+        Assert.DoesNotContain(field, _meety.Requests.Last(), StringComparison.Ordinal);
+        Assert.Contains(_logs, line => line.StartsWith("Warning Meety's operator allows less", StringComparison.Ordinal) && line.Contains(field, StringComparison.Ordinal));
     }
 
     /// <summary>With the shortest time that can be set. The request ends with the call, so Meety's silence
@@ -314,12 +340,12 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         release.SetResult();
         await UntilAsync(scene, await AcceptedAsync(scene), "ready");
         Assert.Equal("failed", await scene.Bob.StateAsync(id));
-        Assert.Empty(await StoredLinkAsync(scene, id));
+        Assert.Empty(await StoredOccurrenceAsync(scene, id));
         Assert.Equal(HttpStatusCode.Conflict, (await scene.Alice.ActAsync(id, "join")).Status);
     }
 
     [Fact]
-    public async Task MeetyIsAway_CallsFailAtOnce_AndWorkAgainWhenItReturns()
+    public async Task MeetyIsAway_CallsFailSoon_AndWorkAgainWhenItReturns()
     {
         FakeMeety gone = await FakeMeety.StartAsync();
         string address = gone.ApiUrl;
@@ -336,7 +362,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Guid id = await AcceptedAsync(scene);
         long accepted = Stopwatch.GetTimestamp();
         await UntilAsync(scene, id, "failed");
-        Assert.True(Stopwatch.GetElapsedTime(accepted) < TimeSpan.FromSeconds(5));
+        Assert.True(Stopwatch.GetElapsedTime(accepted) < TimeSpan.FromSeconds(10));
         Assert.Equal("unavailable", (await CallAsync(scene.Bob, id)).GetProperty("failure").GetString());
         Assert.Equal(HttpStatusCode.OK, await scene.Server.StatusAsync("/health/ready"));
         Assert.Contains(_logs, line => line.StartsWith("Warning Meety cannot be reached", StringComparison.Ordinal));
@@ -363,7 +389,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
             Assert.Equal((HttpStatusCode.Conflict, Problems.CallMovedOn), (refused.Status, refused.Type));
         }
 
-        Assert.Empty(await StoredLinkAsync(scene, id));
+        Assert.Empty(await StoredOccurrenceAsync(scene, id));
         Assert.Single(_meety.Requests);
         await UntilAsync(scene, await AcceptedAsync(scene), "ready"); // Both can call again at once.
     }
@@ -391,13 +417,14 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Guid next = await AcceptedAsync(scene);
         await UntilAsync(scene, next, "ready");
         Assert.Equal("cancelled", await scene.Bob.StateAsync(id));
-        Assert.Empty(await StoredLinkAsync(scene, id));
+        Assert.Empty(await StoredOccurrenceAsync(scene, id));
         Assert.False(await PostgresServer.ReadAsync<bool>(scene.Connection, marked));
         Assert.Equal(revision + 3, await scene.Alice.RevisionAsync());
     }
 
+    /// <summary>Nobody knows whether Meety created the meeting, so the next start asks again and Meety finds it.</summary>
     [Fact]
-    public async Task NexusStopsWhileMeetyCreates_TheCallHasFailedAfterTheStart_AndIsNotContinued()
+    public async Task NexusStopsWhileMeetyCreates_TheNextStartAsksAgain_AndTheCallGetsItsMeeting()
     {
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         _meety.Answer = _ => release.Task;
@@ -412,21 +439,16 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         }
 
         _meety.Answer = null;
-        AdjustableClock setBack = new();
-        setBack.Forward(TimeSpan.FromSeconds(-10));
-        await using RunningServer server = await RunningServer.StartReadyAsync(connection, configure: builder =>
-        {
-            _meety.Configure(builder);
-            builder.Services.AddSingleton<TimeProvider>(setBack);
-        });
+        await using RunningServer server = await RunningServer.StartReadyAsync(connection, configure: _meety.Configure);
         Device again = alice with { Server = server };
         using CancellationTokenSource limit = new(TimeSpan.FromSeconds(20));
-        while (await again.StateAsync(id) != "failed")
+        while (await again.StateAsync(id) != "ready")
         {
             await Task.Delay(20, limit.Token);
         }
 
-        Assert.Single(_meety.Requests);
+        Assert.Equal(2, _meety.Requests.Count);
+        Assert.Single(_meety.Requests.Distinct());
         release.SetResult();
     }
 
@@ -445,13 +467,19 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Assert.Single(_meety.Requests);
     }
 
-    /// <summary>Another server could own the database by now, so nothing may go on.</summary>
+    /// <summary>Another server could own the database by now, so nothing may go on. Whoever owns it asks again.</summary>
     [Fact]
-    public async Task OwnershipIsLostWhileMeetyCreates_TheRequestIsGivenUp_AndTheCallFails()
+    public async Task OwnershipIsLostWhileMeetyCreates_TheRequestIsGivenUp_AndTheNewOwnerAsksAgain()
     {
         TaskCompletionSource givenUp = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int requests = 0;
         _meety.Answer = context =>
         {
+            if (Interlocked.Increment(ref requests) > 1)
+            {
+                return _meety.CreateAsync(context);
+            }
+
             context.RequestAborted.Register(givenUp.SetResult);
             return givenUp.Task;
         };
@@ -460,48 +488,25 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         await scene.Server.UntilAsync(() => !_meety.Requests.IsEmpty);
         await RestoreAsync(scene);
         await givenUp.Task.WaitAsync(TimeSpan.FromSeconds(5), Cancelled);
-        await UntilAsync(scene, id, "failed");
-
-        // The worker goes on under the new ownership.
-        _meety.Answer = null;
-        await UntilAsync(scene, await AcceptedAsync(scene), "ready");
+        await UntilAsync(scene, id, "ready");
         Assert.Equal(2, _meety.Requests.Count);
     }
 
     [Fact]
-    public async Task OwnershipIsLostWhileMeetyIsBusy_ItIsNotAskedAgain()
+    public async Task OwnershipIsLostWhileMeetyIsBusy_OnlyTheNewOwnerAsks()
     {
-        _meety.Answer = FakeMeety.Problem(503, "urn:meety:server-busy", retryAfter: 2);
+        bool restored = false;
+        _meety.Answer = context => Volatile.Read(ref restored)
+            ? _meety.CreateAsync(context)
+            : FakeMeety.Problem(503, "urn:meety:server-busy", retryAfter: 2)(context);
         await using Scene scene = await SceneAsync();
         Guid id = await AcceptedAsync(scene);
         await scene.Server.UntilAsync(() => !_meety.Requests.IsEmpty);
+        Volatile.Write(ref restored, true);
         await RestoreAsync(scene);
-        await UntilAsync(scene, id, "failed");
+        await UntilAsync(scene, id, "ready");
         await Task.Delay(2500, Cancelled);
-        Assert.Single(_meety.Requests);
-    }
-
-    /// <summary>The server still has a key in its memory that the restored database does not have.</summary>
-    [Fact]
-    public async Task DatabaseIsRestoredWhileRunning_NewLinksStayReadableAfterTheNextStart()
-    {
-        string connection = await postgres.CreateDatabaseAsync();
-        Guid id;
-        Device alice;
-        await using (Scene scene = await SceneAsync(connection))
-        {
-            Guid before = await AcceptedAsync(scene);
-            await UntilAsync(scene, before, "ready");
-            await scene.Alice.ActAsync(before, "hang-up");
-            Assert.Equal(1, await PostgresServer.ExecuteAsync(connection, "DELETE FROM data_protection_keys"));
-            await RestoreAsync(scene);
-            id = await AcceptedAsync(scene);
-            await UntilAsync(scene, id, "ready");
-            alice = scene.Alice;
-        }
-
-        await using RunningServer server = await RunningServer.StartReadyAsync(connection, configure: Configure);
-        Assert.Equal(HttpStatusCode.OK, (await (alice with { Server = server }).ActAsync(id, "join")).Status);
+        Assert.Equal(2, _meety.Requests.Count);
     }
 
     /// <summary>The framework creates keys on its own, but only the owner may write.</summary>
@@ -512,13 +517,14 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         await using RunningServer server = await RunningServer.StartReadyAsync(
             connection, RunningServer.ShortTimes with { Check = TimeSpan.FromHours(1) }, RunningServer.WithoutBackgroundWork);
         await PostgresServer.ExecuteAsync(connection, "UPDATE instance SET owner = gen_random_uuid()"); // It has not noticed.
-        MeetingLinks links = server.Services.GetRequiredService<MeetingLinks>();
-        Assert.ThrowsAny<Exception>(() => links.Protect(Guid.NewGuid(), FakeMeety.PublicUrl));
+        IDataProtector protector = server.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("test");
+        Assert.ThrowsAny<Exception>(() => protector.Protect("x"u8.ToArray()));
         Assert.Equal(0, await PostgresServer.ReadAsync<long>(connection, "SELECT count(*) FROM data_protection_keys"));
     }
 
+    /// <summary>Nothing of a call is encrypted: without the keys it goes on.</summary>
     [Fact]
-    public async Task KeyIsGone_TheCallEnds_TheOperatorIsTold_AndEverybodyStaysSignedIn()
+    public async Task KeyIsGone_TheCallGoesOn()
     {
         string connection = await postgres.CreateDatabaseAsync();
         Guid id;
@@ -530,19 +536,10 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
             alice = scene.Alice;
         }
 
-        // A restart alone does no harm, because the key is in the database.
-        await using (RunningServer server = await RunningServer.StartReadyAsync(connection, configure: Configure))
-        {
-            Assert.Equal(HttpStatusCode.OK, (await (alice with { Server = server }).ActAsync(id, "join")).Status);
-        }
-
-        Assert.Equal(1, await PostgresServer.ExecuteAsync(connection, "DELETE FROM data_protection_keys"));
+        await PostgresServer.ExecuteAsync(connection, "DELETE FROM data_protection_keys");
         await using RunningServer without = await RunningServer.StartReadyAsync(connection, configure: Configure);
-        alice = alice with { Server = without };
-        Accounts.Answer refused = await alice.ActAsync(id, "join");
-        Assert.Equal((HttpStatusCode.Conflict, "ended"), (refused.Status, refused.Body.GetProperty("call").GetProperty("state").GetString()));
-        Assert.Null(await alice.StateAsync());
-        Assert.Contains(_logs, line => line.StartsWith("Error", StringComparison.Ordinal) && line.Contains("cannot be decrypted", StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.OK, (await (alice with { Server = without }).ActAsync(id, "join")).Status);
+        Assert.Equal("ready", await (alice with { Server = without }).StateAsync());
     }
 
     [Fact]
@@ -608,8 +605,8 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         }
     }
 
-    private static Task<string> StoredLinkAsync(Scene scene, Guid id) =>
-        PostgresServer.ReadAsync<string>(scene.Connection, $"SELECT coalesce(meeting_link, '') FROM calls WHERE id = '{id}'");
+    private static Task<string> StoredOccurrenceAsync(Scene scene, Guid id) =>
+        PostgresServer.ReadAsync<string>(scene.Connection, $"SELECT coalesce(meeting_occurrence, '') FROM calls WHERE id = '{id}'");
 
     private void AssertNothingSecretInLogs(string? link = null)
     {

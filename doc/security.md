@@ -37,7 +37,7 @@ flowchart LR
 | Strangers | There is no open registration. Without a code from an administrator, an own device or a mail to a confirmed address, or an invitation from an administrator, nobody gets in |
 | Guessed codes | 60 random bits, valid once and for a short time, 10 attempts a minute for each address |
 | Stolen passwords of users | There are none. Each device has its own token with 256 random bits, and can be signed out alone |
-| A stolen copy of the database | It has only hashes of codes, tokens and passwords, and links to present meetings are encrypted. The key for them is in the same database, so it protects the links only when the links alone are copied |
+| A stolen copy of the database | It has only hashes of codes, tokens and passwords, and no links to meetings: each device gets its own from Meety when it joins. Push subscriptions are encrypted with a key in the same database, so it protects them only when they alone are copied |
 | Other web pages | The cookie cannot be read by scripts, and changes are accepted only from Nexus' own address. The pages load nothing from elsewhere and cannot be put into a frame |
 | Users who want more | Nexus Admin has its own port, accounts and cookies. At the address for users the administration does not exist |
 | Guessed passwords of administrators | At least 12 characters, few attempts, the port closed to the outside unless you open it, and the password again before something dangerous, such as creating a code for a user |
@@ -91,7 +91,7 @@ Off until you set `NEXUS_WEB_PUSH=true`. Then a user can let the push service of
 - A subscription stays with the browser after signing out if removing it fails. It never turns wakes on for the
   next person: the client registers it again only for a device that is registered already, or after that
   person's own choice.
-- Nexus keeps only the address of the subscription, encrypted with the key of the links. Signing out a device
+- Nexus keeps only the address of the subscription, encrypted with a key in the database. Signing out a device
   removes it.
 - It sends only to the push services above, over HTTPS, never to an address in your own network, and follows no
   redirect. A subscription that another user's device has is refused.
@@ -186,7 +186,7 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 | Administrators: name, a hash of the password, sessions | Until the administrator is removed; sessions at most 12 hours |
 | Audit records: who did what to whom, with IDs | 365 days (`NEXUS_AUDIT_DAYS`) |
 | Log of the server: IDs of users, devices and calls with times, without names | Docker keeps the last 30 MB |
-| Links to meetings | Encrypted, until the call ends |
+| Which meeting a call has (its occurrence at Meety, no link) | Until the call ends |
 | Backups | As long as you keep them |
 
 **Not stored:** what people say or show, how long they talked, whether they

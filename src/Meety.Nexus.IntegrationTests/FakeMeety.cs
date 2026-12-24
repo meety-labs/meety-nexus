@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -7,8 +8,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Meety.Nexus.IntegrationTests;
 
-/// <summary>Answers like Meety's integration API, or like a test wants it. Whether the real one does
-/// the same is the question of <see cref="MeetyContractTests"/>.</summary>
+/// <summary>Answers like Meety's integration API, or like a test wants it: it keeps running meetings by id, with an
+/// occurrence each, and lets people in with links and credentials. Whether the real one does the same is the question of
+/// <see cref="MeetyContractTests"/>.</summary>
 internal sealed class FakeMeety : IAsyncDisposable
 {
     public const string PublicUrl = "https://meet.test";
@@ -16,21 +18,40 @@ internal sealed class FakeMeety : IAsyncDisposable
 
     public const string Token = "token-that-no-log-contains-0123456789";
 
+    /// <summary>What every admission link carries after <c>#</c>; no log may contain it.</summary>
+    public const string Admission = "admission-that-no-log-contains";
+
     private readonly WebApplication _app;
     private int _created;
+    private int _admitted;
     private int _atOnce;
     private int _mostAtOnce;
 
     private FakeMeety(WebApplication app) => _app = app;
 
-    /// <summary>Method, path, authorization and body of every request for a meeting.</summary>
+    /// <summary>Method, path, authorization and body of every request to create a meeting.</summary>
     public ConcurrentQueue<string> Requests { get; } = [];
 
-    /// <summary>The questions whether a meeting is still running.</summary>
+    /// <summary>The questions whether a meeting runs, and the listings.</summary>
     public ConcurrentQueue<string> Questions { get; } = [];
 
-    /// <summary>The requests for media credentials, like <see cref="Requests"/>.</summary>
+    /// <summary>The requests for admissions, like <see cref="Requests"/>.</summary>
     public ConcurrentQueue<string> CredentialRequests { get; } = [];
+
+    /// <summary>The requests to end a meeting or remove a connection, like <see cref="Requests"/>.</summary>
+    public ConcurrentQueue<string> Ends { get; } = [];
+
+    /// <summary>The meetings it has created and that run: id and occurrence.</summary>
+    public ConcurrentDictionary<string, string> Meetings { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The meetings it has ended. Every other id runs, with <see cref="AnyOccurrence"/>: tests that make a call
+    /// ready in the database find its meeting.</summary>
+    public ConcurrentDictionary<string, bool> Ended { get; } = new(StringComparer.Ordinal);
+
+    public const string AnyOccurrence = "o_any";
+
+    /// <summary>The connections that a status lists, by meeting id.</summary>
+    public ConcurrentDictionary<string, object[]> Connections { get; } = new(StringComparer.Ordinal);
 
     public string ApiUrl => _app.Urls.Single();
 
@@ -39,10 +60,10 @@ internal sealed class FakeMeety : IAsyncDisposable
     /// <summary>Runs instead of creating a meeting.</summary>
     public Func<HttpContext, Task>? Answer { get; set; }
 
-    /// <summary>Answers the questions. Without it, every meeting is running.</summary>
+    /// <summary>Answers the questions. Without it, a meeting runs while it is in <see cref="Meetings"/>.</summary>
     public Func<HttpContext, Task>? AnswerQuestion { get; set; }
 
-    /// <summary>Answers requests for media credentials. Without it, everybody gets some.</summary>
+    /// <summary>Answers requests for admissions. Without it, everybody gets in to a running meeting.</summary>
     public Func<HttpContext, Task>? AnswerCredentials { get; set; }
 
     /// <param name="address">That of one that has gone, to come back in its place.</param>
@@ -65,7 +86,7 @@ internal sealed class FakeMeety : IAsyncDisposable
         ["Nexus:Meety:ApiKey"] = Key,
     });
 
-    public static Func<HttpContext, Task> Problem(int status, string? type, int? retryAfter = null) => async context =>
+    public static Func<HttpContext, Task> Problem(int status, string? type, int? retryAfter = null, string? field = null) => async context =>
     {
         context.Response.StatusCode = status;
         if (status is StatusCodes.Status302Found)
@@ -78,23 +99,76 @@ internal sealed class FakeMeety : IAsyncDisposable
             context.Response.Headers.RetryAfter = $"{seconds}";
         }
 
-        await context.Response.WriteAsJsonAsync(new { type, status }, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
+        await context.Response.WriteAsJsonAsync(new { type, status, field }, (JsonSerializerOptions?)null, "application/problem+json");
     };
 
-    /// <summary>The key is the last part of the link, as Meety's documentation says.</summary>
-    public static Func<HttpContext, Task> Created(string? url) => async context =>
+    /// <summary>An open meeting with its common link, as Meety answers a creation without a body.</summary>
+    public static Func<HttpContext, Task> Created(string? link, string occurrence = "o_test") => async context =>
     {
         context.Response.StatusCode = StatusCodes.Status201Created;
-        await context.Response.WriteAsJsonAsync(new { key = url?.Split('/')[^1], url, testMeeting = false, somethingNew = new { a = 1 } });
+        await context.Response.WriteAsJsonAsync(new
+        {
+            id = "m_test",
+            occurrence,
+            access = "open",
+            createdAt = DateTimeOffset.UnixEpoch,
+            endsBy = DateTimeOffset.UnixEpoch,
+            link,
+            somethingNew = new { a = 1 },
+        });
     };
 
-    public static Func<HttpContext, Task> Running(bool running) => context =>
-        context.Response.WriteAsJsonAsync(new { running, participants = running ? 1 : 0, somethingNew = new { a = 1 } });
+    /// <summary>A status: running, with an occurrence, or absent.</summary>
+    public static Func<HttpContext, Task> Running(bool running, string occurrence = "o_test") => context =>
+        context.Response.WriteAsJsonAsync(running
+            ? new { id = "x", state = "running", occurrence, createdAt = DateTimeOffset.UnixEpoch, policies = "known", connections = Array.Empty<object>(), somethingNew = new { a = 1 } }
+            : (object)new { id = "x", state = "absent", somethingNew = new { a = 1 } });
 
+    /// <summary>An admission with media credentials.</summary>
     public static Func<HttpContext, Task> Credentials(string? serverUrl = "wss://rtc.test", string? accessToken = Token, int? expiresInSeconds = 300) => context =>
-        context.Response.WriteAsJsonAsync(new { serverUrl, accessToken, expiresInSeconds, somethingNew = new { a = 1 } });
+        context.Response.WriteAsJsonAsync(new
+        {
+            participant = "p_test",
+            connection = "c_test",
+            expiresAt = DateTimeOffset.UnixEpoch,
+            link = (string?)null,
+            credentials = new { serverUrl, accessToken, expiresInSeconds },
+            somethingNew = new { a = 1 },
+        });
 
-    public Task CreateAsync(HttpContext context) => Created($"{PublicUrl}/conference/meeting-{Interlocked.Increment(ref _created)}")(context);
+    /// <summary>A link for a planned meeting; its key is the last part.</summary>
+    public static Func<HttpContext, Task> Planned(string? url) => async context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status201Created;
+        await context.Response.WriteAsJsonAsync(new { key = url?.Split('/')[^1], url, somethingNew = new { a = 1 } });
+    };
+
+    /// <summary>Creates a meeting, or finds the running one under the same reference, as Meety does.</summary>
+    public async Task CreateAsync(HttpContext context)
+    {
+        string body = context.Items["body"] as string ?? string.Empty;
+        string? reference = Read(body, "reference");
+        string id = reference ?? $"m_{Interlocked.Increment(ref _created)}";
+        bool created = false;
+        string occurrence = Meetings.GetOrAdd(id, _ =>
+        {
+            created = true;
+            return $"o_{Interlocked.Increment(ref _created)}";
+        });
+        Ended.TryRemove(id, out _);
+        bool open = Read(body, "access") is null or "open";
+        context.Response.StatusCode = created ? StatusCodes.Status201Created : StatusCodes.Status200OK;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            id,
+            occurrence,
+            access = open ? "open" : "restricted",
+            createdAt = DateTimeOffset.UnixEpoch,
+            endsBy = DateTimeOffset.UnixEpoch,
+            link = open ? $"{PublicUrl}/join#{Admission}-{id}" : null,
+            somethingNew = new { a = 1 },
+        });
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -102,21 +176,110 @@ internal sealed class FakeMeety : IAsyncDisposable
         await _app.DisposeAsync();
     }
 
-    private async Task HandleAsync(HttpContext context)
+    private static string? Read(string body, string name)
     {
-        using StreamReader body = new(context.Request.Body);
-        bool question = HttpMethods.IsGet(context.Request.Method) && context.Request.Path.StartsWithSegments("/integration/v1/meetings", StringComparison.Ordinal);
-        bool credentials = context.Request.Path.Value!.EndsWith("/media-credentials", StringComparison.Ordinal);
-        (question ? Questions : credentials ? CredentialRequests : Requests).Enqueue($"{context.Request.Method} {context.Request.Path}{context.Request.QueryString} {context.Request.Headers.Authorization} [{await body.ReadToEndAsync()}]");
-        if (question)
+        try
         {
-            await (AnswerQuestion ?? Running(true))(context);
+            using JsonDocument document = JsonDocument.Parse(body);
+            return document.RootElement.ValueKind is JsonValueKind.Object && document.RootElement.TryGetProperty(name, out JsonElement value)
+                && value.ValueKind is JsonValueKind.String ? value.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string IdOf(HttpContext context) => Uri.UnescapeDataString(context.Request.Path.Value!.Split('/')[4]);
+
+    private async Task StatusAsync(HttpContext context)
+    {
+        string id = IdOf(context);
+        string? occurrence = Meetings.TryGetValue(id, out string? created) ? created : Ended.ContainsKey(id) ? null : AnyOccurrence;
+        await context.Response.WriteAsJsonAsync(occurrence is not null
+            ? new
+            {
+                id,
+                state = "running",
+                occurrence,
+                createdAt = DateTimeOffset.UnixEpoch,
+                policies = "known",
+                access = "restricted",
+                endsBy = DateTimeOffset.UnixEpoch,
+                connections = Connections.TryGetValue(id, out object[]? connections) ? connections : [],
+            }
+            : (object)new { id, state = "absent" });
+    }
+
+    private Task ListAsync(HttpContext context) => context.Response.WriteAsJsonAsync(new
+    {
+        meetings = Meetings.Select(meeting => new
+        {
+            id = meeting.Key,
+            occurrence = meeting.Value,
+            createdAt = DateTimeOffset.UnixEpoch,
+            connections = Connections.TryGetValue(meeting.Key, out object[]? connections) ? connections.Length : 0,
+        }).ToArray(),
+    });
+
+    private async Task AdmitAsync(HttpContext context)
+    {
+        if (Ended.ContainsKey(IdOf(context)) && !Meetings.ContainsKey(IdOf(context)))
+        {
+            await Problem(StatusCodes.Status404NotFound, "urn:meety:conference-not-found")(context);
             return;
         }
 
-        if (credentials)
+        int number = Interlocked.Increment(ref _admitted);
+        if (Read(context.Items["body"] as string ?? string.Empty, "deliver") == "credentials")
         {
-            await (AnswerCredentials ?? Credentials())(context);
+            await Credentials()(context);
+            return;
+        }
+
+        await context.Response.WriteAsJsonAsync(new
+        {
+            participant = "p_test",
+            connection = $"c_{number}",
+            expiresAt = DateTimeOffset.UnixEpoch,
+            link = $"{PublicUrl}/join#{Admission}-{number}",
+            credentials = (object?)null,
+        });
+    }
+
+    private async Task HandleAsync(HttpContext context)
+    {
+        using StreamReader reader = new(context.Request.Body);
+        string body = await reader.ReadToEndAsync();
+        context.Items["body"] = body;
+        string path = context.Request.Path.Value!;
+        bool meetings = path.StartsWith("/integration/v1/meetings", StringComparison.Ordinal);
+        bool question = HttpMethods.IsGet(context.Request.Method) && meetings;
+        bool admission = path.EndsWith("/admissions", StringComparison.Ordinal);
+        bool end = HttpMethods.IsDelete(context.Request.Method) && meetings;
+        (question ? Questions : admission ? CredentialRequests : end ? Ends : Requests)
+            .Enqueue($"{context.Request.Method} {context.Request.Path}{context.Request.QueryString} {context.Request.Headers.Authorization} [{body}]");
+        if (question)
+        {
+            await (AnswerQuestion ?? (path == "/integration/v1/meetings" ? ListAsync : StatusAsync))(context);
+            return;
+        }
+
+        if (admission)
+        {
+            await (AnswerCredentials ?? AdmitAsync)(context);
+            return;
+        }
+
+        if (end)
+        {
+            if (!path.Contains("/connections/", StringComparison.Ordinal))
+            {
+                Meetings.TryRemove(IdOf(context), out _);
+                Ended[IdOf(context)] = true;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
             return;
         }
 
@@ -129,7 +292,9 @@ internal sealed class FakeMeety : IAsyncDisposable
 
         try
         {
-            await (Answer ?? CreateAsync)(context);
+            await (Answer ?? (path.StartsWith("/integration/v1/scheduled-meetings", StringComparison.Ordinal)
+                ? Planned($"{PublicUrl}/conference/planned-{Interlocked.Increment(ref _created)}")
+                : CreateAsync))(context);
         }
         finally
         {

@@ -30,7 +30,7 @@ that it uses only what it may.
 |---|---|
 | `Accounts` | Users, devices, one-time codes, accounts made with invitations, e-mail addresses, pictures, search, personal directory, who sees whom connected, settings of users |
 | `Calls` | States and rules of calls, deadlines |
-| `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
+| `Meetings` | Getting a meeting from Meety and letting the devices of a call in |
 | `Mail` | Giving mails to the mail server |
 | `Messaging` | Conversations, their members and messages, what each member may read and has read; files of messages, their checks and the sweep of the store |
 | `Files` | Stores of bytes (a folder now), their marker of the installation, and setting objects aside |
@@ -195,7 +195,7 @@ does not know who is in a meeting or how good sound and picture are.
 |---|---|
 | Sign out everybody | Signs out all devices, withdraws all codes and ends all calls. Administrators stay signed in |
 | Clean up after a restore | Ends calls, and removes codes, sessions and remembered starts of calls, that are older than the last start of the server. What somebody has used since stays |
-| New encryption keys, only on the command line | Ends the calls whose links were encrypted with the old keys. Nobody is signed out |
+| New encryption keys, only on the command line | Calls go on, and nobody is signed out |
 
 They work in small steps, so calls go on meanwhile, and can be started again if
 they were interrupted.
@@ -279,9 +279,8 @@ The text is stored as written: no end-to-end encryption ([privacy](security.md#p
 
 A call says whether the other person has accepted. The meeting is everything
 after that and belongs to [Meety](https://github.com/russlank/meety). Nexus
-asks Meety for one and hands out the link, or [media credentials](#media-credentials)
-for clients that show the conversation themselves. It does not know who has entered, and hanging up does not end the
-meeting.
+asks Meety for a meeting under the call's name, and lets each device of the two in when it asks: with a link of its
+own, or with [media credentials](#media-credentials) for clients that show the conversation themselves.
 
 ```mermaid
 sequenceDiagram
@@ -291,30 +290,33 @@ sequenceDiagram
     participant A as Caller
     B->>N: accept
     Note over N: Save: provisioning
-    N->>M: POST /integration/v1/meetings
-    M-->>N: Link
-    Note over N: Check, encrypt, save: ready
+    N->>M: POST /integration/v1/meetings (reference call:…)
+    M-->>N: id, occurrence
+    Note over N: Save: ready
     N-->>A: call, revision 46
     N-->>B: call, revision 46
     A->>N: join
-    N-->>A: Link
+    N->>M: POST …/admissions (caller)
+    M-->>N: link
+    N-->>A: link
 ```
 
 - **In the background.** A worker finds accepted calls in the database, so it does not matter whether the recipient's browser is still there. It asks for at most four meetings at a time.
-- **Never two meetings for one call.** Before asking, the worker notes that it does. Calls that were waiting for Meety when the server stopped end as `failed` after the next start. Only the answer "busy, not started" is repeated, once.
-- **The link opens in the conversation.** Nexus asks Meety to skip its page for choosing devices: the microphone is on, the camera only in a video call. The caller has chosen the type and the recipient has seen it before accepting. Meety honours this for 15 minutes. Its page removes the request from its address, so a reload leads to the usual page, as does the link later.
-- **The work belongs to one ownership of the database** (see below). If the server loses the database while it waits for Meety, it gives up the request, does not ask again, and uses no answer that still comes. The call ends as `failed` when the database is back.
-- **A late answer is of no use.** If the call is over when Meety answers, nobody gets the link. Meety ends a meeting that nobody enters.
-- **The link must lead to the configured Meety.** Scheme, host and port are compared, a user name in the link is refused, and its last part must be the `key` of the meeting, as Meety promises. Nexus expects nothing else of the path.
-- **The link is a secret,** because whoever has it can enter the meeting. It is stored encrypted, is readable only together with the ID of its call, and is deleted when the call ends. It appears in no log and no trace.
+- **Never two meetings for one call.** The meeting's id is the call's (`call:<id>`), and Meety finds a running meeting under it instead of creating another. Nexus therefore asks again after "busy", a failure of Meety or no answer, up to three times within the call's deadline, and calls that were waiting for Meety when the server stopped are asked for again after the next start. Meety creates nothing after the deadline.
+- **Restricted.** The meeting has no common link: only an admission leads in, and only the two devices of the call get one. Meety ends the meeting 2 minutes after its creation if nobody came, and soon after the last person has left.
+- **Each admission is a connection of its own.** A link is good for 15 minutes and opens in the conversation: Meety skips its page for choosing devices, the microphone is on, the camera only in a video call. The caller has chosen the type and the recipient has seen it before accepting. Leaving the meeting closes the page.
+- **The work belongs to one ownership of the database** (see below). If the server loses the database while it waits for Meety, it gives up the request and uses no answer that still comes; whoever owns the database next asks again.
+- **A late answer is of no use.** If the call is over when Meety answers, the call keeps no meeting.
+- **Links must lead to the configured Meety.** Scheme, host and port are compared, a user name is refused, and the path must be `/join` with the admission after `#`.
+- **Links are secrets,** because whoever has one can enter. Nexus stores none: only the meeting's occurrence, which says which meeting under the call's name is the call's. Links appear in no log and no trace.
 
 ### Meetings without a call
 
 A signed-in user can ask for a meeting. Nexus asks Meety for an ordinary one, checks the link in the same way, and hands it on. Nothing is stored, and the user is not busy.
 
 - **The key stays on the server.** The user can create meetings, at most 20 an hour, and an operator can switch it off. Both protect the places that calls need.
-- **No options in the link.** It is passed on to others, so everybody chooses the own devices on Meety's page.
-- **Not repeated** if Meety gives no answer: a meeting that nobody enters ends by itself.
+- **Open, with Meety's settings.** The link is passed on to others, so everybody chooses the own devices on Meety's page.
+- **Asked again** after "busy", a failure of Meety or no answer, up to three times: a meeting that nobody enters ends by itself.
 
 **For later**, with a start and an end, Nexus asks Meety for a scheduled meeting instead
 (`POST /integration/v1/scheduled-meetings`). Meety signs the link with its own secret and stores nothing either; the link
@@ -338,35 +340,26 @@ sequenceDiagram
     participant N as Nexus
     participant M as Meety
     A->>N: media-credentials
-    Note over N: May it have the link? Then decrypt it
-    N->>M: key of the meeting, name, caller or recipient
+    Note over N: May it have a link?
+    N->>M: admission: credentials, name, caller or recipient
     M-->>N: address, token
     Note over N: May it still have the link?
     N-->>A: address, token
 ```
 
 - **Asked twice,** because nobody is locked while Meety answers. If the call ended or the device was signed out meanwhile, the credentials are thrown away.
-- **One place for each of the two.** Meety knows them as `caller` and `recipient` of this meeting, so a client that asks again or comes back does not become a third person.
-- **Nothing is stored** and nothing is logged. If Meety gives none, the call stays `ready`, and the link still works.
+- **Each request is a connection.** Meety knows the two as `caller` and `recipient`, and counts their connections against the meeting's limit.
+- **Nothing is stored** and nothing is logged. If Meety gives none, the call stays `ready`, and the device can ask again.
 - **The address must be encrypted** (`wss`), except when Meety itself runs without HTTPS on this machine.
-
-### The key for the links
-
-The key for the encryption is in the same database. A copy of the link column
-alone is therefore of no use, but a copy of the whole database is. ASP.NET Core
-writes a warning about this ("No XML encryptor configured") when it creates a
-key. Keys are written like every other change, so only the owner of the
-database can add one. After every takeover they are read again, because a
-restored database may not have the newest one. If the key is lost, only the
-calls that are `ready` end; nobody is signed out.
 
 | Meety answers | The call | Log |
 |---|---|---|
-| `201` with a link that fits | `ready` | |
-| `201` with any other link | `failed`, `unavailable` | Error: check `Nexus:Meety:PublicUrl` |
-| `503` `server-busy` | One more attempt after `Retry-After`, if there is time | Warning if it stays busy |
-| `503` `capacity-reached` | `failed`, `noFreeMeeting` | Warning |
-| Nothing, or another `5xx` | `failed`, `unavailable` | Warning |
+| `201` or `200` with an occurrence | `ready` | |
+| `503` `server-busy` | Asked again after `Retry-After`, up to three times, if there is time; then `failed`, `noFreeMeeting` | Warning |
+| Nothing, or another `5xx` | Asked again after 2 seconds, up to three times; then `failed`, `unavailable` | Warning |
+| `400` naming `maxConnections` or `maxDurationMinutes` | Asked again without it: Meety's limit applies | Warning |
+| `409` `reference-conflict` | `failed`, `unavailable` | Error |
+| `410` `too-late` | `failed`, `unavailable` | |
 | `401`, `404`, `429` or anything else | `failed`, `unavailable` | Error with the likely reason |
 
 `noFreeMeeting` and `unavailable` are values of `failure` in the answers about
@@ -374,22 +367,21 @@ a call.
 
 **When the meeting is over, so is the call.** People forget to hang up, and would
 stay "in a call". So Nexus asks Meety about the meeting of every `ready` call,
-every 30 seconds, one after the other:
+every 30 seconds, one after the other, under the call's name:
 
 ```mermaid
 flowchart LR
-    Q["GET /integration/v1/meetings/{key}"] --> A{Answer}
-    A -- "running: true" --> K[The call goes on]
-    A -- "running: false" --> E["The call ends: ended"]
+    Q["GET /integration/v1/meetings/call:…"] --> A{Answer}
+    A -- "running, its occurrence" --> K[The call goes on]
+    A -- "absent, or another occurrence" --> E["The call ends: ended"]
     A -- "Anything else, or none" --> K
     K -- "after 30 s" --> Q
     K -- "after 2 h" --> E
 ```
 
-- **Only a clear answer ends a call.** If Meety is away, busy, or does not know the meeting, people may well be talking. Nexus writes one warning and asks again.
-- **Meety decides when a meeting is over:** in the installation of this repository one minute after the last person has left, or 5 minutes after it was created if nobody came. Asking does not keep a meeting alive.
+- **Only a clear answer ends a call.** If Meety is away or busy, people may well be talking. Nexus writes one warning and asks again.
+- **Meety decides when a meeting is over:** 2 minutes after it was created if nobody came, or soon after the last person has left. Asking does not keep a meeting alive.
 - **Hanging up stays the quick way,** and the only one that ends the call while somebody is still in the meeting.
-- **The key of the meeting is in the address of this request.** Nexus writes it to no log and no trace. A proxy between Nexus and Meety could.
 
 ## Events
 

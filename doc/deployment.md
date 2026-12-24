@@ -56,7 +56,7 @@ change a Meety that runs already.
 |---|---|---|
 | Try it, or write a client | [`local`](#on-this-computer) | Docker |
 | A server that has nothing yet | [`complete`](#a-server-that-has-nothing-yet) | A server with a public address, four names in the DNS |
-| A server with Meety and a reverse proxy | [`existing-meety`](#a-server-with-meety) | Meety 0.4 ([which one](#which-meety)), one name in the DNS |
+| A server with Meety and a reverse proxy | [`existing-meety`](#a-server-with-meety) | Meety 0.5 ([which one](#which-meety)), one name in the DNS |
 
 For all of them: Docker Engine 25 or newer with Compose v2, and for the check
 `curl` and `python3`. One processor core and 1 GB of memory are enough for
@@ -161,7 +161,8 @@ installation of **Meety**, see
 [its guide](https://github.com/russlank/meety/blob/main/doc/integration-api.md):
 
 ```bash
-openssl rand -base64 32                 # put it into Meety's .env:
+openssl rand -base64 32                 # put it into Meety's .env, Nexus as one integration:
+# MEETY_INTEGRATION_ID=nexus
 # MEETY_INTEGRATION_API_KEY=<the key>
 docker compose up -d --wait             # in the folder of Meety
 ```
@@ -485,9 +486,9 @@ docker compose up -d --wait
 
 ### Which Meety
 
-**Take the same first two numbers:** every Nexus 0.4.x works with every Meety 0.4.x.
-The last number may differ. Nexus 0.5 begins its family before Meety does: until there is a Meety 0.5, take
-Meety 0.4.x with Nexus 0.5.x (the integration with Meety did not change).
+**Take the same first two numbers:** every Nexus 0.5.x works with every Meety 0.5.x.
+The last number may differ. Nexus 0.5 needs Meety 0.5: calls use its meetings by reference and admissions, which
+Meety 0.4 does not have. Nexus reports an older Meety on the dashboard.
 
 - **Updating: Meety first, then Nexus.** With `compose.meety.yaml` both come
   together, unless `MEETY_IMAGE` is set.

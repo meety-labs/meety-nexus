@@ -8,13 +8,13 @@ using Microsoft.Extensions.Configuration;
 
 namespace Meety.Nexus.IntegrationTests;
 
-/// <summary>The real Meety with a real LiveKit, with room for one meeting. Uses the server named by
+/// <summary>The real Meety with a real LiveKit. Uses the server named by
 /// NEXUS_IT_MEETY (CI service), otherwise starts the pinned images with Docker. NEXUS_IT_MEETY_IMAGE names
 /// another image of Meety, to try a version before its release.</summary>
 public sealed class MeetyServer : IAsyncLifetime
 {
     /// <summary>Keep both equal to the CI services and the development stack.</summary>
-    public const string MeetyImage = "russlank/meety:0.4.3";
+    public const string MeetyImage = "registry.digixoil.se/meety:feature-meeting-sync";
     public const string LiveKitImage = "livekit/livekit-server:v1.13.11";
 
     // The same values as in CI. They are of use only for these tests.
@@ -95,8 +95,8 @@ public sealed class MeetyServer : IAsyncLifetime
                 ["Meety__LiveKit__ApiUrl"] = "http://livekit:7880",
                 ["Meety__LiveKit__ApiKey"] = LiveKitKey,
                 ["Meety__LiveKit__ApiSecret"] = LiveKitSecret,
-                ["Meety__Integration__ApiKeys__0"] = Key,
-                ["Meety__Abuse__MaxActiveRooms"] = "1",
+                ["Meety__Integrations__0__Id"] = "nexus",
+                ["Meety__Integrations__0__Keys__0"] = Key,
                 ["Meety__Scheduling__SigningSecret"] = "TPb9gQcNwqQ6bmXmAwQFbVyY4dQ144gk3/Azqt62W6k=",
             })
             .Build();

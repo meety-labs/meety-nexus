@@ -40,10 +40,10 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
         Accounts.Answer stranger = await scene.Carol.ActAsync(call, Credentials);
         Assert.Equal((HttpStatusCode.NotFound, Problems.CallNotFound), (stranger.Status, stranger.Type));
 
-        // Each has one place, however often they ask. The call still has its one meeting.
-        string path = $"POST /integration/v1/meetings/meeting-1/media-credentials Bearer {FakeMeety.Key} ";
-        string alice = path + """[{"displayName":"Alice Ahl","participant":"caller"}]""";
-        Assert.Equal([alice, path + """[{"displayName":"Bob Berg","participant":"recipient"}]""", alice], _meety.CredentialRequests);
+        // Each request is a connection of its own. The call still has its one meeting.
+        string path = $"POST /integration/v1/meetings/call:{call:N}/admissions Bearer {FakeMeety.Key} ";
+        string alice = path + """[{"deliver":"credentials","participant":"caller","displayName":"Alice Ahl"}]""";
+        Assert.Equal([alice, path + """[{"deliver":"credentials","participant":"recipient","displayName":"Bob Berg"}]""", alice], _meety.CredentialRequests);
         Assert.Single(_meety.Requests);
         AssertNothingSecretInLogs();
     }
@@ -72,20 +72,20 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
         release.SetResult();
         await UntilAsync(scene, call, "ready");
         await AssertSameAsync(call, "ready");
-        Assert.Equal(2, _meety.CredentialRequests.Count); // not for the other device and the stranger
+        Assert.Equal(4, _meety.CredentialRequests.Count); // a link and credentials each, not for the other device and the stranger
 
         await scene.Bob.ActAsync(call, "hang-up");
         await AssertSameAsync(call, "ended");
         Guid declined = await CallAsync(scene);
         await scene.Bob.ActAsync(declined, "decline");
         await AssertSameAsync(declined, "declined");
-        _meety.Answer = FakeMeety.Problem(503, "urn:meety:capacity-reached");
+        _meety.Answer = FakeMeety.Problem(401, "urn:meety:api-key-invalid");
         Guid failed = await CallAsync(scene);
         await scene.Bob.ActAsync(failed, "accept");
         await UntilAsync(scene, failed, "failed");
         await AssertSameAsync(failed, "failed");
         await AssertSameAsync(Guid.NewGuid(), null);
-        Assert.Equal(2, _meety.CredentialRequests.Count);
+        Assert.Equal(4, _meety.CredentialRequests.Count);
 
         async Task AssertSameAsync(Guid id, string? state)
         {
@@ -163,7 +163,7 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
             _meety.AnswerCredentials = FakeMeety.Problem(status, type, retryAfter: 1);
             await AssertNoneAsync(scene, call, problem);
             Assert.Single(_meety.CredentialRequests); // The client decides whether to repeat.
-            string[] told = [.. _logs.Where(line => line.Contains("media credentials", StringComparison.Ordinal))];
+            string[] told = [.. _logs.Where(line => line.Contains("Meety lets nobody in", StringComparison.Ordinal) || line.Contains("Meety refuses admissions", StringComparison.Ordinal))];
             Assert.Equal(level is null ? 0 : 1, told.Length);
             Assert.All(told, line => Assert.True(line.StartsWith($"{level} Meety", StringComparison.Ordinal) && line.Contains($"(status {status})", StringComparison.Ordinal), line));
             AssertNothingSecretInLogs();
@@ -171,6 +171,7 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
 
         _meety.AnswerCredentials = null;
         Assert.Equal(HttpStatusCode.OK, (await scene.Alice.ActAsync(call, Credentials)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.ActAsync(call, "join")).Status);
     }
 
     [Fact]
@@ -188,7 +189,7 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
             _logs.Clear();
             _meety.AnswerCredentials = FakeMeety.Credentials(server, token, seconds);
             await AssertNoneAsync(scene, call, Problems.Unavailable);
-            Assert.Contains(_logs, line => line.StartsWith("Error Meety answered with media credentials", StringComparison.Ordinal));
+            Assert.Contains(_logs, line => line.StartsWith("Error Meety answered with an admission", StringComparison.Ordinal));
             AssertNothingSecretInLogs();
         }
     }
@@ -229,7 +230,6 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
         Assert.Equal((HttpStatusCode.ServiceUnavailable, problem), (refused.Status, refused.Type));
         Assert.NotNull(refused.Headers.RetryAfter);
         Assert.Equal("ready", await scene.Alice.StateAsync(call));
-        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.ActAsync(call, "join")).Status);
     }
 
     private static async Task<Guid> CallAsync(Scene scene) =>
@@ -247,7 +247,7 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
         scene.Server.UntilAsync(async () => await scene.Alice.StateAsync(call) == state);
 
     private void AssertNothingSecretInLogs() =>
-        Assert.All((string[])[FakeMeety.Key, FakeMeety.Token, "meeting-1"], secret => Assert.DoesNotContain(_logs, line => line.Contains(secret, StringComparison.Ordinal)));
+        Assert.All((string[])[FakeMeety.Key, FakeMeety.Token, FakeMeety.Admission], secret => Assert.DoesNotContain(_logs, line => line.Contains(secret, StringComparison.Ordinal)));
 
     private async Task<Scene> SceneAsync() => await Scene.CreateAsync(await postgres.CreateDatabaseAsync(), builder =>
     {

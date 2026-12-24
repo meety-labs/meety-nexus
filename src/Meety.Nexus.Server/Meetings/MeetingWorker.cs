@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Storage;
+using Microsoft.Extensions.Options;
 
 namespace Meety.Nexus.Server.Meetings;
 
@@ -36,11 +37,12 @@ public sealed class MeetingWakeUp : INotifier, IDisposable
 /// <summary>Gets a meeting for every accepted call. It finds its work in the database, so it does
 /// not matter whether the device that accepted is still there.</summary>
 public sealed partial class MeetingWorker(
-    CallService calls, MeetyClient meety, MeetingLinks links, MeetingWakeUp wakeUp, DatabaseOwner owner, TimeProvider time, ILogger<MeetingWorker> logger)
+    CallService calls, MeetyClient meety, IOptions<CallOptions> options, MeetingWakeUp wakeUp, DatabaseOwner owner, TimeProvider time, ILogger<MeetingWorker> logger)
     : BackgroundService
 {
     private const int MaxAtATime = 4;
     private static readonly TimeSpan Round = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan Overtime = TimeSpan.FromMinutes(10);
 
     private readonly ConcurrentDictionary<Guid, Task> _running = new();
     private Ownership? _cleaned;
@@ -75,8 +77,8 @@ public sealed partial class MeetingWorker(
         {
             if (ownership != _cleaned)
             {
-                // Nobody knows whether Meety has created these meetings.
-                await calls.FailInterruptedAsync(ownership, stoppingToken).ConfigureAwait(false);
+                // Nobody knows whether Meety has created these meetings: asking again finds them.
+                await calls.RetryInterruptedAsync(ownership, stoppingToken).ConfigureAwait(false);
                 _cleaned = ownership;
             }
 
@@ -103,7 +105,7 @@ public sealed partial class MeetingWorker(
 
     /// <summary>Belongs to one ownership from beginning to end. When that is lost, nobody is asked any more,
     /// and an answer that still comes is not used: another server may have the database, or it was restored.
-    /// The call fails as soon as somebody owns the database again.</summary>
+    /// Whoever owns the database next asks again within the call's deadline.</summary>
     private async Task CreateAsync(Guid call, Ownership ownership, CancellationToken stoppingToken)
     {
         await Task.Yield();
@@ -114,12 +116,13 @@ public sealed partial class MeetingWorker(
         try
         {
             // Saved first: if Nexus stops now, the meeting is not asked for a second time.
-            if (await calls.BeginMeetingAsync(ownership, call, ending.Token).ConfigureAwait(false) is var (type, deadline))
+            if (await calls.BeginMeetingAsync(ownership, call, ending.Token).ConfigureAwait(false) is var (_, deadline))
             {
-                (string? link, CallFailure? failure) = await meety.CreateAsync(type, deadline, ending.Token).ConfigureAwait(false);
+                // Somewhat longer than the call may last, so that Nexus ends it first; Meety's maximum still applies.
+                CallMeetingRequest request = new(MeetyClient.ReferenceOf(call), deadline, TimeSpan.FromMinutes(options.Value.ReadyMinutes) + Overtime);
+                (string? occurrence, CallFailure? failure) = await meety.CreateForCallAsync(request, ending.Token).ConfigureAwait(false);
                 trace?.SetTag("nexus.outcome", failure?.ToString() ?? "Created");
-                string? protectedLink = link is null ? null : links.Protect(call, link);
-                await SaveAsync(ownership, call, protectedLink, failure ?? CallFailure.Unavailable, deadline, ending.Token).ConfigureAwait(false);
+                await SaveAsync(ownership, call, occurrence, failure ?? CallFailure.Unavailable, deadline, ending.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (ending.IsCancellationRequested)
@@ -140,15 +143,15 @@ public sealed partial class MeetingWorker(
 
     /// <summary>The meeting exists already, so a database that is busy for a moment must not waste it.</summary>
     private async Task SaveAsync(
-        Ownership ownership, Guid call, string? protectedLink, CallFailure failure, DateTimeOffset deadline, CancellationToken ending)
+        Ownership ownership, Guid call, string? occurrence, CallFailure failure, DateTimeOffset deadline, CancellationToken ending)
     {
         while (true)
         {
             try
             {
-                await (protectedLink is null
+                await (occurrence is null
                     ? calls.MeetingFailedAsync(ownership, call, failure, ending)
-                    : calls.MeetingCreatedAsync(ownership, call, protectedLink, ending)).ConfigureAwait(false);
+                    : calls.MeetingCreatedAsync(ownership, call, occurrence, ending)).ConfigureAwait(false);
                 return;
             }
             catch (Exception exception) when (exception is ChangeRefusedException or ChangeUncertainException && time.GetUtcNow() < deadline)

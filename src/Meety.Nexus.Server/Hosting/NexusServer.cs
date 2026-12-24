@@ -190,7 +190,8 @@ public static partial class NexusServer
             .AddScheme<AuthenticationSchemeOptions, AdministratorSignIn>(AdministratorSignIn.SchemeName, null);
         builder.Services.AddClientApiDescription();
         builder.Services.AddAdminApiDescription();
-        builder.Services.AddMeetings(); // After the sign-in, which adds the framework's data protection too.
+        builder.Services.AddProtectionKeys(); // After the sign-in, which adds the framework's data protection too.
+        builder.Services.AddMeetings();
         builder.Services.AddNotifications(builder.Configuration);
         builder.Services.AddAuthorization();
         builder.Services.AddRequestLimits();

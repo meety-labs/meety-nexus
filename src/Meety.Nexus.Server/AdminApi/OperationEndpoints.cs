@@ -13,8 +13,6 @@ public static class OperationEndpoints
     /// <param name="More">There are older ones. Ask again with the last ID as <c>before</c>.</param>
     public sealed record AuditAnswer(IReadOnlyList<AuditEntry> Records, bool More);
 
-    /// <param name="EndedCalls">Whose links could not be read any more.</param>
-    public sealed record KeysAnswer(int EndedCalls);
 
     /// <param name="Address">Who gets it.</param>
     public sealed record TestMailRequest(string? Address);
@@ -47,7 +45,10 @@ public static class OperationEndpoints
                 + "The answer says what was really removed. Needs a confirmation.")
             .ProducesProblem(StatusCodes.Status403Forbidden);
         api.MapPost("/keys", async (Recovery recovery, HttpContext context) =>
-            TypedResults.Ok(new KeysAnswer(await recovery.RenewKeysAsync(context.Actor()).ConfigureAwait(false)))).At(Entrance.Local);
+        {
+            await recovery.RenewKeysAsync(context.Actor()).ConfigureAwait(false);
+            return TypedResults.NoContent();
+        }).At(Entrance.Local);
     }
 
     private static async Task<IResult> TestMailAsync(

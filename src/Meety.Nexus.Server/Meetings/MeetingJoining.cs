@@ -1,48 +1,46 @@
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Calls;
+using Meety.Nexus.Server.Storage;
 
 namespace Meety.Nexus.Server.Meetings;
 
-/// <summary>Hands out what a device needs to enter the meeting of its call: the link, or media credentials.</summary>
-public sealed partial class MeetingJoining(CallService calls, MeetingLinks links, MeetyClient meety, ILogger<MeetingJoining> logger)
+/// <summary>What a device gets to enter the meeting of its call: a link of its own, media credentials, or why there is none.</summary>
+/// <param name="Result">Whether the device may enter now; otherwise why not.</param>
+/// <param name="Admission">Only when it may: Meety's answer.</param>
+public sealed record JoinOutcome(CallResult Result, AdmissionAnswer? Admission);
+
+/// <summary>Asks Meety for an admission for a device that has the call: each one a connection of its own, as the
+/// call's party. Nexus keeps none of them.</summary>
+public sealed class MeetingJoining(CallService calls, MeetyClient meety)
 {
-    /// <returns>The link, or the result that says why there is none.</returns>
-    public async Task<(CallResult Result, string? Link)> JoinAsync(SignedInDevice device, Guid call, CancellationToken cancellationToken)
+    /// <summary>Long enough for a browser to open Meety's page; it bounds only entering.</summary>
+    private static readonly TimeSpan LinkLifetime = TimeSpan.FromMinutes(15);
+
+    /// <summary>A link for Meety's page: it enters at once with the devices of the call's type, and closes the page on leaving.</summary>
+    public Task<JoinOutcome> JoinAsync(SignedInDevice device, Guid call, CancellationToken cancellationToken) =>
+        AdmitAsync(device, call, (type, displayName, participant) => new AdmissionRequest(
+            participant, displayName, Camera: type is CallType.Video, Microphone: true, JoinDirectly: true, ExpiresIn: LinkLifetime, OnLeave: LeaveAction.Close),
+            cancellationToken);
+
+    /// <summary>Media credentials for a client of one's own, under the same conditions as the link.</summary>
+    public Task<JoinOutcome> CredentialsAsync(SignedInDevice device, Guid call, CancellationToken cancellationToken) =>
+        AdmitAsync(device, call, (_, displayName, participant) => new AdmissionRequest(participant, displayName, Credentials: true), cancellationToken);
+
+    private async Task<JoinOutcome> AdmitAsync(
+        SignedInDevice device, Guid call, Func<CallType, string, string, AdmissionRequest> admission, CancellationToken cancellationToken)
     {
-        (CallResult result, string? protectedLink) = await calls.MeetingLinkAsync(device, call, cancellationToken).ConfigureAwait(false);
-        if (protectedLink is null)
+        ArgumentNullException.ThrowIfNull(device);
+        (CallResult result, (CallType Type, CallRole Role)? entry) = await calls.MeetingEntryAsync(device, call, cancellationToken).ConfigureAwait(false);
+        if (entry is not { } may)
         {
-            return (result, null);
-        }
-
-        if (links.Unprotect(call, protectedLink) is { } link)
-        {
-            return (result, link);
-        }
-
-        Unreadable(logger, call);
-        await calls.EndUnreadableAsync(call, CancellationToken.None).ConfigureAwait(false);
-        (result, _) = await calls.MeetingLinkAsync(device, call, cancellationToken).ConfigureAwait(false);
-        return (result, null);
-    }
-
-    /// <summary>Whoever gets the link now gets credentials, and nobody else.</summary>
-    /// <returns>What Meety has answered, or the result that says why it was not asked or its answer is of no use any more.</returns>
-    public async Task<(CallResult Result, MediaCredentialsAnswer? Answer)> CredentialsAsync(SignedInDevice device, Guid call, CancellationToken cancellationToken)
-    {
-        (CallResult result, string? link) = await JoinAsync(device, call, cancellationToken).ConfigureAwait(false);
-        if (link is null || result.Call is not { } mine)
-        {
-            return (result, null);
+            return new JoinOutcome(result, null);
         }
 
         // Nobody is locked while Meety is asked. So the call can end or the device be signed out meanwhile.
-        MediaCredentialsAnswer answer = await meety.CredentialsAsync(link, device.User.DisplayName, mine.Role, cancellationToken).ConfigureAwait(false);
-        (result, string? still) = await calls.MeetingLinkAsync(device, call, cancellationToken).ConfigureAwait(false);
-        return (result, still is null ? null : answer);
+        string participant = may.Role is CallRole.Caller ? "caller" : "recipient";
+        AdmissionAnswer answer = await meety.AdmitAsync(
+            MeetyClient.ReferenceOf(call), admission(may.Type, device.User.DisplayName, participant), cancellationToken).ConfigureAwait(false);
+        (result, entry) = await calls.MeetingEntryAsync(device, call, cancellationToken).ConfigureAwait(false);
+        return new JoinOutcome(result, entry is null ? null : answer);
     }
-
-    [LoggerMessage(EventId = 4200, Level = LogLevel.Error,
-        Message = "The link of call {CallId} cannot be decrypted, so the call was ended. The key in the database is missing or was replaced")]
-    private static partial void Unreadable(ILogger logger, Guid callId);
 }

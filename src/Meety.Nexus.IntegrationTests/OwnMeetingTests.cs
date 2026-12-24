@@ -19,13 +19,12 @@ public sealed class OwnMeetingTests(PostgresServer postgres)
         await using Scene scene = await Scene.CreateAsync(await postgres.CreateDatabaseAsync(), meety.Configure);
         long revision = await scene.Alice.RevisionAsync();
         Accounts.Answer created = await scene.Alice.PostAsync("/api/v1/meetings");
-        Assert.Equal((HttpStatusCode.Created, $"{FakeMeety.PublicUrl}/conference/meeting-1"), (created.Status, created.Body.GetProperty("url").GetString()));
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        Assert.StartsWith($"{FakeMeety.PublicUrl}/join#{FakeMeety.Admission}-", created.Body.GetProperty("url").GetString(), StringComparison.Ordinal);
         Assert.Single(created.Body.EnumerateObject());
 
-        // Nobody's camera is switched on by a link that is passed on.
-        string request = Assert.Single(meety.Requests);
-        JsonElement options = JsonSerializer.Deserialize<JsonElement>(request[(request.IndexOf('[', StringComparison.Ordinal) + 1)..^1]);
-        Assert.All(options.EnumerateObject(), option => Assert.False(option.Value.GetBoolean()));
+        // An open meeting with Meety's defaults: whoever opens the link decides about their own camera on Meety's page.
+        Assert.Equal($"POST /integration/v1/meetings Bearer {FakeMeety.Key} []", Assert.Single(meety.Requests));
 
         Assert.Equal((revision, 0L), (await scene.Alice.RevisionAsync(), await scene.CountAsync("calls")));
         Assert.Equal(HttpStatusCode.OK, (await scene.Bob.CallAsync(scene.Alice)).Status); // Not busy.
@@ -37,13 +36,14 @@ public sealed class OwnMeetingTests(PostgresServer postgres)
     {
         await using FakeMeety meety = await FakeMeety.StartAsync();
         await using Scene scene = await Scene.CreateAsync(await postgres.CreateDatabaseAsync(), meety.Configure, ["--Nexus:Meetings:PerHour=3"]);
-        meety.Answer = FakeMeety.Problem(503, "urn:meety:capacity-reached");
+        meety.Answer = FakeMeety.Problem(503, "urn:meety:server-busy", retryAfter: 1);
         await ExpectAsync(scene.Alice, HttpStatusCode.ServiceUnavailable, Problems.NoFreeMeeting);
+        Assert.Equal(3, meety.Requests.Count); // Asked again twice.
         meety.Answer = FakeMeety.Problem(401, null);
         await ExpectAsync(scene.Alice, HttpStatusCode.ServiceUnavailable, Problems.Unavailable);
-        meety.Answer = FakeMeety.Created("https://elsewhere.test/conference/meeting");
+        meety.Answer = FakeMeety.Created("https://elsewhere.test/join#abc");
         await ExpectAsync(scene.Alice, HttpStatusCode.ServiceUnavailable, Problems.Unavailable);
-        Assert.Equal(3, meety.Requests.Count);
+        Assert.Equal(5, meety.Requests.Count);
 
         meety.Answer = null;
         await ExpectAsync(scene.Alice, HttpStatusCode.TooManyRequests, Problems.TooManyRequests);

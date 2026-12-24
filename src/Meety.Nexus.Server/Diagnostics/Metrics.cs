@@ -21,8 +21,8 @@ public static class Metrics
         Nexus.CreateHistogram<double>("nexus.meetings.request.duration", "s", "How long Meety took to create a meeting, or not to");
 
     /// <summary>Label: <c>outcome</c>.</summary>
-    public static Counter<long> MediaCredentials { get; } =
-        Nexus.CreateCounter<long>("nexus.meetings.media_credentials", "{request}", "Requests to Meety for media credentials, by outcome");
+    public static Counter<long> Admissions { get; } =
+        Nexus.CreateCounter<long>("nexus.meetings.admissions", "{request}", "Requests to Meety to let somebody in, by outcome");
 
     public static Counter<long> MessagesSent { get; } = Nexus.CreateCounter<long>("nexus.messages.sent", "{message}", "Messages written in conversations");
 

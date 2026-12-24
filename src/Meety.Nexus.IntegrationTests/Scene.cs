@@ -35,7 +35,7 @@ internal sealed record Scene(string Connection, RunningServer Server, Adjustable
 
     /// <summary>For tests without the worker that creates meetings.</summary>
     public async Task MakeReadyAsync(Guid call) => Assert.Equal(1, await PostgresServer.ExecuteAsync(
-        Connection, $"UPDATE calls SET state = 'ready', meeting_link = 'none', version = version + 1, deadline = deadline + interval '2 hours' WHERE id = '{call}' AND state = 'provisioning'"));
+        Connection, $"UPDATE calls SET state = 'ready', meeting_occurrence = NULL, version = version + 1, deadline = deadline + interval '2 hours' WHERE id = '{call}' AND state = 'provisioning'"));
 
     /// <summary>Until so many requests wait for a lock in the database.</summary>
     public async Task UntilSomebodyWaitsAsync(int requests = 1)

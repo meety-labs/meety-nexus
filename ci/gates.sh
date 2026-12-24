@@ -30,10 +30,13 @@ run_dotnet() {
   # Tests, CI, the development stack and an installation run the same PostgreSQL, LiveKit and Meety.
   step "image pins agree"
   local image pins
-  for image in postgres livekit/livekit-server russlank/meety; do
+  # Before a release of Meety, its branch image from the project registry (feature-*, fix-*) may stand in for it.
+  for image in postgres livekit/livekit-server '(russlank|registry\.digixoil\.se)/meety'; do
+    local tag='v?[0-9]+\.[0-9.]*[0-9]'
+    case "$image" in *meety) tag='(v?[0-9]+\.[0-9.]*[0-9]|(feature|fix)-[a-z0-9-]+)' ;; esac
     # The AppHost writes image and tag as two values, its settings on two lines.
     pins="$(cat "$root"/.woodpecker/*.yaml "$root"/src/*/*.cs "$root/src/Meety.Nexus.AppHost/appsettings.json" "$root"/deploy/compose/compose*.yaml | tr -d '\r\n' \
-      | grep -oE "$image(:|\", \"|\", *\"Tag\": \")v?[0-9]+\.[0-9.]*[0-9]" | sed -E 's/", .*"/:/' | sort | uniq -c || true)"
+      | grep -oE "$image(:|\", \"|\", *\"Tag\": \")$tag" | sed -E 's/", .*"/:/' | sort | uniq -c || true)"
     if [ "$(printf '%s\n' "$pins" | grep -c .)" -ne 1 ] || [ "$(printf '%s\n' "$pins" | awk '{print $1}')" -ne 4 ]; then
       printf 'expected the same image of %s in CI, tests, development stack and deploy/compose, found:\n%s\n' "$image" "$pins" >&2
       exit 1

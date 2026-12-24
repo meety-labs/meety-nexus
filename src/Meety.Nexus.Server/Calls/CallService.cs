@@ -221,13 +221,14 @@ public sealed partial class CallService(
     internal Task ApplyDeadlineAsync(Guid callId, CancellationToken cancellationToken) =>
         RunAsync([], async work => await LoadAsync(work, callId).ConfigureAwait(false) is not null, cancellationToken);
 
-    /// <summary>The encrypted link, only for the two devices that have the call, and only while it is
-    /// ready. The device is checked under the lock, although nothing changes: once its removal is
-    /// confirmed, it gets no link any more.</summary>
-    internal Task<(CallResult Result, string? ProtectedLink)> MeetingLinkAsync(SignedInDevice device, Guid callId, CancellationToken cancellationToken)
+    /// <summary>Whether this device may enter the call's meeting now: only the two devices that have the call, and only while
+    /// it is ready. The device is checked under the lock, although nothing changes: once its removal is confirmed, it gets
+    /// no admission any more.</summary>
+    /// <returns>With the call's type and the device user's role when it may.</returns>
+    internal Task<(CallResult Result, (CallType Type, CallRole Role)? Entry)> MeetingEntryAsync(SignedInDevice device, Guid callId, CancellationToken cancellationToken)
     {
         Guid me = device.User.Id;
-        return RunAsync<(CallResult, string?)>([me], async work =>
+        return RunAsync<(CallResult, (CallType, CallRole)?)>([me], async work =>
         {
             await work.Change.RequireSignedInAsync(device).ConfigureAwait(false);
             await CurrentAsync(work, me).ConfigureAwait(false);
@@ -239,25 +240,35 @@ public sealed partial class CallService(
             CallOutcome outcome = call.State is not CallState.Ready ? CallOutcome.Refused
                 : (call.CallerId == me ? call.CallingDeviceId : call.AcceptingDeviceId) != device.DeviceId ? CallOutcome.OnAnotherDevice
                 : CallOutcome.Done;
-            return (await ResultAsync(work, device, outcome, callId).ConfigureAwait(false), outcome is CallOutcome.Done ? call.MeetingLink : null);
+            (CallType, CallRole)? entry = outcome is CallOutcome.Done ? (call.Type, call.CallerId == me ? CallRole.Caller : CallRole.Recipient) : null;
+            return (await ResultAsync(work, device, outcome, callId).ConfigureAwait(false), entry);
         }, cancellationToken);
     }
 
-    /// <summary>The link cannot be decrypted, so the call is of no use any more.</summary>
-    internal Task EndUnreadableAsync(Guid callId, CancellationToken cancellationToken) =>
-        ChangeAsync(callId, (_, progress, now) => CallRules.EndReady(progress, CallEndReason.Other, now), cancellationToken);
-
-    /// <summary>Calls with a meeting, and their encrypted links. Not those that have just got it.</summary>
-    internal Task<List<(Guid Call, string ProtectedLink)>> WithMeetingAsync(TimeSpan atLeast, CancellationToken cancellationToken)
+    /// <summary>Calls with a meeting, and its occurrence as far as known. Not those that have just got it.</summary>
+    internal Task<List<(Guid Call, string? Occurrence)>> WithMeetingAsync(TimeSpan atLeast, CancellationToken cancellationToken)
     {
         DateTimeOffset before = time.GetUtcNow() - atLeast;
         return ReadAsync(
             async database => (await database.Calls
-                .Where(call => call.State == CallState.Ready && call.MeetingLink != null && call.ChangedAt <= before)
-                .OrderBy(call => call.ChangedAt).Select(call => new { call.Id, call.MeetingLink }).ToListAsync(cancellationToken).ConfigureAwait(false))
-                .ConvertAll(call => (call.Id, call.MeetingLink!)),
+                .Where(call => call.State == CallState.Ready && call.ChangedAt <= before)
+                .OrderBy(call => call.ChangedAt).Select(call => new { call.Id, call.MeetingOccurrence }).ToListAsync(cancellationToken).ConfigureAwait(false))
+                .ConvertAll(call => (call.Id, call.MeetingOccurrence)),
             cancellationToken);
     }
+
+    /// <summary>Notes the occurrence of a ready call's meeting that Meety reports, if none is known yet.</summary>
+    internal Task OccurrenceSeenAsync(Ownership ownership, Guid callId, string occurrence, CancellationToken cancellationToken) =>
+        RunAsync([], async work =>
+        {
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is { State: CallState.Ready, MeetingOccurrence: null } call)
+            {
+                call.MeetingOccurrence = occurrence;
+                await work.Change.Database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
+            return true;
+        }, cancellationToken, ownership);
 
     /// <summary>The meeting is over, so the call is too.</summary>
     /// <param name="ownership">The one under which Meety was asked.</param>
@@ -328,33 +339,30 @@ public sealed partial class CallService(
 
     /// <param name="ownership">The one under which Meety was asked. Under another one the answer does not count.</param>
     /// <param name="callId">The call.</param>
-    /// <param name="protectedLink">The encrypted link.</param>
+    /// <param name="occurrence">The life of the meeting Meety has created or found.</param>
     /// <param name="cancellationToken">Counts until the change begins.</param>
-    internal Task MeetingCreatedAsync(Ownership ownership, Guid callId, string protectedLink, CancellationToken cancellationToken) =>
+    internal Task MeetingCreatedAsync(Ownership ownership, Guid callId, string occurrence, CancellationToken cancellationToken) =>
         ChangeAsync(callId, (call, progress, now) =>
         {
             (CallProgress Call, Verdict Verdict) answered = CallRules.MeetingAnswered(progress, null, now, options.Value);
-            call.MeetingLink = answered.Verdict is Verdict.Done ? protectedLink : call.MeetingLink;
+            call.MeetingOccurrence = answered.Verdict is Verdict.Done ? occurrence : call.MeetingOccurrence;
             return answered;
         }, cancellationToken, ownership);
 
     internal Task MeetingFailedAsync(Ownership ownership, Guid callId, CallFailure failure, CancellationToken cancellationToken) =>
         ChangeAsync(callId, (_, progress, now) => CallRules.MeetingAnswered(progress, failure, now, options.Value), cancellationToken, ownership);
 
-    /// <summary>Ends accepted calls from before this server took over. Call it before anything else asks for
-    /// meetings under this ownership: then whoever has asked did so before, also if the clock was set back
-    /// since.</summary>
-    internal async Task FailInterruptedAsync(Ownership ownership, CancellationToken cancellationToken)
-    {
-        DateTimeOffset start = ownership.Since;
-        foreach (Guid interrupted in await ReadAsync(
-            database => database.Calls.Where(call => call.State == CallState.Provisioning && call.Deadline != null
-                    && (call.MeetingRequestedAt != null || call.AcceptedAt < start))
-                .Select(call => call.Id).ToListAsync(cancellationToken), cancellationToken).ConfigureAwait(false))
+    /// <summary>Asks again for the meetings of accepted calls from before this server took over: Meety finds a meeting it has
+    /// created already, and creates nothing after the call's deadline, which ends the call by itself. Call it before anything
+    /// else asks for meetings under this ownership.</summary>
+    internal Task RetryInterruptedAsync(Ownership ownership, CancellationToken cancellationToken) =>
+        RunAsync([], async work =>
         {
-            await MeetingFailedAsync(ownership, interrupted, CallFailure.Unavailable, cancellationToken).ConfigureAwait(false);
-        }
-    }
+            await work.Change.Database.Calls
+                .Where(call => call.State == CallState.Provisioning && call.MeetingRequestedAt != null)
+                .ExecuteUpdateAsync(set => set.SetProperty(call => call.MeetingRequestedAt, (DateTimeOffset?)null), CancellationToken.None).ConfigureAwait(false);
+            return true;
+        }, cancellationToken, ownership);
 
     /// <summary>A change that comes from the server itself and not from a device.</summary>
     private Task<bool> ChangeAsync(
@@ -587,7 +595,7 @@ public sealed partial class CallService(
         (call.Failure, call.EndReason) = (next.Failure, next.EndReason);
         if (next.IsFinal)
         {
-            (call.CallingDeviceId, call.MeetingLink, call.MeetingRequestedAt) = (null, null, null);
+            (call.CallingDeviceId, call.MeetingOccurrence, call.MeetingRequestedAt) = (null, null, null);
             NexusDbContext database = work.Change.Database;
             await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
             await database.ActiveCalls.Where(active => active.CallId == call.Id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);

@@ -22,7 +22,7 @@ public sealed class EndReasonTests(PostgresServer postgres) : IAsyncLifetime
     [InlineData("the meeting is over", "meetingOver")]
     [InlineData("the time is over", "timeLimit")]
     [InlineData("the recipient is disabled", "other")]
-    [InlineData("the key is gone", "other")]
+    [InlineData("another meeting runs under its name", "meetingOver")]
     public async Task EndedCall_SaysWhy_ToBoth(string what, string reason)
     {
         await using Scene scene = await SceneAsync(await postgres.CreateDatabaseAsync());
@@ -49,9 +49,8 @@ public sealed class EndReasonTests(PostgresServer postgres) : IAsyncLifetime
             case "the recipient is disabled":
                 Assert.Equal(0, (await scene.Server.CommandAsync("user", "disable", "bob")).ExitCode);
                 break;
-            case "the key is gone":
-                await PostgresServer.ExecuteAsync(scene.Connection, $"UPDATE calls SET meeting_link = 'unreadable' WHERE id = '{call}'");
-                Assert.Equal(HttpStatusCode.Conflict, (await scene.Alice.ActAsync(call, "join")).Status);
+            case "another meeting runs under its name":
+                _meety.Meetings[$"call:{call:N}"] = "o_later";
                 break;
         }
 

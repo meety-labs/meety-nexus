@@ -6,6 +6,21 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+**Needs Meety 0.5.** Nexus uses Meety's new integration API; Meety 0.4 cannot create its meetings. Set
+`MEETY_INTEGRATION_ID=nexus` and the key on both sides (see [deployment](doc/deployment.md)). The update renames a column
+of `calls`; calls that are `ready` during it end at the next check.
+
+### Changed
+
+- A call's meeting is restricted and named after the call. Meety finds it again under that name, so Nexus asks again
+  after "busy", a failure of Meety or no answer (up to three times), and calls interrupted by a restart are asked for
+  again instead of failing.
+- `POST /calls/{id}/join` gives each request a link of its own, good for 15 minutes. After `503` the call is still
+  `ready`: ask again. `media-credentials` is a connection of its own for each request, too.
+- Meetings without a call are open meetings with Meety's settings; their link has the form `…/join#…`.
+- Nexus stores no links to meetings any more, only which meeting a call has. `keys renew` ends no calls.
+- Limits that Meety's operator sets lower than Nexus asks for are left out, and Meety's apply.
+
 ## [0.5.0] - 2026-12-23
 
 Messages are read and edited in a new way, a discovery document tells clients whether they fit, and removed accounts,

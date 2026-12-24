@@ -75,7 +75,7 @@ Mail      last sent 2026-12-11 06:30 UTC
 | `mail test <address>` | Sends a test mail now, and says what is wrong if the mail server does not take it |
 | `revoke-all --yes` | Signs out all devices of all users, withdraws all codes and invitations, and ends all calls |
 | `cleanup [--yes]` | After restoring a backup: shows, or removes, temporary data from before the last start |
-| `keys renew --yes` | New encryption keys. Ends the present calls |
+| `keys renew --yes` | New encryption keys. Calls go on |
 | `help` | This list |
 
 **Files in messages** ([how the checks work](#files-in-messages))
@@ -248,7 +248,7 @@ If somebody may have had a copy of **the server, the database or `.env`**:
 
    ```bash
    ./nexus revoke-all --yes
-   ./nexus keys renew --yes        # the old keys could read links to present meetings
+   ./nexus keys renew --yes
    ```
 
 3. **Administrators:** `./nexus admin list`, remove names that you do not know,
@@ -307,7 +307,7 @@ Besides the metrics of ASP.NET Core, .NET and Npgsql there are these:
 | `nexus.calls.ended` | `type`, `outcome` | Calls that are over |
 | `nexus.calls.time_to_ringing` | | From the start of a call until the first device rings |
 | `nexus.meetings.request.duration` | `outcome` | How long Meety took |
-| `nexus.meetings.media_credentials` | `outcome` | Requests for [media credentials](client-api.md#with-a-client-of-your-own) |
+| `nexus.meetings.admissions` | `outcome` | Requests to Meety to let somebody in: links and [media credentials](client-api.md#with-a-client-of-your-own) |
 | `nexus.streams.open` | | Open event streams |
 | `nexus.streams.closed` | `reason` | Streams that were closed |
 | `nexus.sign_ins` | `who`, `outcome` | Attempts of devices and administrators |
@@ -412,4 +412,4 @@ docker compose down -v          # deletes all users, calls and records
 ```
 
 Delete `.env` and the backups as well. Meety goes on if it is not part of this
-installation. Remove the key of Nexus from its `MEETY_INTEGRATION_API_KEY`.
+installation. Remove the integration of Nexus from it (`MEETY_INTEGRATION_ID` and `MEETY_INTEGRATION_API_KEY`).

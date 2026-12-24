@@ -7,7 +7,7 @@ import { noHistory } from './history';
 
 const alice = { id: 'a', loginName: 'alice', displayName: 'Alice', picture: null };
 const signedIn = { device: { id: 'd', name: 'Test' }, user: alice };
-const link = 'https://meet.test/conference/secret';
+const link = 'https://meet.test/join#secret';
 
 let server: FakeServer;
 let client: Client;

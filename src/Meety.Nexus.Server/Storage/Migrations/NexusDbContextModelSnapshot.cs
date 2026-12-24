@@ -348,9 +348,9 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("failure");
 
-                    b.Property<string>("MeetingLink")
+                    b.Property<string>("MeetingOccurrence")
                         .HasColumnType("text")
-                        .HasColumnName("meeting_link");
+                        .HasColumnName("meeting_occurrence");
 
                     b.Property<DateTimeOffset?>("MeetingRequestedAt")
                         .HasColumnType("timestamp with time zone")
@@ -402,7 +402,7 @@ namespace Meety.Nexus.Server.Storage.Migrations
 
                             t.HasCheckConstraint("ck_calls_failure", "failure IS NULL OR (state = 'failed' AND failure IN ('nofreemeeting', 'unavailable'))");
 
-                            t.HasCheckConstraint("ck_calls_link_while_ready", "(state = 'ready') = (meeting_link IS NOT NULL)");
+                            t.HasCheckConstraint("ck_calls_occurrence_only_while_ready", "meeting_occurrence IS NULL OR state = 'ready'");
 
                             t.HasCheckConstraint("ck_calls_open_until_deadline", "(state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready')) = (deadline IS NOT NULL) AND (state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready')) = (ended_at IS NULL)");
 

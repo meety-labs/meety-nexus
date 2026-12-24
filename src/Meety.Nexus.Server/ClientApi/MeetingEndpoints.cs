@@ -150,7 +150,7 @@ public static class MeetingEndpoints
             else
             {
                 // Not the end of the request: Meety would create the meeting all the same.
-                Meetings.MeetingAnswer answer = await meety.CreateAsync(null, time.GetUtcNow() + Patience, lifetime.ApplicationStopping).ConfigureAwait(false);
+                Meetings.MeetingAnswer answer = await meety.CreateOpenAsync(time.GetUtcNow() + Patience, lifetime.ApplicationStopping).ConfigureAwait(false);
                 if (answer.Link is not { } created)
                 {
                     return answer.Failure is CallFailure.NoFreeMeeting

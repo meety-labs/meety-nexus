@@ -178,8 +178,6 @@ public sealed class DeviceTests(PostgresServer postgres)
         {
             await phone.ActAsync(call, "accept");
             await scene.MakeReadyAsync(call);
-            string link = scene.Server.Services.GetRequiredService<MeetingLinks>().Protect(call, $"{FakeMeety.PublicUrl}/conference/1");
-            await PostgresServer.ExecuteAsync(scene.Connection, $"UPDATE calls SET meeting_link = '{link}'");
         }
 
         (Accounts.Answer removal, Accounts.Answer acted) = await AtOnceAsync(
@@ -194,7 +192,8 @@ public sealed class DeviceTests(PostgresServer postgres)
             });
 
         Assert.Equal(HttpStatusCode.NoContent, removal.Status);
-        Assert.Equal(removedFirst, acted.Status == HttpStatusCode.Unauthorized);
+        // A join looks again after Meety's answer, so a device that is removed meanwhile gets no link.
+        Assert.Equal(removedFirst || action is "join", acted.Status == HttpStatusCode.Unauthorized);
         Assert.Equal(HttpStatusCode.Unauthorized, (await phone.GetAsync("/api/v1/me")).Status);
         string? state = await me.StateAsync();
         switch (action)

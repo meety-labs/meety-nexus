@@ -21,7 +21,7 @@ public enum CallState
     /// <summary>Accepted; the meeting is being created.</summary>
     Provisioning,
 
-    /// <summary>The link to the meeting is there. It does not say that anybody is in the meeting.</summary>
+    /// <summary>The meeting is there. It does not say that anybody is in it.</summary>
     Ready,
 
     // From here on final.
@@ -102,8 +102,9 @@ public sealed class Call
     /// <summary>When Meety was asked for a meeting. It is asked only once.</summary>
     public DateTimeOffset? MeetingRequestedAt { get; set; }
 
-    /// <summary>Encrypted. Only while the call is <see cref="CallState.Ready"/>.</summary>
-    public string? MeetingLink { get; set; }
+    /// <summary>The life of the call's meeting in Meety (<c>o_…</c>), whose id is the call's reference. Only while the call
+    /// is <see cref="CallState.Ready"/>; <c>null</c> until Meety has said it. It lets nobody in.</summary>
+    public string? MeetingOccurrence { get; set; }
 
     public CallFailure? Failure { get; set; }
 

@@ -14,7 +14,7 @@ namespace Meety.Nexus.IntegrationTests;
 public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
 {
     private FakeMeety _meety = null!;
-    private string _meetyVersion = "0.4.2";
+    private string _meetyVersion = "0.5.2";
 
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
 
@@ -50,7 +50,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         Assert.Equal("""[{"outcome":"declined","count":1}]""", calls.GetProperty("lastDay").GetRawText());
 
         JsonElement meety = status.GetProperty("meety");
-        Assert.Equal((true, true, "0.4.2", "created"), (
+        Assert.Equal((true, true, "0.5.2", "created"), (
             meety.GetProperty("reachable").GetBoolean(), meety.GetProperty("integrationApi").GetBoolean(), Text(meety, "version"), Text(meety.GetProperty("lastRequest"), "result")));
         Assert.Equal(JsonValueKind.Null, meety.GetProperty("updateTo").ValueKind);
         Assert.DoesNotContain(call.ToString(), status.GetRawText(), StringComparison.Ordinal);
@@ -64,12 +64,12 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
     [Fact]
     public async Task Status_OldMeety_SaysWhatItNeeds()
     {
-        _meetyVersion = "0.3.2";
+        _meetyVersion = "0.4.2";
         AnswerAsMeety();
         await using Scene scene = await SceneAsync();
         JsonElement status = (await (await AdminPage.SignInAsync(scene.Server)).GetAsync("status")).Body;
-        Assert.Equal("0.4.0", Text(status.GetProperty("meety"), "updateTo"));
-        Assert.Contains("version 0.3.2 (TOO OLD, update to 0.4.0)", await DoAsync(scene.Server, "status"), StringComparison.Ordinal);
+        Assert.Equal("0.5.0", Text(status.GetProperty("meety"), "updateTo"));
+        Assert.Contains("version 0.4.2 (TOO OLD, update to 0.5.0)", await DoAsync(scene.Server, "status"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -267,17 +267,19 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task NewKeys_EndPresentCalls_AndNobodyIsSignedOut()
+    public async Task NewKeys_EndNoCall_AndNobodyIsSignedOut()
     {
         await using Scene scene = await SceneAsync();
         Guid call = await ReadyAsync(scene);
+        Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection = scene.Server.Services
+            .GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
+        protection.CreateProtector("test").Protect("x"u8.ToArray()); // as a push subscription would
         string keys = await PostgresServer.ReadAsync<string>(scene.Connection, "SELECT string_agg(xml, '') FROM data_protection_keys");
         Assert.Contains("--yes", (await scene.Server.CommandAsync("keys", "renew")).Error, StringComparison.Ordinal);
-        Assert.Equal("New keys are in use. Ended 1 calls.", await DoAsync(scene.Server, "keys", "renew", "--yes"));
-        Assert.Equal("ended", await scene.StoredStateAsync(call));
-
-        Guid next = await ReadyAsync(scene);
-        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.ActAsync(next, "join")).Status);
+        Assert.Equal("New keys are in use.", await DoAsync(scene.Server, "keys", "renew", "--yes"));
+        Assert.Equal("ready", await scene.StoredStateAsync(call));
+        Assert.Equal(HttpStatusCode.OK, (await scene.Alice.ActAsync(call, "join")).Status);
+        protection.CreateProtector("test").Protect("x"u8.ToArray());
         string renewed = await PostgresServer.ReadAsync<string>(scene.Connection, "SELECT string_agg(xml, '') FROM data_protection_keys");
         Assert.DoesNotContain(renewed, keys, StringComparison.Ordinal);
     }

@@ -54,6 +54,25 @@ public sealed class MeetingLinksTests
     }
 
     [Theory]
+    [InlineData("https://meet.test", "https://meet.test/join#sealed")]
+    [InlineData("https://meet.test", "https://MEET.test:443/join#a")]
+    [InlineData("http://127.0.0.1:5184", "http://127.0.0.1:5184/join#sealed")]
+    public void IsAdmission_ToItsOwnMeety(string meety, string link) => Assert.True(MeetingLinks.IsAdmission(new Uri(meety), link));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://meet.test/join")]
+    [InlineData("https://meet.test/join#")]
+    [InlineData("https://meet.test/join?x=1#sealed")]
+    [InlineData("https://meet.test/join/#sealed")]
+    [InlineData("https://meet.test/conference/abc#sealed")]
+    [InlineData("https://other.test/join#sealed")]
+    [InlineData("https://meet.test@evil.test/join#sealed")]
+    [InlineData("http://meet.test/join#sealed")]
+    [InlineData("https://meet.test/join#seal ed")]
+    public void IsAdmission_ElsewhereOrWithoutAdmission_IsNoticed(string? link) => Assert.False(MeetingLinks.IsAdmission(new Uri("https://meet.test"), link));
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     public void LeadsTo_WithoutKey_IsNoMeeting(string? key) =>

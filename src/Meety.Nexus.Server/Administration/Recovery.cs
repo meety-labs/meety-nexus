@@ -129,22 +129,9 @@ public sealed class Recovery(
         return new Leftovers(before, ended, ready, codes, sessions, requests);
     }
 
-    /// <summary>The links of present calls are encrypted with the keys, so these calls end. The meetings go on,
-    /// and everybody stays signed in.</summary>
-    /// <returns>How many calls were ended.</returns>
-    public async Task<int> RenewKeysAsync(Actor actor)
-    {
-        await keys.RenewAsync(change => change.RecordAsync(actor, AuditAction.RenewKeys, dangerous: true)).ConfigureAwait(false);
-        Guid[] ready = await ReadAsync(
-            database => database.Calls.Where(call => call.State == CallState.Ready).Select(call => call.Id).ToArrayAsync(CancellationToken.None),
-            CancellationToken.None).ConfigureAwait(false);
-        foreach (Guid call in ready)
-        {
-            await calls.EndUnreadableAsync(call, CancellationToken.None).ConfigureAwait(false);
-        }
-
-        return ready.Length;
-    }
+    /// <summary>New keys for what Nexus encrypts. Calls and meetings go on, and everybody stays signed in.</summary>
+    public Task RenewKeysAsync(Actor actor) =>
+        keys.RenewAsync(change => change.RecordAsync(actor, AuditAction.RenewKeys, dangerous: true));
 
     private static async Task<int> WithdrawInvitationsAsync(Change change, Actor actor, DateTimeOffset? createdBefore)
     {

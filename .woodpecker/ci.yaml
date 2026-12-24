@@ -22,7 +22,7 @@ services:
           auto_create: false
 
   meety:
-    image: russlank/meety:0.4.3
+    image: registry.digixoil.se/meety:feature-meeting-sync
     directory: /app # Otherwise it starts in the workspace and does not find its files.
     environment:
       Meety__PublicBaseUrl: https://meet.example.test
@@ -30,8 +30,8 @@ services:
       Meety__LiveKit__ApiUrl: http://livekit:7880
       Meety__LiveKit__ApiKey: it-key
       Meety__LiveKit__ApiSecret: it-secret-0123456789-0123456789-0123456
-      Meety__Integration__ApiKeys__0: it-integration-key-0123456789-0123456789
-      Meety__Abuse__MaxActiveRooms: "1"
+      Meety__Integrations__0__Id: nexus
+      Meety__Integrations__0__Keys__0: it-integration-key-0123456789-0123456789
       Meety__Scheduling__SigningSecret: TPb9gQcNwqQ6bmXmAwQFbVyY4dQ144gk3/Azqt62W6k=
 
 steps:

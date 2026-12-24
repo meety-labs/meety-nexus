@@ -461,8 +461,8 @@ public static class CommandLine
 
     private static async Task RenewKeysAsync(Server server, TextWriter output)
     {
-        OperationEndpoints.KeysAnswer renewed = await server.SendAsync<OperationEndpoints.KeysAnswer>(HttpMethod.Post, "keys").ConfigureAwait(false);
-        await output.WriteLineAsync($"New keys are in use. Ended {renewed.EndedCalls} calls.").ConfigureAwait(false);
+        await server.SendAsync(HttpMethod.Post, "keys").ConfigureAwait(false);
+        await output.WriteLineAsync("New keys are in use.").ConfigureAwait(false);
     }
 
     private static Task WriteLinkAsync(AdministratorEndpoints.SetupLinkAnswer link, TextWriter output) => output.WriteLineAsync($"""
