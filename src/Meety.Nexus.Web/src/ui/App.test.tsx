@@ -1293,6 +1293,64 @@ test('messages: an edit of a message changed elsewhere keeps the draft and shows
   expect(first?.contentRevision).toBe(3);
 });
 
+test('messages: an edit saves against the revision it began from, also after the change has arrived', async () => {
+  const chats = await withChats(0);
+  const [first] = chats.messages.k ?? [];
+  if (first) first.author = chats.details[0]?.members[0]?.user ?? null;
+  await goTo('Messages');
+  await press('Carol');
+  const chat = screen.getByRole('region', { name: 'Carol' });
+  await act(async () => {
+    fireEvent.click(within(chat).getByRole('button', { name: 'Edit' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  fireEvent.change(within(chat).getByRole('textbox', { name: 'Message' }), {
+    target: { value: 'Mine' },
+  });
+  // The phone's edit arrives on this screen while the draft is open.
+  chats.version++;
+  if (first)
+    Object.assign(first, { text: 'From the phone', contentRevision: 2, changedIn: chats.version });
+  await act(() => server.event('conversations'));
+  await wait(0);
+
+  await press('Save');
+  expect(first?.text).toBe('From the phone'); // Not overwritten unseen.
+  expect(within(chat).getByText('Changed meanwhile. Check, then save again.')).toBeInTheDocument();
+  expect(within(chat).getByRole('textbox', { name: 'Message' })).toHaveValue('Mine');
+  await press('Save'); // Now knowingly.
+  expect(first?.text).toBe('Mine');
+});
+
+test('messages: an edit with a refused file is not sent, and keeps its draft', async () => {
+  const chats = await withChats(0, true);
+  const [first] = chats.messages.k ?? [];
+  if (first) first.author = chats.details[0]?.members[0]?.user ?? null;
+  await goTo('Messages');
+  await press('Carol');
+  const chat = screen.getByRole('region', { name: 'Carol' });
+  await act(async () => {
+    fireEvent.click(within(chat).getByRole('button', { name: 'Edit' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  fireEvent.change(within(chat).getByRole('textbox', { name: 'Message' }), {
+    target: { value: 'With a file' },
+  });
+  const picker = chat.querySelector<HTMLInputElement>('form.edit input[type="file"]');
+  await act(async () => {
+    if (picker) {
+      fireEvent.change(picker, {
+        target: { files: [new File(['x'], 'refused.exe', { type: 'text/plain' })] },
+      });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  chats.changes.length = 0;
+  await press('Save');
+  expect(chats.changes.filter((change) => change.startsWith('PATCH'))).toEqual([]);
+  expect(within(chat).getByRole('textbox', { name: 'Message' })).toHaveValue('With a file');
+});
+
 test('messages: no files where the server takes none', async () => {
   await withChats();
   await goTo('Messages');

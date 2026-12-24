@@ -330,6 +330,7 @@ function chatAnswer(chats: FakeChats, method: string, path: string, body: unknow
     const uploads = (chats.uploads ??= {});
     const id = `u${Object.keys(uploads).length + 1}`;
     const name = decodeURIComponent(/[?&]name=([^&]+)/.exec(path)?.[1] ?? '');
+    if (name.startsWith('refused')) return json({ type: 'urn:meety-nexus:attachment-refused' }, 400);
     const size = body instanceof Blob ? body.size : 0;
     uploads[id] = {
       id,

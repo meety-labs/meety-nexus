@@ -248,6 +248,8 @@ export class Conversations {
    * With `keep`, the message keeps only those of its files and gets the new files of the edit as well;
    * without it, its files stay as they are. `revision` is the content revision that the edit began from: if the
    * message changed since, it shows as it is now, and the edit fails with `EditConflict`.
+   * @returns whether it was saved; not while new files still upload or were refused and not left out: then nothing
+   * is sent, and the edit stays as it is.
    */
   async edit(
     messageId: string,
@@ -258,9 +260,9 @@ export class Conversations {
   ) {
     const open = this.#state.open;
     const timeline = this.#timeline(inThread);
-    if (!open || !timeline) return;
+    if (!open || !timeline) return false;
     const added = timeline.editUploads;
-    if (added === null) return; // Not while files still upload.
+    if (added === null) return false; // Not while files still upload, or were refused.
     const files = keep ? [...keep, ...added] : undefined;
     const message = await this.#api
       .editMessage(open.id, messageId, revision, text, files)
@@ -274,6 +276,7 @@ export class Conversations {
     timeline.editSaved();
     this.#chat?.show(message);
     this.#thread?.show(message);
+    return true;
   }
 
   attachToEdit(files: readonly File[], limits: AttachmentLimits, inThread = false) {

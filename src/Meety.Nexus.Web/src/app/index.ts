@@ -26,6 +26,7 @@ export type { Ringing } from './settings';
 export type { WakeState } from './wakes';
 export {
   ApiError,
+  EditConflict,
   isOver,
   type ActionResult,
   type Attachment,

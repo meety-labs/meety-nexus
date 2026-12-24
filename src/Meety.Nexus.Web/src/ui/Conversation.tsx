@@ -10,7 +10,7 @@ import {
   MessageRow,
   TypingIndicator,
 } from '@meety-labs/ui';
-import type { TimelineState } from '../app';
+import { EditConflict, type TimelineState } from '../app';
 import { Icon } from './icons';
 import { DraftFileList, MessageFiles, type FileUrl } from './MessageFiles';
 import { dayText, refusalText, repliesText, sameDay, typingText } from './texts';
@@ -27,14 +27,14 @@ export interface TimelineActions {
   onResend: (requestId: string) => void;
   onDiscard: (requestId: string) => void;
   onTyped: () => void;
-  /** With the IDs of the files the message keeps; new files of the edit join them. */
-  /** `revision`: the content revision that the edit began from. */
+  /** With the IDs of the files the message keeps; new files of the edit join them. `revision`: the content revision
+   * that the edit began from. Resolves with whether it was saved: not while new files upload or were refused. */
   onEdit: (
     messageId: string,
     revision: number,
     text: string,
     keep: readonly string[],
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   /** Missing where the server takes no files. */
   onAttachToEdit?: ((files: File[]) => void) | undefined;
   onDetachFromEdit: (key: string) => void;
@@ -89,8 +89,14 @@ export function TimelineView({
   actions: TimelineActions;
 }) {
   const { messages, outbox, loaded, gone, older, typing, files, editFiles } = timeline;
-  const [open, setOpenState] = useState<{ id: string; mode: MessageMode } | null>(null);
-  const setOpen = (next: { id: string; mode: MessageMode } | null) => {
+  /** `revision`: of an edit, the content revision it began from; it stays while other devices change the message, so
+   * saving cannot overwrite what this person has not seen. After a conflict it is the one shown with it. */
+  const [open, setOpenState] = useState<{
+    id: string;
+    mode: MessageMode;
+    revision?: number;
+  } | null>(null);
+  const setOpen = (next: { id: string; mode: MessageMode; revision?: number } | null) => {
     if (open?.mode === 'edit' && (next?.mode !== 'edit' || next.id !== open.id))
       actions.onEndEdit();
     setOpenState(next);
@@ -124,7 +130,15 @@ export function TimelineView({
         me={me}
         continued={continued}
         open={open?.id === message.id ? open.mode : null}
-        onOpen={(mode) => setOpen(mode ? { id: message.id, mode } : null)}
+        onOpen={(mode) =>
+          setOpen(
+            mode === 'edit'
+              ? { id: message.id, mode, revision: message.contentRevision }
+              : mode
+                ? { id: message.id, mode }
+                : null,
+          )
+        }
         canChange={connected && !changing.busy}
         editFiles={
           actions.onAttachToEdit && {
@@ -137,8 +151,22 @@ export function TimelineView({
         }
         onEdit={(text, keep) =>
           void changing.run(async () => {
-            await actions.onEdit(message.id, message.contentRevision, text, keep);
-            setOpen(null);
+            const began = open?.id === message.id ? open.revision : undefined;
+            try {
+              if (await actions.onEdit(message.id, began ?? message.contentRevision, text, keep)) {
+                setOpen(null); // Saved; otherwise the edit stays open with its draft and files.
+              }
+            } catch (error) {
+              if (error instanceof EditConflict) {
+                // The message as it is now is shown: saving again replaces that one, knowingly.
+                setOpenState({
+                  id: message.id,
+                  mode: 'edit',
+                  revision: error.current.contentRevision,
+                });
+              }
+              throw error;
+            }
           })
         }
         onDelete={() =>

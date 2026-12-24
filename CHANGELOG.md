@@ -22,6 +22,10 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- An edit in the web client saves against the revision it began from, also after another device's change has
+  arrived on the screen: that change is no longer overwritten unseen; the edit gets `edit-conflict`, keeps its draft
+  and saves knowingly the second time. Save with a file that is still uploading or was refused keeps the edit open
+  instead of closing it and losing the draft.
 - On Android, a page of Nexus that is open but out of sight shows new messages through the service worker. Before, it
   showed nothing, while the server sent no Web Push because the page was still connected.
 - A window of Nexus that is open behind other programs no longer counts as read: new messages in the open
