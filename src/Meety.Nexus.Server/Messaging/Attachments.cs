@@ -285,12 +285,11 @@ public sealed partial class Attachments(
             return (false, null);
         }
 
-        IQueryable<Message> visible = database.Messages.Where(message => message.ConversationId == id && message.Sequence > visibleAfter);
+        IQueryable<Message> visible = MessageVisibility.Visible(database, id, visibleAfter);
         Attachment? file = await database.Attachments
             .Where(file => file.Id == fileId && file.ConversationId == id)
             .Where(file => (file.AttachedAt == null && file.UploaderId == me)
-                || visible.Any(message => message.Id == file.MessageId && message.DeletedAt == null
-                    && (message.ThreadId == null || visible.Any(root => root.Id == message.ThreadId))))
+                || visible.Any(message => message.Id == file.MessageId && message.DeletedAt == null))
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         return (true, file);
     }

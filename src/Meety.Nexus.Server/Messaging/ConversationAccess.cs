@@ -24,8 +24,8 @@ public sealed record MemberScope(Change Change, Conversation Conversation, Conve
     : ConversationScope(Change, Conversation, Members)
 {
     /// <summary>Messages of the conversation that the own user can see.</summary>
-    public IQueryable<Message> VisibleMessages =>
-        Database.Messages.Where(message => message.ConversationId == Conversation.Id && message.Sequence > Me.VisibleAfter);
+    /// <summary>After the own history floor; a reply only while the message of its thread is too.</summary>
+    public IQueryable<Message> VisibleMessages => MessageVisibility.Visible(Database, Conversation.Id, Me.VisibleAfter);
 }
 
 /// <summary>Membership and locking for changes of conversations, and reading database contexts, shared by

@@ -48,7 +48,8 @@ public sealed class MessageNews(IDbContextFactory<NexusDbContext> contexts, Devi
                 join message in database.Messages on member.ConversationId equals message.ConversationId
                 where message.Sequence > member.ReadUpTo && message.Sequence > member.VisibleAfter
                     && message.AuthorId != me && message.DeletedAt == null && message.CreatedAt > since
-                    && (message.ThreadId == null || database.Messages.Any(root => root.Id == message.ThreadId && root.AuthorId == me))
+                    && (message.ThreadId == null || database.Messages.Any(root => root.Id == message.ThreadId && root.AuthorId == me
+                        && root.Sequence > member.VisibleAfter))
                 group message by message.ConversationId into fresh
                 select new { Id = fresh.Key, Count = fresh.Count(), Newest = fresh.Max(message => message.Sequence), At = fresh.Max(message => message.CreatedAt) })
                 .OrderByDescending(row => row.At).Take(MaxConversations).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -90,7 +91,8 @@ public sealed class MessageNews(IDbContextFactory<NexusDbContext> contexts, Devi
                 join message in database.Messages on member.ConversationId equals message.ConversationId
                 where message.Sequence > member.ReadUpTo && message.Sequence > member.VisibleAfter
                     && message.AuthorId != user.Id && message.DeletedAt == null && message.CreatedAt > since && message.CreatedAt <= until
-                    && (message.ThreadId == null || database.Messages.Any(root => root.Id == message.ThreadId && root.AuthorId == user.Id))
+                    && (message.ThreadId == null || database.Messages.Any(root => root.Id == message.ThreadId && root.AuthorId == user.Id
+                        && root.Sequence > member.VisibleAfter))
                 group message by new
                 {
                     DeviceId = device.Id,

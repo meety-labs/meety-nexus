@@ -605,6 +605,34 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Equal(HttpStatusCode.NotFound, (await scene.Carol.PutAsync($"/api/v1/conversations/{id}/cleared", new { upTo = 4 })).Status);
     }
 
+    /// <summary>A thread whose message was cleared away stays away: its new replies are in no changes and no news, and
+    /// repeating a send that was cleared since neither shows its text nor sends it again.</summary>
+    [Fact]
+    public async Task ClearedThread_StaysAway_InChangesNewsAndRepeatedSends()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await GroupAsync(scene.Alice, null, scene.Bob);
+        Guid root = (await SendAsync(scene.Alice, id, "One")).Body.GetProperty("id").GetGuid();
+        Guid requestId = Guid.NewGuid();
+        object repeated = new { requestId, text = "Two" };
+        Assert.Equal(HttpStatusCode.Created, (await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", repeated)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.PutAsync($"/api/v1/conversations/{id}/cleared", new { upTo = 2 })).Status);
+        string position = (await scene.Alice.GetAsync($"/api/v1/conversations/{id}/messages")).Body.GetProperty("position").GetString()!;
+
+        await ReplyAsync(scene.Bob, id, root, "Hidden reply");
+        Guid visible = (await SendAsync(scene.Bob, id, "Three")).Body.GetProperty("id").GetGuid();
+
+        JsonElement changes = await ChangesAsync(scene.Alice, id, position);
+        Assert.Equal([visible], [.. changes.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("id").GetGuid())]);
+        JsonElement news = Assert.Single((await scene.Alice.GetAsync("/api/v1/devices/current/news")).Body.GetProperty("conversations").EnumerateArray());
+        Assert.Equal(1, news.GetProperty("count").GetInt32()); // "Three" only.
+
+        Accounts.Answer again = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", repeated);
+        Assert.Equal((HttpStatusCode.NotFound, Problems.MessageNotFound), (again.Status, again.Type));
+        Assert.Equal(["Three"], await TextsAsync(scene.Alice, id));
+        Assert.Equal(3, (await MessagesAsync(scene.Bob, id)).Length); // Nothing was sent twice.
+    }
+
     [Fact]
     public async Task SwitchedOff_NothingCanBeReadOrWritten()
     {

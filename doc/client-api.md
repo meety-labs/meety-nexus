@@ -1450,6 +1450,8 @@ everybody else every request about it answers `404 conversation-not-found`, whet
   conversation can then be opened again, empty. `PUT /cleared` with the `sequence` of the newest message shown hides
   that message and the older ones, with their threads, from the own user only, and counts them as read; the others keep
   theirs. It only moves forward and raises `visibleAfter`: after the event `conversations`, drop the messages up to it.
+  Later replies in a hidden thread stay hidden too: they come in no `changes` and no news. Repeating a send that was
+  hidden since answers `message-not-found` and sends nothing.
 - **Read:** `PUT /read` with the `sequence` of the newest message seen. It only moves forward and counts for all devices;
   `unread` in the list counts the messages of others after it, at most 99.
 - **Threads:** a reply has `threadId`, the message of the conversation it answers; threads have one level. The

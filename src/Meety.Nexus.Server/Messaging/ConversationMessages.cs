@@ -58,8 +58,8 @@ public sealed partial class ConversationMessages(
                 return (ConversationOutcome.Done, reset);
             }
 
-            List<MessageView> changed = await MessageViews.Of(database, database.Messages
-                    .Where(message => message.ConversationId == id && message.Sequence > view.VisibleAfter && message.ChangedIn > after.Version)
+            List<MessageView> changed = await MessageViews.Of(database, MessageVisibility.Visible(database, id, view.VisibleAfter)
+                    .Where(message => message.ChangedIn > after.Version)
                     .OrderBy(message => message.ChangedIn).ThenBy(message => message.Sequence).Take(most + 1))
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             if (changed.Count <= most)
@@ -323,16 +323,21 @@ public sealed partial class ConversationMessages(
     private static async Task<ConversationOutcome> RepeatedAsync(
         MemberScope scope, Message known, Guid? thread, string text, IReadOnlyCollection<Guid> files, byte[] fingerprint)
     {
-        if (known.RequestHash is { } sent)
-        {
-            return known.ConversationId == scope.Conversation.Id && sent.AsSpan().SequenceEqual(fingerprint)
-                ? ConversationOutcome.Done
-                : ConversationOutcome.RequestIdReused;
-        }
-
-        if (known.ConversationId != scope.Conversation.Id || known.ThreadId != thread)
+        if (known.ConversationId != scope.Conversation.Id
+            || (known.RequestHash is { } sent ? !sent.AsSpan().SequenceEqual(fingerprint) : known.ThreadId != thread))
         {
             return ConversationOutcome.RequestIdReused;
+        }
+
+        // Cleared since, or in a thread that is: as gone as a deleted message, and still not sent twice.
+        if (!await scope.VisibleMessages.AnyAsync(row => row.Id == known.Id, CancellationToken.None).ConfigureAwait(false))
+        {
+            return ConversationOutcome.MessageNotFound;
+        }
+
+        if (known.RequestHash is not null)
+        {
+            return ConversationOutcome.Done;
         }
 
         if (known.DeletedAt is not null)
