@@ -306,7 +306,10 @@ sequenceDiagram
 - **Restricted.** The meeting has no common link: only an admission leads in, and only the two devices of the call get one. Meety ends the meeting 2 minutes after its creation if nobody came, and soon after the last person has left.
 - **Each admission is a connection of its own.** A link is good for 15 minutes and opens in the conversation: Meety skips its page for choosing devices, the microphone is on, the camera only in a video call. The caller has chosen the type and the recipient has seen it before accepting. Leaving the meeting closes the page.
 - **The work belongs to one ownership of the database** (see below). If the server loses the database while it waits for Meety, it gives up the request and uses no answer that still comes; whoever owns the database next asks again.
-- **A late answer is of no use.** If the call is over when Meety answers, the call keeps no meeting.
+- **A late answer is of no use.** If the call is over when Meety answers, the meeting is ended.
+- **Every end of a call ends its meeting,** unless Meety has said that it is over: the end is written as a row of
+  `meeting_ends` in the same change, and a worker sends it until Meety confirms it, also after a restart or under
+  another owner of the database.
 - **Links must lead to the configured Meety.** Scheme, host and port are compared, a user name is refused, and the path must be `/join` with the admission after `#`.
 - **Links are secrets,** because whoever has one can enter. Nexus stores none: only the meeting's occurrence, which says which meeting under the call's name is the call's. Links appear in no log and no trace.
 
@@ -380,6 +383,11 @@ flowchart LR
 ```
 
 - **Only a clear answer ends a call.** If Meety is away or busy, people may well be talking. Nexus writes one warning and asks again.
+- **Presence per party.** A party is there while at least one of its connections is in the meeting; Nexus knows its
+  connections by the participant id from its admissions. The second party has 2 minutes from `ready` to come while the
+  first is there, and a party that has left has one minute to come back; then the call ends `absent`. Nexus reads the
+  meeting once more at such a deadline, and every 15 seconds while Meety cannot answer. Absence counts from when Nexus
+  saw it, and a party that joined and left between two readings counts as not having joined.
 - **Meety decides when a meeting is over:** 2 minutes after it was created if nobody came, or soon after the last person has left. Asking does not keep a meeting alive.
 - **Hanging up stays the quick way,** and the only one that ends the call while somebody is still in the meeting.
 

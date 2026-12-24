@@ -59,7 +59,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Assert.StartsWith(
             $$"""POST /integration/v1/meetings Bearer {{FakeMeety.Key}} [{"reference":"{{reference}}","access":"restricted","createBefore":""", created, StringComparison.Ordinal);
         Assert.EndsWith("""
-            "startTimeoutSeconds":120,"departureTimeoutSeconds":15,"maxConnections":8,"maxDurationMinutes":130}]
+            "startTimeoutSeconds":120,"departureTimeoutSeconds":15,"maxConnections":8,"maxDurationMinutes":250}]
             """, created, StringComparison.Ordinal);
 
         // Nobody's camera goes on in an audio call.

@@ -306,9 +306,22 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("accepting_device_id");
 
+                    b.Property<DateTimeOffset?>("CallerAbsentSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("caller_absent_since");
+
                     b.Property<Guid?>("CallerId")
                         .HasColumnType("uuid")
                         .HasColumnName("caller_id");
+
+                    b.Property<bool>("CallerJoined")
+                        .HasColumnType("boolean")
+                        .HasColumnName("caller_joined");
+
+                    b.Property<string>("CallerParticipant")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("caller_participant");
 
                     b.Property<Guid?>("CallingDeviceId")
                         .HasColumnType("uuid")
@@ -349,16 +362,30 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnName("failure");
 
                     b.Property<string>("MeetingOccurrence")
-                        .HasColumnType("text")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("meeting_occurrence");
 
                     b.Property<DateTimeOffset?>("MeetingRequestedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("meeting_requested_at");
 
+                    b.Property<DateTimeOffset?>("RecipientAbsentSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recipient_absent_since");
+
                     b.Property<Guid?>("RecipientId")
                         .HasColumnType("uuid")
                         .HasColumnName("recipient_id");
+
+                    b.Property<bool>("RecipientJoined")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recipient_joined");
+
+                    b.Property<string>("RecipientParticipant")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("recipient_participant");
 
                     b.Property<bool>("SeenByRecipient")
                         .HasColumnType("boolean")
@@ -398,15 +425,17 @@ namespace Meety.Nexus.Server.Storage.Migrations
 
                     b.ToTable("calls", null, t =>
                         {
-                            t.HasCheckConstraint("ck_calls_end_reason", "end_reason IS NULL OR (state = 'ended' AND end_reason IN ('hungup', 'meetingover', 'timelimit', 'other'))");
+                            t.HasCheckConstraint("ck_calls_end_reason", "end_reason IS NULL OR (state = 'ended' AND end_reason IN ('hungup', 'meetingover', 'timelimit', 'absent', 'other'))");
 
                             t.HasCheckConstraint("ck_calls_failure", "failure IS NULL OR (state = 'failed' AND failure IN ('nofreemeeting', 'unavailable'))");
 
                             t.HasCheckConstraint("ck_calls_occurrence_only_while_ready", "meeting_occurrence IS NULL OR state = 'ready'");
 
-                            t.HasCheckConstraint("ck_calls_open_until_deadline", "(state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready')) = (deadline IS NOT NULL) AND (state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready')) = (ended_at IS NULL)");
+                            t.HasCheckConstraint("ck_calls_open_until_deadline", "(deadline IS NULL OR state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready')) AND (deadline IS NOT NULL OR state IN ('ready') OR NOT (state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready'))) AND (state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready')) = (ended_at IS NULL)");
 
                             t.HasCheckConstraint("ck_calls_open_with_both", "NOT (state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready')) OR (caller_id IS NOT NULL AND recipient_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_calls_presence_only_while_ready", "state = 'ready' OR (NOT caller_joined AND NOT recipient_joined AND caller_absent_since IS NULL AND recipient_absent_since IS NULL AND caller_participant IS NULL AND recipient_participant IS NULL)");
 
                             t.HasCheckConstraint("ck_calls_state", "state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready') OR state IN ('busy', 'unavailable', 'missed', 'declined', 'cancelled', 'failed', 'ended')");
 
@@ -807,6 +836,38 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("invitations", (string)null);
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.MeetingEnd", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<string>("Occurrence")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("occurrence");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reference");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.ToTable("meeting_ends", (string)null);
                 });
 
             modelBuilder.Entity("Meety.Nexus.Server.Storage.Message", b =>

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, ErrorMessage } from '@meety-labs/ui';
 import { isOver, type Call } from '../app';
 import { againText, stateText, typeText } from './texts';
@@ -26,6 +26,28 @@ function actionsFor(call: Call): CallAction[] {
   }
 }
 
+/** The notice before the time limit, in milliseconds. */
+const noticeAhead = 5 * 60 * 1000;
+
+/** Whether the call's time limit is near; changes by itself when it comes near. */
+function useEndsSoon(call: Call) {
+  const endsAt = call.state === 'ready' ? call.endsAt : null;
+  // The time limit for which the notice is due; a new one waits again.
+  const [dueFor, setDueFor] = useState<number | null>(null);
+  useEffect(() => {
+    if (endsAt === null) {
+      return undefined;
+    }
+
+    const timer = setTimeout(
+      () => setDueFor(endsAt),
+      Math.max(0, endsAt - noticeAhead - performance.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [endsAt]);
+  return endsAt !== null && dueFor === endsAt;
+}
+
 /** A call: who, its state, and what can be done. Shows only what it is given. */
 export function CallPanel({
   call,
@@ -49,6 +71,7 @@ export function CallPanel({
   controls: CallControls;
 }) {
   const { id, state, otherUser } = call;
+  const endsSoon = useEndsSoon(call);
 
   return (
     <section className={floating ? 'callpanel floating' : 'callpanel'} aria-label={typeText(call)}>
@@ -60,9 +83,10 @@ export function CallPanel({
       {state === 'ready' && call.onThisDevice && (
         <>
           {meeting}
-          <p className="note">The meeting stays open when you hang up here.</p>
+          <p className="note">Hanging up ends the meeting.</p>
         </>
       )}
+      {endsSoon && <p className="note">The call ends in 5 minutes.</p>}
       <ErrorMessage>{problemFor(id)}</ErrorMessage>
       <div className="actions">
         {(doubtful ? [] : actionsFor(call)).map((action) => (

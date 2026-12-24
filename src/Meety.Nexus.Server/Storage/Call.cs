@@ -54,8 +54,11 @@ public enum CallEndReason
     /// <summary>Meety says that the meeting is over.</summary>
     MeetingOver,
 
-    /// <summary>The call was ready as long as it may be. The two may still be talking.</summary>
+    /// <summary>The call was ready as long as it may be. Its meeting is ended.</summary>
     TimeLimit,
+
+    /// <summary>One of the two did not come, or left and did not come back, while the other was there.</summary>
+    Absent,
 
     /// <summary>The operator or the server has ended it.</summary>
     Other,
@@ -106,6 +109,24 @@ public sealed class Call
     /// is <see cref="CallState.Ready"/>; <c>null</c> until Meety has said it. It lets nobody in.</summary>
     public string? MeetingOccurrence { get; set; }
 
+    /// <summary>The caller has been in the meeting at least once, as far as Nexus has seen. Only while the call is ready.</summary>
+    public bool CallerJoined { get; set; }
+
+    /// <summary>Since when Nexus has seen the caller, who had joined, without a connection to the meeting.</summary>
+    public DateTimeOffset? CallerAbsentSince { get; set; }
+
+    /// <summary>Meety's id of the caller in the meeting, from the caller's first admission. Only while the call is ready.</summary>
+    public string? CallerParticipant { get; set; }
+
+    /// <inheritdoc cref="CallerJoined"/>
+    public bool RecipientJoined { get; set; }
+
+    /// <inheritdoc cref="CallerParticipant"/>
+    public string? RecipientParticipant { get; set; }
+
+    /// <inheritdoc cref="CallerAbsentSince"/>
+    public DateTimeOffset? RecipientAbsentSince { get; set; }
+
     public CallFailure? Failure { get; set; }
 
     /// <summary>Only for <see cref="CallState.Ended"/>, and not for calls from before it was recorded.</summary>
@@ -120,6 +141,26 @@ public sealed class Call
     /// <summary>The recipient has had this call in the history before their eyes. Of interest only if
     /// they missed it.</summary>
     public bool SeenByRecipient { get; init; }
+}
+
+/// <summary>A meeting that Meety has to end: written in the same change as the end of its call, and sent until Meety
+/// confirms it, also after a restart or under another owner of the database.</summary>
+public sealed class MeetingEnd
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+
+    /// <summary>The meeting's id at Meety.</summary>
+    public required string Reference { get; init; }
+
+    /// <summary>Only this life of the meeting; <c>null</c> if it was not known.</summary>
+    public string? Occurrence { get; init; }
+
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    public required DateTimeOffset NextAttemptAt { get; set; }
+
+    /// <summary>The meeting of a call is named after it.</summary>
+    public static string ReferenceOf(Guid call) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"call:{call:N}");
 }
 
 /// <summary>The call that keeps a user busy. The user is the key, so the database itself prevents

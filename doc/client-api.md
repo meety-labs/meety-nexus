@@ -1065,28 +1065,25 @@ command only where it is not –.
 
 ### When a call ends
 
-The call in Nexus and the conversation in the meeting have separate lives. Ending
-the call closes no meeting, and takes nobody out of it. `endReason` says what
-to do if the conversation is still going on in your client:
+The call and its meeting are kept in step: ending the call ends the meeting for everybody in it, and a meeting that is
+over ends the call. `endReason` says why:
 
-| `endReason` | What has happened | The conversation |
-|---|---|---|
-| `hungUp` | One of the two has hung up | Leave it |
-| `meetingOver` | The meeting is over | It has ended already |
-| `timeLimit` | The call was `ready` for as long as the server allows, 2 hours by default | **Stay.** The two are still talking |
-| `other` | The operator or the server has ended the call, for example because a user was disabled | Leave it |
+| `endReason` | What has happened |
+|---|---|
+| `hungUp` | One of the two has hung up |
+| `meetingOver` | The meeting is over: everybody has left, or nobody came |
+| `absent` | One of the two did not come within 2 minutes of `ready`, or left for a minute while the other was there |
+| `timeLimit` | The call was `ready` for as long as the server allows, 4 hours by default |
+| `other` | The operator or the server has ended the call, for example because a user was disabled |
 
-Treat an unknown value like `other`.
+Treat an unknown value like `other`. In every case leave the conversation; Meety ends it anyway.
 
-After `timeLimit` both can be called again, and there is no way back into
-this meeting through Nexus. Say so in a few words, for example "Call again if you
-lose the connection".
-`secondsLeft` tells the moment in advance.
-
-What happens on the way has no influence on the call: it goes on when Nexus
-starts again, when a client loses its connection, and when one of the two leaves
-the meeting without hanging up. When both have left, it ends by itself after one
-to two minutes with `meetingOver`.
+- **The time limit** is in `secondsLeft` of a `ready` call. Say so 5 minutes before ("The call ends in 5 minutes.").
+  An operator can switch the limit off; `secondsLeft` is `null` then.
+- **Leaving is not hanging up.** A connection that is lost, or one device of several that leaves, ends nothing. A
+  party counts as there while at least one of its connections is in the meeting.
+- **Nexus decides only on what it has seen in the meeting,** and never because Meety does not answer. So an end can
+  come some time after the moment it describes.
 
 ## Events
 
@@ -1161,8 +1158,7 @@ These times are part of the protocol, not settings of the server.
 - **After `503` the call is still `ready`.** Ask again after `Retry-After`.
 - **Only the two devices of the call get it:** the one that started and the one
   that accepted. Others get `409 on-another-device`.
-- Nexus does not know who has opened the link. Hanging up in Nexus ends the
-  call and makes both free for the next one; it does not end the meeting.
+- Hanging up in Nexus ends the call and its meeting, and makes both free for the next one.
 
 ### With a client of your own
 
@@ -1202,8 +1198,7 @@ media credentials; neither notices a difference. Nothing else changes, so
    loss look at the call. If it is still `ready`, ask again and enter again.
 4. **`DUPLICATE_IDENTITY` means that the same credentials entered elsewhere.**
    Say so, and enter again only when the person asks for it, with new ones.
-5. **When the call has ended, leave,** except after `timeLimit`: see
-   [When a call ends](#when-a-call-ends). Nexus cannot end your connection.
+5. **When the call has ended, leave:** see [When a call ends](#when-a-call-ends). Meety ends the meeting too.
 6. **After `503` the call is still `ready`.** Ask again after `Retry-After`. If that does not
    help either, open the link.
 
@@ -1767,7 +1762,8 @@ The [changelog](../CHANGELOG.md) names every change.
 - [ ] `ringing` is sent only when somebody can notice the call.
 - [ ] `409` shows what is true now, and no error.
 - [ ] `Retry-After` is respected.
-- [ ] After `ended` the conversation is left, except after `timeLimit`.
+- [ ] After `ended` the conversation is left.
+- [ ] 5 minutes before the time limit, the call says so.
 - [ ] With media credentials: one attempt at a time, and no new one by itself after `DUPLICATE_IDENTITY`.
 - [ ] Unknown fields, states, types of calls and events do no harm.
 - [ ] `ring.sound` is respected.

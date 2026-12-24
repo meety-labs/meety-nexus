@@ -40,7 +40,7 @@ public sealed class MeetingJoining(CallService calls, MeetyClient meety)
         string participant = may.Role is CallRole.Caller ? "caller" : "recipient";
         AdmissionAnswer answer = await meety.AdmitAsync(
             MeetyClient.ReferenceOf(call), admission(may.Type, device.User.DisplayName, participant), cancellationToken).ConfigureAwait(false);
-        (result, entry) = await calls.MeetingEntryAsync(device, call, cancellationToken).ConfigureAwait(false);
+        (result, entry) = await calls.MeetingEntryAsync(device, call, cancellationToken, answer.Failure is null ? answer.Participant : null).ConfigureAwait(false);
         return new JoinOutcome(result, entry is null ? null : answer);
     }
 }

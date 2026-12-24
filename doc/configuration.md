@@ -220,7 +220,9 @@ services:
 | `Nexus:Calls:ConnectingSeconds` | `20` | Time for a device to report that it rings |
 | `Nexus:Calls:RingingSeconds` | `45` | Time to answer |
 | `Nexus:Calls:ProvisioningSeconds` | `30` | Time to create the meeting |
-| `Nexus:Calls:ReadyMinutes` | `120` | After this time a call ends in any case; the meeting does not. Usually the call ends earlier, with its meeting |
+| `Nexus:Calls:ReadyMinutes` | `240` | The time limit: then the call and its meeting end. `0` switches it off; Meety's own maximum still applies |
+| `Nexus:Calls:JoinAllowanceSeconds` | `120` | From `ready`, for the second of the two to come into the meeting while the first is there |
+| `Nexus:Calls:AbsenceSeconds` | `60` | For one of the two who has left the meeting to come back while the other is there |
 | `Nexus:Calls:HistoryDays` | `30` | How long calls stay in the history |
 | `Nexus:Calls:StartsPerMinute` | `10` | Calls that a user may start |
 | `Nexus:Discovery:InstallationName` | Empty | What clients show for this server when it is added; up to 80 characters |

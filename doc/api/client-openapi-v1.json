@@ -5685,6 +5685,7 @@
           "hungUp",
           "meetingOver",
           "timeLimit",
+          "absent",
           "other"
         ],
         "type": "string"

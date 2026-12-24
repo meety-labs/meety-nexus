@@ -66,6 +66,9 @@ internal sealed class FakeMeety : IAsyncDisposable
     /// <summary>Answers requests for admissions. Without it, everybody gets in to a running meeting.</summary>
     public Func<HttpContext, Task>? AnswerCredentials { get; set; }
 
+    /// <summary>Answers requests to end a meeting or remove a connection. Without it, Meety does it and answers <c>204</c>.</summary>
+    public Func<HttpContext, Task>? AnswerEnd { get; set; }
+
     /// <param name="address">That of one that has gone, to come back in its place.</param>
     public static async Task<FakeMeety> StartAsync(string address = "http://127.0.0.1:0")
     {
@@ -125,10 +128,11 @@ internal sealed class FakeMeety : IAsyncDisposable
             : (object)new { id = "x", state = "absent", somethingNew = new { a = 1 } });
 
     /// <summary>An admission with media credentials.</summary>
-    public static Func<HttpContext, Task> Credentials(string? serverUrl = "wss://rtc.test", string? accessToken = Token, int? expiresInSeconds = 300) => context =>
+    public static Func<HttpContext, Task> Credentials(
+        string? serverUrl = "wss://rtc.test", string? accessToken = Token, int? expiresInSeconds = 300, string participant = "p_test") => context =>
         context.Response.WriteAsJsonAsync(new
         {
-            participant = "p_test",
+            participant,
             connection = "c_test",
             expiresAt = DateTimeOffset.UnixEpoch,
             link = (string?)null,
@@ -169,6 +173,14 @@ internal sealed class FakeMeety : IAsyncDisposable
             somethingNew = new { a = 1 },
         });
     }
+
+    /// <summary>Meety's id for a participant value of Nexus, in every meeting.</summary>
+    public static string ParticipantOf(string value) => $"p_{value}";
+
+    /// <summary>Who is in a call's meeting now, as its status lists them: <c>caller</c>, <c>recipient</c>, each once per connection.</summary>
+    public void Present(Guid call, params string[] participants) =>
+        Connections[$"call:{call:N}"] = [.. participants.Select((participant, index) =>
+            (object)new { participant = ParticipantOf(participant), connection = $"c_{participant}_{index}", joinedAt = DateTimeOffset.UnixEpoch })];
 
     public async ValueTask DisposeAsync()
     {
@@ -231,15 +243,17 @@ internal sealed class FakeMeety : IAsyncDisposable
         }
 
         int number = Interlocked.Increment(ref _admitted);
-        if (Read(context.Items["body"] as string ?? string.Empty, "deliver") == "credentials")
+        string body = context.Items["body"] as string ?? string.Empty;
+        string participant = ParticipantOf(Read(body, "participant") ?? "anybody");
+        if (Read(body, "deliver") == "credentials")
         {
-            await Credentials()(context);
+            await Credentials(participant: participant)(context);
             return;
         }
 
         await context.Response.WriteAsJsonAsync(new
         {
-            participant = "p_test",
+            participant,
             connection = $"c_{number}",
             expiresAt = DateTimeOffset.UnixEpoch,
             link = $"{PublicUrl}/join#{Admission}-{number}",
@@ -268,6 +282,12 @@ internal sealed class FakeMeety : IAsyncDisposable
         if (admission)
         {
             await (AnswerCredentials ?? AdmitAsync)(context);
+            return;
+        }
+
+        if (end && AnswerEnd is { } answerEnd)
+        {
+            await answerEnd(context);
             return;
         }
 

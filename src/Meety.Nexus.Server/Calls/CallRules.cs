@@ -98,7 +98,7 @@ public static class CallRules
         ArgumentNullException.ThrowIfNull(times);
         return (call.State, failure) switch
         {
-            (CallState.Provisioning, null) => (Next(call, CallState.Ready, now.AddMinutes(times.ReadyMinutes)), Verdict.Done),
+            (CallState.Provisioning, null) => (Next(call, CallState.Ready, times.ReadyMinutes > 0 ? now.AddMinutes(times.ReadyMinutes) : null), Verdict.Done),
             (CallState.Provisioning, _) => (End(call, now, CallState.Failed) with { Failure = failure }, Verdict.Done),
             _ => (call, Verdict.Refused),
         };
@@ -162,7 +162,7 @@ public static class CallRules
         (CallProgress, Verdict) Same() => (call, Verdict.AlreadyDone);
     }
 
-    private static CallProgress Next(CallProgress call, CallState state, DateTimeOffset deadline) =>
+    private static CallProgress Next(CallProgress call, CallState state, DateTimeOffset? deadline) =>
         call with { State = state, Version = call.Version + 1, Deadline = deadline };
 
     private static CallProgress End(CallProgress call, DateTimeOffset at, CallState state) =>

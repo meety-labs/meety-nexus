@@ -232,6 +232,8 @@ test.each([
   ['declined', {}, 'Declined', 'Call back'],
   ['cancelled', {}, 'Cancelled', 'Call back'],
   ['ended', {}, 'Call ended', 'Call again'],
+  ['ended', { endReason: 'absent' }, 'Call ended: one of you was away', 'Call again'],
+  ['ended', { endReason: 'timeLimit' }, 'Call ended: time is up', 'Call again'],
   ['failed', full, 'No free meeting. Try again later.', 'Call again'],
   ['failed', away, 'The meeting could not be created', 'Call again'],
 ] as const)('a call that is %s %o: %s, %s', async (state, details, text, again) => {
@@ -1275,4 +1277,12 @@ test('messages: web addresses in them can be clicked', async () => {
     'target',
     '_blank',
   );
+});
+
+test('five minutes before the time limit, the call says so', async () => {
+  await connect({ ...call('1', 'ready', 3, 400), onThisDevice: true });
+  const card = within(screen.getByRole('region', { name: /call$/ }));
+  expect(card.queryByText('The call ends in 5 minutes.')).toBeNull();
+  await wait(101_000);
+  expect(card.getByText('The call ends in 5 minutes.')).toBeInTheDocument();
 });

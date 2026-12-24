@@ -38,6 +38,17 @@ public enum CallOutcome
     HistoryChanged,
 }
 
+/// <summary>A ready call as the meeting watcher sees it.</summary>
+/// <param name="Id">The call.</param>
+/// <param name="Occurrence">Its meeting's, once known.</param>
+/// <param name="ReadyAt">The allowance counts from then.</param>
+/// <param name="Caller">As far as the last reading says.</param>
+/// <param name="Recipient">As far as the last reading says.</param>
+/// <param name="CallerParticipant">Meety's id of the caller, once admitted.</param>
+/// <param name="RecipientParticipant">Meety's id of the recipient, once admitted.</param>
+public sealed record ReadyCall(
+    Guid Id, string? Occurrence, DateTimeOffset ReadyAt, PartyPresence Caller, PartyPresence Recipient, string? CallerParticipant, string? RecipientParticipant);
+
 /// <param name="Outcome">What became of the action.</param>
 /// <param name="Situation">The own user afterwards.</param>
 /// <param name="Call">The call the action was about, also if it has ended.</param>
@@ -224,8 +235,13 @@ public sealed partial class CallService(
     /// <summary>Whether this device may enter the call's meeting now: only the two devices that have the call, and only while
     /// it is ready. The device is checked under the lock, although nothing changes: once its removal is confirmed, it gets
     /// no admission any more.</summary>
+    /// <param name="device">Who asks.</param>
+    /// <param name="callId">The call.</param>
+    /// <param name="admitted">Meety's id of this party after an admission: the meeting's status lists its connections under it.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
     /// <returns>With the call's type and the device user's role when it may.</returns>
-    internal Task<(CallResult Result, (CallType Type, CallRole Role)? Entry)> MeetingEntryAsync(SignedInDevice device, Guid callId, CancellationToken cancellationToken)
+    internal Task<(CallResult Result, (CallType Type, CallRole Role)? Entry)> MeetingEntryAsync(
+        SignedInDevice device, Guid callId, CancellationToken cancellationToken, string? admitted = null)
     {
         Guid me = device.User.Id;
         return RunAsync<(CallResult, (CallType, CallRole)?)>([me], async work =>
@@ -241,29 +257,71 @@ public sealed partial class CallService(
                 : (call.CallerId == me ? call.CallingDeviceId : call.AcceptingDeviceId) != device.DeviceId ? CallOutcome.OnAnotherDevice
                 : CallOutcome.Done;
             (CallType, CallRole)? entry = outcome is CallOutcome.Done ? (call.Type, call.CallerId == me ? CallRole.Caller : CallRole.Recipient) : null;
+            if (entry is (_, CallRole.Caller) && admitted is not null)
+            {
+                call.CallerParticipant ??= admitted;
+            }
+            else if (entry is (_, CallRole.Recipient) && admitted is not null)
+            {
+                call.RecipientParticipant ??= admitted;
+            }
+
             return (await ResultAsync(work, device, outcome, callId).ConfigureAwait(false), entry);
         }, cancellationToken);
     }
 
-    /// <summary>Calls with a meeting, and its occurrence as far as known. Not those that have just got it.</summary>
-    internal Task<List<(Guid Call, string? Occurrence)>> WithMeetingAsync(TimeSpan atLeast, CancellationToken cancellationToken)
-    {
-        DateTimeOffset before = time.GetUtcNow() - atLeast;
-        return ReadAsync(
-            async database => (await database.Calls
-                .Where(call => call.State == CallState.Ready && call.ChangedAt <= before)
-                .OrderBy(call => call.ChangedAt).Select(call => new { call.Id, call.MeetingOccurrence }).ToListAsync(cancellationToken).ConfigureAwait(false))
-                .ConvertAll(call => (call.Id, call.MeetingOccurrence)),
+    /// <summary>The calls that are ready, oldest first, with what Nexus knows of their meetings.</summary>
+    internal Task<List<ReadyCall>> ReadyAsync(CancellationToken cancellationToken) =>
+        ReadAsync(
+            async database => (await database.Calls.Where(call => call.State == CallState.Ready).OrderBy(call => call.ChangedAt)
+                .Select(call => new
+                {
+                    call.Id,
+                    call.MeetingOccurrence,
+                    call.ChangedAt,
+                    call.CallerJoined,
+                    call.CallerAbsentSince,
+                    call.RecipientJoined,
+                    call.RecipientAbsentSince,
+                    call.CallerParticipant,
+                    call.RecipientParticipant,
+                })
+                .ToListAsync(cancellationToken).ConfigureAwait(false))
+                .ConvertAll(call => new ReadyCall(
+                    call.Id, call.MeetingOccurrence, call.ChangedAt,
+                    new PartyPresence(call.CallerJoined, call.CallerAbsentSince), new PartyPresence(call.RecipientJoined, call.RecipientAbsentSince),
+                    call.CallerParticipant, call.RecipientParticipant)),
             cancellationToken);
-    }
 
-    /// <summary>Notes the occurrence of a ready call's meeting that Meety reports, if none is known yet.</summary>
-    internal Task OccurrenceSeenAsync(Ownership ownership, Guid callId, string occurrence, CancellationToken cancellationToken) =>
+    /// <summary>A reading of a ready call's running meeting: notes its occurrence if none is known yet, and who is there. Ends
+    /// the call if one of the two is absent; its meeting is ended in the same change.</summary>
+    /// <param name="ownership">The one under which Meety was asked.</param>
+    /// <param name="callId">The call.</param>
+    /// <param name="occurrence">The one that runs. A call with another one is not changed.</param>
+    /// <param name="callerHere">The reading lists a connection of the caller.</param>
+    /// <param name="recipientHere">The reading lists a connection of the recipient.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
+    internal Task PresenceSeenAsync(
+        Ownership ownership, Guid callId, string occurrence, bool callerHere, bool recipientHere, CancellationToken cancellationToken) =>
         RunAsync([], async work =>
         {
-            if (await LoadAsync(work, callId).ConfigureAwait(false) is { State: CallState.Ready, MeetingOccurrence: null } call)
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { State: CallState.Ready } call || (call.MeetingOccurrence ?? occurrence) != occurrence)
             {
-                call.MeetingOccurrence = occurrence;
+                return false;
+            }
+
+            call.MeetingOccurrence = occurrence;
+            (PartyPresence caller, PartyPresence recipient, bool absent) = CallPresence.Observe(
+                new PartyPresence(call.CallerJoined, call.CallerAbsentSince), new PartyPresence(call.RecipientJoined, call.RecipientAbsentSince),
+                callerHere, recipientHere, call.ChangedAt, work.Change.Now, options.Value);
+            (call.CallerJoined, call.CallerAbsentSince, call.RecipientJoined, call.RecipientAbsentSince) =
+                (caller.Joined, caller.AbsentSince, recipient.Joined, recipient.AbsentSince);
+            if (absent)
+            {
+                await SaveAsync(work, call, CallRules.EndReady(Progress(call), CallEndReason.Absent, work.Change.Now).Call).ConfigureAwait(false);
+            }
+            else
+            {
                 await work.Change.Database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
             }
 
@@ -341,12 +399,28 @@ public sealed partial class CallService(
     /// <param name="callId">The call.</param>
     /// <param name="occurrence">The life of the meeting Meety has created or found.</param>
     /// <param name="cancellationToken">Counts until the change begins.</param>
+    /// <remarks>A meeting that comes too late, for a call that is over, is ended.</remarks>
     internal Task MeetingCreatedAsync(Ownership ownership, Guid callId, string occurrence, CancellationToken cancellationToken) =>
-        ChangeAsync(callId, (call, progress, now) =>
+        RunAsync([], async work =>
         {
-            (CallProgress Call, Verdict Verdict) answered = CallRules.MeetingAnswered(progress, null, now, options.Value);
-            call.MeetingOccurrence = answered.Verdict is Verdict.Done ? occurrence : call.MeetingOccurrence;
-            return answered;
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { } call)
+            {
+                EndMeeting(work, callId, occurrence);
+                await work.Change.Database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                return false;
+            }
+
+            (CallProgress next, Verdict verdict) = CallRules.MeetingAnswered(Progress(call), null, work.Change.Now, options.Value);
+            if (verdict is Verdict.Done)
+            {
+                call.MeetingOccurrence = occurrence;
+                await SaveAsync(work, call, next).ConfigureAwait(false);
+                return true;
+            }
+
+            EndMeeting(work, callId, occurrence);
+            await work.Change.Database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            return false;
         }, cancellationToken, ownership);
 
     internal Task MeetingFailedAsync(Ownership ownership, Guid callId, CallFailure failure, CancellationToken cancellationToken) =>
@@ -585,6 +659,12 @@ public sealed partial class CallService(
 
     private static async Task SaveAsync(Work work, Call call, CallProgress next)
     {
+        // Every end of a ready call ends its meeting too, unless Meety has said that it is over.
+        if (call.State is CallState.Ready && next.IsFinal && next.EndReason is not CallEndReason.MeetingOver)
+        {
+            EndMeeting(work, call.Id, call.MeetingOccurrence);
+        }
+
         if (call.State != next.State)
         {
             call.ChangedAt = work.Change.Now;
@@ -596,6 +676,8 @@ public sealed partial class CallService(
         if (next.IsFinal)
         {
             (call.CallingDeviceId, call.MeetingOccurrence, call.MeetingRequestedAt) = (null, null, null);
+            (call.CallerJoined, call.CallerAbsentSince, call.RecipientJoined, call.RecipientAbsentSince) = (false, null, false, null);
+            (call.CallerParticipant, call.RecipientParticipant) = (null, null);
             NexusDbContext database = work.Change.Database;
             await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
             await database.ActiveCalls.Where(active => active.CallId == call.Id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
@@ -604,6 +686,15 @@ public sealed partial class CallService(
 
         await work.ChangedAsync(call, People(call)).ConfigureAwait(false);
     }
+
+    private static void EndMeeting(Work work, Guid call, string? occurrence) =>
+        work.Change.Database.MeetingEnds.Add(new MeetingEnd
+        {
+            Reference = MeetingEnd.ReferenceOf(call),
+            Occurrence = occurrence,
+            CreatedAt = work.Change.Now,
+            NextAttemptAt = work.Change.Now,
+        });
 
     private static async Task<CallResult> ResultAsync(Work work, SignedInDevice device, CallOutcome outcome, Guid? call)
     {

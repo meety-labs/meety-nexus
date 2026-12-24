@@ -44,7 +44,7 @@ public sealed class EndReasonTests(PostgresServer postgres) : IAsyncLifetime
                 _meety.AnswerQuestion = FakeMeety.Running(false);
                 break;
             case "the time is over":
-                scene.Clock.Forward(TimeSpan.FromHours(2));
+                scene.Clock.Forward(TimeSpan.FromHours(4));
                 break;
             case "the recipient is disabled":
                 Assert.Equal(0, (await scene.Server.CommandAsync("user", "disable", "bob")).ExitCode);

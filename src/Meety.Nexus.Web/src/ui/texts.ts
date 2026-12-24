@@ -85,7 +85,11 @@ export function stateText(call: Call) {
         ? 'No free meeting. Try again later.'
         : 'The meeting could not be created';
     case 'ended':
-      return 'Call ended';
+      return call.endReason === 'absent'
+        ? 'Call ended: one of you was away'
+        : call.endReason === 'timeLimit'
+          ? 'Call ended: time is up'
+          : 'Call ended';
     default:
       return 'Waiting…'; // A state of a newer server.
   }

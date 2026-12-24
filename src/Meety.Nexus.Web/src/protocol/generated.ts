@@ -86,7 +86,7 @@ export interface CallAnswer {
   endReason: null | CallEndReason;
 }
 
-export type CallEndReason = 'hungUp' | 'meetingOver' | 'timeLimit' | 'other';
+export type CallEndReason = 'hungUp' | 'meetingOver' | 'timeLimit' | 'absent' | 'other';
 
 export type CallFailure = 'noFreeMeeting' | 'unavailable';
 

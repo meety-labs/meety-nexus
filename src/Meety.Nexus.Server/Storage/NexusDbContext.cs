@@ -46,6 +46,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<Call> Calls => Set<Call>();
 
+    public DbSet<MeetingEnd> MeetingEnds => Set<MeetingEnd>();
+
     public DbSet<ActiveCall> ActiveCalls => Set<ActiveCall>();
 
     public DbSet<RingingReport> RingingReports => Set<RingingReport>();
@@ -281,16 +283,26 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
                 table.HasCheckConstraint("ck_calls_type", "type IN ('audio', 'video')");
                 table.HasCheckConstraint("ck_calls_two_people", "caller_id <> recipient_id");
                 table.HasCheckConstraint("ck_calls_open_with_both", $"NOT ({Open}) OR (caller_id IS NOT NULL AND recipient_id IS NOT NULL)");
-                table.HasCheckConstraint("ck_calls_open_until_deadline", $"({Open}) = (deadline IS NOT NULL) AND ({Open}) = (ended_at IS NULL)");
+                // A ready call has no deadline if the operator has switched the time limit off.
+                table.HasCheckConstraint(
+                    "ck_calls_open_until_deadline",
+                    $"(deadline IS NULL OR {Open}) AND (deadline IS NOT NULL OR state IN ('ready') OR NOT ({Open})) AND ({Open}) = (ended_at IS NULL)");
+                table.HasCheckConstraint(
+                    "ck_calls_presence_only_while_ready",
+                    "state = 'ready' OR (NOT caller_joined AND NOT recipient_joined AND caller_absent_since IS NULL AND recipient_absent_since IS NULL"
+                    + " AND caller_participant IS NULL AND recipient_participant IS NULL)");
                 table.HasCheckConstraint("ck_calls_occurrence_only_while_ready", "meeting_occurrence IS NULL OR state = 'ready'");
                 table.HasCheckConstraint("ck_calls_failure", "failure IS NULL OR (state = 'failed' AND failure IN ('nofreemeeting', 'unavailable'))");
-                table.HasCheckConstraint("ck_calls_end_reason", "end_reason IS NULL OR (state = 'ended' AND end_reason IN ('hungup', 'meetingover', 'timelimit', 'other'))");
+                table.HasCheckConstraint("ck_calls_end_reason", "end_reason IS NULL OR (state = 'ended' AND end_reason IN ('hungup', 'meetingover', 'timelimit', 'absent', 'other'))");
             });
             call.Property(row => row.Id).ValueGeneratedNever();
             call.Property(row => row.State).HasConversion(Word<CallState>()).HasMaxLength(MaxWordLength);
             call.Property(row => row.Type).HasConversion(Word<CallType>()).HasMaxLength(MaxWordLength);
             call.Property(row => row.Failure).HasConversion(Word<CallFailure>()).HasMaxLength(MaxWordLength);
             call.Property(row => row.EndReason).HasConversion(Word<CallEndReason>()).HasMaxLength(MaxWordLength);
+            call.Property(row => row.MeetingOccurrence).HasMaxLength(200);
+            call.Property(row => row.CallerParticipant).HasMaxLength(200);
+            call.Property(row => row.RecipientParticipant).HasMaxLength(200);
             call.HasIndex(row => row.Deadline).HasFilter("deadline IS NOT NULL");
             // For the wakes about missed calls, which look at the last minutes every second.
             call.HasIndex(row => row.EndedAt).HasFilter("ended_at IS NOT NULL");
@@ -298,6 +310,15 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             call.HasOne<User>().WithMany().HasForeignKey(row => row.RecipientId).OnDelete(DeleteBehavior.SetNull);
             call.HasOne<Device>().WithMany().HasForeignKey(row => row.CallingDeviceId).OnDelete(DeleteBehavior.SetNull);
             call.HasOne<Device>().WithMany().HasForeignKey(row => row.AcceptingDeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<MeetingEnd>(end =>
+        {
+            end.ToTable("meeting_ends");
+            end.Property(row => row.Id).ValueGeneratedNever();
+            end.Property(row => row.Reference).HasMaxLength(200);
+            end.Property(row => row.Occurrence).HasMaxLength(200);
+            end.HasIndex(row => row.NextAttemptAt);
         });
 
         modelBuilder.Entity<ActiveCall>(active =>

@@ -158,8 +158,9 @@ Close it again at once if something is strange, and then see [After an incident]
   and sign out lost ones.
 - **People with an account** can find and call everybody on the same server. There is no
   way to block a single person; an administrator can disable an account.
-- **Who is in a meeting stays in it.** Hanging up, signing out a device or disabling a user
-  takes nobody out; it only lets nobody in any more through Nexus.
+- **Ending a call ends its meeting.** Hanging up, disabling a user, the time limit and an absent party end the
+  call, and Nexus has Meety end the meeting for everybody in it, also after a restart. A signed-out device gets
+  no admission any more.
 - **A link to a meeting** works for everybody who has it, as always in Meety.
 - **Sound and picture** are encrypted on their way to LiveKit and from there to
   the other person, but LiveKit itself could read them. This is about Meety: see

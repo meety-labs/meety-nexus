@@ -13,5 +13,9 @@ public static class MeetingRegistration
         services.AddHostedService<MeetingWorker>();
         services.AddSingleton(new WatchTimes());
         services.AddHostedService<MeetingWatcher>();
+        services.AddSingleton<MeetingEndWakeUp>();
+        services.AddSingleton<INotifier>(provider => provider.GetRequiredService<MeetingEndWakeUp>());
+        services.AddSingleton(new MeetingEndTimes());
+        services.AddHostedService<MeetingEnder>();
     }
 }

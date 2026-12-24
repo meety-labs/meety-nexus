@@ -124,7 +124,8 @@ public enum AdmissionFailure
 /// <param name="Credentials">For a client of one's own.</param>
 /// <param name="Connection">The connection this admission makes.</param>
 /// <param name="Failure">Why there is none.</param>
-public sealed record AdmissionAnswer(string? Link, MediaCredentials? Credentials, string? Connection, AdmissionFailure? Failure)
+/// <param name="Participant">Meety's id of the person in this meeting (<c>p_…</c>): its status lists connections under it.</param>
+public sealed record AdmissionAnswer(string? Link, MediaCredentials? Credentials, string? Connection, AdmissionFailure? Failure, string? Participant = null)
 {
     internal static AdmissionAnswer Failed(AdmissionFailure failure) => new(null, null, null, failure);
 }
@@ -219,7 +220,7 @@ public sealed partial class MeetyClient : IDisposable
     public LastMeetingRequest? LastRequest { get; private set; }
 
     /// <summary>The meeting's id in Meety for a call.</summary>
-    public static string ReferenceOf(Guid call) => string.Create(CultureInfo.InvariantCulture, $"call:{call:N}");
+    public static string ReferenceOf(Guid call) => MeetingEnd.ReferenceOf(call);
 
     /// <summary>Creates the restricted meeting of a call, or finds the one running under its reference. Repeating is safe:
     /// Meety creates nothing after <see cref="CallMeetingRequest.CreateBefore"/>, and finds the meeting again before.</summary>
@@ -447,14 +448,14 @@ public sealed partial class MeetyClient : IDisposable
                     && Text(given, "serverUrl") is { } server && IsMediaServer(server) && Text(given, "accessToken") is { Length: > 0 } token
                     && Read<int?>(given, "expiresInSeconds", value => value.ValueKind is JsonValueKind.Number && value.TryGetInt32(out int seconds) ? seconds : null) is { } left and > 0)
                 {
-                    return new AdmissionAnswer(null, new MediaCredentials(server, token, left), connection, null);
+                    return new AdmissionAnswer(null, new MediaCredentials(server, token, left), connection, null, Text(body, "participant"));
                 }
             }
             else if (Text(body, "link") is { } link)
             {
                 if (MeetingLinks.IsAdmission(_meety, link))
                 {
-                    return new AdmissionAnswer(link, null, connection, null);
+                    return new AdmissionAnswer(link, null, connection, null, Text(body, "participant"));
                 }
 
                 ForeignLink(_logger, $"{MeetyOptions.SectionName}:{nameof(MeetyOptions.PublicUrl)}");

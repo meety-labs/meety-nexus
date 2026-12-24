@@ -20,6 +20,11 @@ of `calls`; calls that are `ready` during it end at the next check.
 - Meetings without a call are open meetings with Meety's settings; their link has the form `…/join#…`.
 - Nexus stores no links to meetings any more, only which meeting a call has. `keys renew` ends no calls.
 - Limits that Meety's operator sets lower than Nexus asks for are left out, and Meety's apply.
+- Calls and meetings are kept in step. Every end of a ready call ends its meeting, also after a restart. A call ends
+  `absent` when the second party does not come within 2 minutes of `ready`, or a party that has left does not come
+  back within a minute, while the other is there (`Nexus:Calls:JoinAllowanceSeconds`, `AbsenceSeconds`).
+- The time limit is 4 hours (`Nexus:Calls:ReadyMinutes`), ends the meeting too, and `0` switches it off. The web client
+  says so 5 minutes before, and why a call has ended.
 
 ## [0.5.0] - 2026-12-23
 

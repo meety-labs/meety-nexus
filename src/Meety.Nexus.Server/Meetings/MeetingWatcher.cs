@@ -1,25 +1,36 @@
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Storage;
+using Microsoft.Extensions.Options;
 
 namespace Meety.Nexus.Server.Meetings;
 
 /// <summary>How often Meety is asked about the meetings of calls. Its guide allows no more than this.</summary>
 public sealed record WatchTimes
 {
+    /// <summary>Between two readings of a call's meeting.</summary>
     public TimeSpan Between { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Between two readings at a deadline while Meety cannot answer.</summary>
+    public TimeSpan Retry { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>How often the watcher looks which calls are due.</summary>
+    public TimeSpan Tick => Between < TimeSpan.FromSeconds(1) ? Between : TimeSpan.FromSeconds(1);
 }
 
-/// <summary>Ends calls whose meeting is over, so that nobody stays "in a call" who has forgotten to hang up. Only
-/// a clear answer counts: if Meety is away, or does not know, the call goes on.</summary>
+/// <summary>Keeps ready calls in step with their meetings: ends a call whose meeting is over, and one whose second party
+/// did not come or left while the other was there. Only a clear answer counts: if Meety is away, or does not know, the call
+/// goes on. Each meeting is read every <see cref="WatchTimes.Between"/>, and once more at a deadline of the call.</summary>
 public sealed partial class MeetingWatcher(
-    CallService calls, MeetyClient meety, DatabaseOwner owner, WatchTimes times, ILogger<MeetingWatcher> logger) : BackgroundService
+    CallService calls, MeetyClient meety, DatabaseOwner owner, WatchTimes times, IOptions<CallOptions> options, TimeProvider time,
+    ILogger<MeetingWatcher> logger) : BackgroundService
 {
+    private Dictionary<Guid, DateTimeOffset> _asked = [];
     private bool _failing;
     private bool _unclear;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using PeriodicTimer timer = new(times.Between);
+        using PeriodicTimer timer = new(times.Tick);
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
@@ -43,20 +54,34 @@ public sealed partial class MeetingWatcher(
         try
         {
             string? unclear = null;
+            bool asked = false;
+            List<ReadyCall> ready = await calls.ReadyAsync(ending.Token).ConfigureAwait(false);
+            Dictionary<Guid, DateTimeOffset> before = _asked;
+            _asked = ready.Where(call => before.ContainsKey(call.Id)).ToDictionary(call => call.Id, call => before[call.Id]);
 
             // One after the other: Meety answers only a few of these questions at a time.
-            foreach ((Guid call, string? occurrence) in await calls.WithMeetingAsync(times.Between, ending.Token).ConfigureAwait(false))
+            foreach (ReadyCall call in ready)
             {
-                MeetingStatus status = await meety.StatusAsync(MeetyClient.ReferenceOf(call), ending.Token).ConfigureAwait(false);
+                DateTimeOffset now = time.GetUtcNow();
+                if (!IsDue(call, _asked.TryGetValue(call.Id, out DateTimeOffset last) ? last : call.ReadyAt, now))
+                {
+                    continue;
+                }
+
+                asked = true;
+                _asked[call.Id] = now;
+                MeetingStatus status = await meety.StatusAsync(MeetyClient.ReferenceOf(call.Id), ending.Token).ConfigureAwait(false);
                 switch (status.Presence)
                 {
                     // One name, one meeting: another occurrence means that the call's own has ended.
                     case MeetingPresence.Absent:
-                    case MeetingPresence.Running when occurrence is not null && status.Occurrence != occurrence:
-                        await calls.MeetingOverAsync(ownership, call, ending.Token).ConfigureAwait(false);
+                    case MeetingPresence.Running when call.Occurrence is not null && status.Occurrence != call.Occurrence:
+                        await calls.MeetingOverAsync(ownership, call.Id, ending.Token).ConfigureAwait(false);
                         break;
-                    case MeetingPresence.Running when occurrence is null:
-                        await calls.OccurrenceSeenAsync(ownership, call, status.Occurrence!, ending.Token).ConfigureAwait(false);
+                    case MeetingPresence.Running:
+                        await calls.PresenceSeenAsync(
+                            ownership, call.Id, status.Occurrence!, IsHere(status, call.CallerParticipant), IsHere(status, call.RecipientParticipant), ending.Token)
+                            .ConfigureAwait(false);
                         break;
                     case MeetingPresence.NoAnswer:
                         unclear ??= status.Reason;
@@ -69,13 +94,13 @@ public sealed partial class MeetingWatcher(
                 }
             }
 
-            // Once, until a whole round is clear again.
+            // Once, until a round with questions is clear again.
             if (unclear is not null && !_unclear)
             {
                 Unclear(logger, unclear);
             }
 
-            _unclear = unclear is not null;
+            _unclear = asked ? unclear is not null : _unclear;
             _failing = false;
         }
         catch (OperationCanceledException) when (ending.IsCancellationRequested)
@@ -92,6 +117,17 @@ public sealed partial class MeetingWatcher(
         }
 #pragma warning restore CA1031
     }
+
+    /// <summary>Every <see cref="WatchTimes.Between"/>; at a deadline once, and while Meety cannot answer every
+    /// <see cref="WatchTimes.Retry"/>.</summary>
+    private bool IsDue(ReadyCall call, DateTimeOffset last, DateTimeOffset now) =>
+        now >= last + times.Between
+        || (CallPresence.NextDecision(call.Caller, call.Recipient, call.ReadyAt, options.Value) is { } decision
+            && now >= decision && (last < decision || now >= last + times.Retry));
+
+    /// <summary>A party that was never admitted cannot be there.</summary>
+    private static bool IsHere(MeetingStatus status, string? participant) =>
+        participant is not null && status.Connections.Any(connection => connection.Participant == participant);
 
     [LoggerMessage(EventId = 4300, Level = LogLevel.Warning, Message = "It cannot be checked at the moment whether the meetings of calls are over; trying again")]
     private static partial void CannotLook(ILogger logger, Exception exception);

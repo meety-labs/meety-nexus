@@ -119,7 +119,9 @@ public sealed partial class MeetingWorker(
             if (await calls.BeginMeetingAsync(ownership, call, ending.Token).ConfigureAwait(false) is var (_, deadline))
             {
                 // Somewhat longer than the call may last, so that Nexus ends it first; Meety's maximum still applies.
-                CallMeetingRequest request = new(MeetyClient.ReferenceOf(call), deadline, TimeSpan.FromMinutes(options.Value.ReadyMinutes) + Overtime);
+                // Without a time limit of Nexus, Meety's own applies.
+                CallMeetingRequest request = new(
+                    MeetyClient.ReferenceOf(call), deadline, options.Value.ReadyMinutes > 0 ? TimeSpan.FromMinutes(options.Value.ReadyMinutes) + Overtime : null);
                 (string? occurrence, CallFailure? failure) = await meety.CreateForCallAsync(request, ending.Token).ConfigureAwait(false);
                 trace?.SetTag("nexus.outcome", failure?.ToString() ?? "Created");
                 await SaveAsync(ownership, call, occurrence, failure ?? CallFailure.Unavailable, deadline, ending.Token).ConfigureAwait(false);
