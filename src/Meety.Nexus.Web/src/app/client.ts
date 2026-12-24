@@ -850,7 +850,7 @@ export class Client {
       seenOf(this.#platform).isVisible() ||
       this.becomesMeeting ||
       this.#state.own?.notifiesMessages === false ||
-      notifications.permission !== 'granted'
+      !(notifications.showsMessages ?? notifications.permission === 'granted')
     ) {
       return;
     }

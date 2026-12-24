@@ -22,6 +22,8 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- On Android, a page of Nexus that is open but out of sight shows new messages through the service worker. Before, it
+  showed nothing, while the server sent no Web Push because the page was still connected.
 - A window of Nexus that is open behind other programs no longer counts as read: new messages in the open
   conversation stay unread, so other devices are woken by push, and the window shows a notification of the system.
   Only a visible window with the focus marks messages as read. Programs that embed the client (`Platform.isSeen`,

@@ -36,6 +36,9 @@ export interface Notifications {
   /** Shows new messages of one conversation, in place of what it showed for it before. A click brings this page to
    * the front and calls `onOpen`. Missing where the system shows none. */
   showMessages?(messages: ShownMessages, onOpen: () => void): void;
+  /** Whether `showMessages` can show something now, where it differs from `permission` being `granted`: on Android a
+   * page shows them through the service worker, though it cannot show calls. */
+  readonly showsMessages?: boolean;
 }
 
 /** Never the text, nor the name of a group. */

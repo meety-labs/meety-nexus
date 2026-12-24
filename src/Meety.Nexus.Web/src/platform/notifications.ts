@@ -5,6 +5,12 @@ import type { Notifications, ShownCall, ShownMessages } from '../app';
 const possible =
   window.isSecureContext && 'Notification' in window && !navigator.userAgent.includes('Android');
 
+/** Android shows notifications only through a service worker: that of Web Push (push.ts) shows those of messages for a
+ * page that is out of sight, with the same tag, so one per conversation wherever it comes from. */
+const byWorker =
+  !possible && window.isSecureContext && 'Notification' in window && 'serviceWorker' in navigator;
+const worker = '/push-worker.js';
+
 /** Notifications of the system. */
 export class BrowserNotifications implements Notifications {
   readonly #listeners = new Set<() => void>();
@@ -62,8 +68,27 @@ export class BrowserNotifications implements Notifications {
     });
   }
 
+  get showsMessages() {
+    return (possible || byWorker) && Notification.permission === 'granted';
+  }
+
   showMessages({ conversation, sender, count, group }: ShownMessages, onOpen: () => void) {
-    if (!possible) return;
+    if (!possible) {
+      // A click goes through the service worker, which brings this page and opens the conversation.
+      if (byWorker && Notification.permission === 'granted') {
+        void navigator.serviceWorker
+          .getRegistration(worker)
+          .then((registration) =>
+            registration?.showNotification(messagesTitle(sender, count), {
+              body: group ? 'In a group' : undefined,
+              tag: `nexus-message-${conversation}`,
+              data: { conversation, count },
+            }),
+          )
+          .catch(() => undefined);
+      }
+      return;
+    }
     // The tag is the one of the service worker: one notification per conversation, wherever it comes from.
     const notification = new Notification(messagesTitle(sender, count), {
       body: group ? 'In a group' : undefined,

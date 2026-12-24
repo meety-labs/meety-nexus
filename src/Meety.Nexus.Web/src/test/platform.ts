@@ -33,6 +33,8 @@ export class FakeSound implements Sound {
 /** Notifications in memory: the names of the people that they show, with `!` if they make a sound. */
 export class FakeNotifications implements Notifications {
   permission: Notifications['permission'] = 'default';
+  /** As on Android: no calls from the page, messages through the service worker. */
+  showsMessages?: boolean;
   shown: string[] = [];
   readonly #listeners = new Set<() => void>();
 

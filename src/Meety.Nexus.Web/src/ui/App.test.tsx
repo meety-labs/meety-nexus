@@ -1067,15 +1067,24 @@ test('messages: out of sight, the system shows who wrote, and a click opens the 
   await wait(0);
   expect(notifications.messages).toEqual([]); // Not allowed yet.
 
-  notifications.permission = 'granted';
+  notifications.permission = 'impossible'; // Android: no calls from a page,
+  notifications.showsMessages = true; // but messages through the service worker.
   next(3);
+  await act(() => server.event('conversations'));
+  await wait(0);
+  expect(notifications.messages).toHaveLength(1);
+  notifications.messages = [];
+  notifications.showsMessages = undefined;
+
+  notifications.permission = 'granted';
+  next(4);
   await act(() => server.event('conversations'));
   await wait(0);
   expect(notifications.messages).toEqual([
     {
       conversation: summary?.id,
       sender: summary?.last?.author?.displayName,
-      count: 2,
+      count: 3,
       group: false,
     },
   ]);
