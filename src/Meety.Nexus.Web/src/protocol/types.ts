@@ -53,6 +53,8 @@ export interface JoinLink {
   /** The user is in the call on another device already; the link enters with camera, microphone
    * and sound off. */
   alsoElsewhere: boolean;
+  /** How long it can be used to enter from now. */
+  expiresInSeconds: number;
 }
 
 /** What the Client API sends about a call. */

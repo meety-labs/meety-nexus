@@ -1140,12 +1140,14 @@ These times are part of the protocol, not settings of the server.
 `POST /calls/{id}/join` gives a link of this device's own when the call is `ready`:
 
 ```json
-{ "url": "https://meet.example.com/join#CfDJ8…", "alsoElsewhere": false }
+{ "url": "https://meet.example.com/join#CfDJ8…", "alsoElsewhere": false, "expiresInSeconds": 900 }
 ```
 
 - **Open it at once** in a browser or a web view that may use the microphone
   and the camera. It enters without Meety's page for choosing devices, and
-  can be used to enter for 15 minutes.
+  can be used to enter for `expiresInSeconds` (15 minutes). A client that
+  keeps it to open later asks for a new one before then, and after the
+  computer has slept; a meeting already entered stays.
 - **Say where it opens,** with `{ "onLeave": … }`, so that leaving the meeting goes back the right way:
 
   | Client | `onLeave` | Leaving |

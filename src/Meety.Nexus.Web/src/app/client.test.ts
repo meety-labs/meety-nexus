@@ -312,6 +312,26 @@ test('fetches the link on the device that has the call, until it has it, and for
   expect(client.getState()).toMatchObject({ call: { state: 'ended' }, link: null });
 });
 
+test('a link held for the ready call is renewed before it expires, and at once after sleep', async () => {
+  await connect({ ...call('1', 'provisioning', 3), onThisDevice: true });
+  await news(2, { ...call('1', 'ready', 4), onThisDevice: true });
+  expect(await server.answer({ url: link, expiresInSeconds: 900 })).toBe('/calls/1/join');
+  await vi.advanceTimersByTimeAsync(839_000);
+  expect(server.requests).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(1000); // A minute before it expires.
+  expect(client.getState().link).toBe(link); // The old one until the new one is there.
+  expect(await server.answer({ url: `${link}2`, expiresInSeconds: 900 })).toBe('/calls/1/join');
+  expect(client.getState().link).toBe(`${link}2`);
+
+  wake();
+  const asked = server.requests.find((request) => request.path === '/calls/1/join');
+  expect(asked).toBeDefined();
+  expect(client.getState().link).toBeNull(); // Perhaps expired while the computer slept.
+  asked?.answer(200, { url: `${link}3`, expiresInSeconds: 900 });
+  await settle();
+  expect(client.getState().link).toBe(`${link}3`);
+});
+
 test('a full meeting is said while the client asks again, until there is a place', async () => {
   await connect({ ...call('1', 'provisioning', 3), onThisDevice: true });
   await news(2, { ...call('1', 'ready', 4), onThisDevice: true });

@@ -77,6 +77,8 @@ export interface ClientState {
 }
 
 const startAttempts = 3;
+/** Seconds before a meeting link expires when the client asks for a new one. */
+const linkMargin = 60;
 const longestWaitForCall = 10_000;
 const alreadySignedIn = 'urn:meety-nexus:already-signed-in';
 const noOne: ReadonlySet<string> = new Set();
@@ -120,6 +122,8 @@ export class Client {
   #check: (() => void) | null = null;
   /** The call whose link is known or being fetched. */
   #joining: string | null = null;
+  /** Fetches a new link for the call being joined before the one held expires; see `#fetchLink`. */
+  #renewal: { timer: ReturnType<typeof setTimeout>; now: () => void } | null = null;
   #slept = false;
   #deadline: ReturnType<typeof setTimeout> | undefined;
   readonly #history: History;
@@ -243,6 +247,7 @@ export class Client {
     const forgetWake = this.#platform.onWake(() => {
       this.checkAgain();
       this.#slept = true;
+      this.#renewal?.now(); // Timers may have stood still: the link held may have expired.
       this.#session?.renew();
       this.#doubt();
     });
@@ -306,6 +311,7 @@ export class Client {
       this.#session?.stop();
       this.#session = null;
       this.#joining = null;
+      this.#stopRenewal();
       this.#forgetUser();
       this.#state = nobody;
     };
@@ -685,6 +691,7 @@ export class Client {
     this.#wakes.forget();
     this.#session = null;
     this.#joining = null;
+    this.#stopRenewal();
     this.#forgetUser();
     const { soundBlocked, notifications, offeredCode } = this.#state;
     this.#update(
@@ -748,6 +755,7 @@ export class Client {
     this.#followHistory(connection === 'connected' && (!call || isOver(call)) ? revision : null);
     if (joinable !== this.#joining) {
       this.#joining = joinable;
+      this.#stopRenewal();
       if (joinable) {
         void this.#fetchLink(joinable, signal);
       }
@@ -760,6 +768,7 @@ export class Client {
     if (!this.#life.signal.aborted) {
       this.#life.abort();
       clearTimeout(this.#deadline);
+      this.#stopRenewal();
       this.#session?.stop();
       this.#ringer.stop();
       this.#notifier.stop();
@@ -896,11 +905,37 @@ export class Client {
           { link: answer.url, alsoElsewhere: answer.alsoElsewhere, meetingFull: false },
           signal,
         );
+        this.#renewLink(id, answer.expiresInSeconds, signal);
         if (this.becomesMeeting) {
           this.#finish(() => this.#platform.enter(answer.url));
         }
       }
     });
+  }
+
+  /** A link is only good for entering while it is valid: a minute before it expires the client asks for a new one, and
+   * shows the old one meanwhile. After the computer has slept, `now` drops it at once and asks. */
+  #renewLink(id: string, expiresInSeconds: number, signal: AbortSignal) {
+    this.#stopRenewal();
+    const again = (drop: boolean) => {
+      this.#stopRenewal();
+      if (this.#joining !== id || signal.aborted) {
+        return;
+      }
+      if (drop) {
+        this.#update({ link: null, alsoElsewhere: false }, signal);
+      }
+      void this.#fetchLink(id, signal);
+    };
+    const timer = setTimeout(() => again(false), Math.max(0, expiresInSeconds - linkMargin) * 1000);
+    this.#renewal = { timer, now: () => again(true) };
+  }
+
+  #stopRenewal() {
+    if (this.#renewal) {
+      clearTimeout(this.#renewal.timer);
+      this.#renewal = null;
+    }
   }
 
   /** What the user has changed is fetched at once; the event stream would say it, too. */

@@ -30,7 +30,7 @@ public enum Departure
 public sealed class MeetingJoining(CallService calls, MeetyClient meety, PublicAddress address)
 {
     /// <summary>Long enough for a browser to open Meety's page; it bounds only entering.</summary>
-    private static readonly TimeSpan LinkLifetime = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan LinkLifetime = TimeSpan.FromMinutes(15);
 
     /// <summary>A personal link for another browser is shown, maybe as a QR code: as short as is still usable.</summary>
     public static readonly TimeSpan ElsewhereLifetime = TimeSpan.FromMinutes(5);

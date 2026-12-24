@@ -38,10 +38,14 @@ test('joining gives the link, or what is true now', async () => {
   await expect(answer(200, { url: 'https://meet.test/a' }).join('1')).resolves.toEqual({
     url: 'https://meet.test/a',
     alsoElsewhere: false,
+    expiresInSeconds: 900, // Without a lifetime: the 15 minutes Nexus gives.
   });
   await expect(
-    answer(200, { url: 'https://meet.test/b', alsoElsewhere: true }).join('1', 'closeOrReturn'),
-  ).resolves.toEqual({ url: 'https://meet.test/b', alsoElsewhere: true });
+    answer(200, { url: 'https://meet.test/b', alsoElsewhere: true, expiresInSeconds: 600 }).join(
+      '1',
+      'closeOrReturn',
+    ),
+  ).resolves.toEqual({ url: 'https://meet.test/b', alsoElsewhere: true, expiresInSeconds: 600 });
   expect(requests.at(-1)).toEqual(['POST', '/api/v1/calls/1/join', '{"onLeave":"closeOrReturn"}']);
   await expect(
     answer(200, { url: 'https://meet.test/c', expiresInSeconds: 300 }).joinElsewhere('1'),

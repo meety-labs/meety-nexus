@@ -8,6 +8,9 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- The answer of `POST /calls/{id}/join` says how long the link can be used to enter (`expiresInSeconds`). The web client
+  asks for a new link a minute before then and after the computer has slept, so **Open meeting** never offers an
+  expired one.
 - A full meeting is told apart from an outage: joining, a link for another device and media credentials answer
   `503 meeting-full` with `Retry-After: 10`. The web client says "The meeting is full. Waiting for a place." and keeps
   asking.

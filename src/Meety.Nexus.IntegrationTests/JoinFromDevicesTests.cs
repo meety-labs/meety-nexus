@@ -30,6 +30,7 @@ public sealed class JoinFromDevicesTests(PostgresServer postgres) : IAsyncLifeti
         Accounts.Answer first = await laptop.ActAsync(call, "join");
         Assert.Equal(HttpStatusCode.OK, first.Status);
         Assert.False(first.Body.GetProperty("alsoElsewhere").GetBoolean()); // Bob is not there yet.
+        Assert.Equal(900, first.Body.GetProperty("expiresInSeconds").GetInt32()); // Kept longer, the client asks again.
 
         _meety.Present(call, "caller", "recipient");
         await scene.Server.UntilAsync(async () => (await laptop.ActAsync(call, "join")).Body.GetProperty("alsoElsewhere").GetBoolean());

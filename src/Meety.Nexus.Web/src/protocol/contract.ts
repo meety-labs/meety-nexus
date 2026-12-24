@@ -150,9 +150,12 @@ export const isLink = (value: unknown): value is { url: string } =>
   isObject(value) && typeof value.url === 'string' && /^https?:\/\//.test(value.url);
 
 /** A link to the meeting of a call for this device. */
-export const isJoinLink = (value: unknown): value is { url: string; alsoElsewhere?: boolean } =>
+export const isJoinLink = (
+  value: unknown,
+): value is { url: string; alsoElsewhere?: boolean; expiresInSeconds?: number } =>
   isLink(value) &&
-  ['undefined', 'boolean'].includes(typeof (value as { alsoElsewhere?: unknown }).alsoElsewhere);
+  ['undefined', 'boolean'].includes(typeof (value as { alsoElsewhere?: unknown }).alsoElsewhere) &&
+  ['undefined', 'number'].includes(typeof (value as { expiresInSeconds?: unknown }).expiresInSeconds);
 
 /** A personal link for another browser. */
 export const isElsewhereLink = (

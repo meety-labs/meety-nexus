@@ -57,7 +57,9 @@ public static class CallEndpoints
     /// only in memory.</param>
     /// <param name="AlsoElsewhere">The user is in this call on another device already: the link enters with camera,
     /// microphone and sound off. Say so.</param>
-    public sealed record JoinAnswer(string Url, bool AlsoElsewhere = false);
+    /// <param name="ExpiresInSeconds">How long the link can be used to enter from now. A client that keeps it asks for a new
+    /// one before then; a meeting entered stays.</param>
+    public sealed record JoinAnswer(string Url, bool AlsoElsewhere = false, int ExpiresInSeconds = 0);
 
     /// <param name="Url">A personal link for another browser, to show as text and QR code. Whoever has it can join as the
     /// user while it is valid; keep it only in memory, and hide it when it expires.</param>
@@ -211,7 +213,8 @@ public static class CallEndpoints
     {
         JoinOutcome joined = await joining.JoinAsync(context.Device(), id, request?.OnLeave ?? Departure.Close, context.RequestAborted).ConfigureAwait(false);
         return joined.Admission is null ? Answer(joined.Result, time)
-            : joined.Admission.Link is { } link ? TypedResults.Ok(new JoinAnswer(link, joined.Additional))
+            : joined.Admission.Link is { } link
+                ? TypedResults.Ok(new JoinAnswer(link, joined.Additional, (int)MeetingJoining.LinkLifetime.TotalSeconds))
             : NotAdmitted(joined.Admission, context, "Not available at the moment. Try again.");
     }
 

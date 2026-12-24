@@ -359,6 +359,8 @@ export interface JoinAnswer {
   url: string;
   /** The user is in this call on another device already: the link enters with camera, microphone and sound off. Say so. */
   alsoElsewhere?: boolean;
+  /** How long the link can be used to enter from now. A client that keeps it asks for a new one before then; a meeting entered stays. */
+  expiresInSeconds?: number;
 }
 
 export interface JoinRequest {
