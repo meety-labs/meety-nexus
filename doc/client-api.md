@@ -1388,9 +1388,9 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 | `GET /conversations/{id}/threads/{root}/replies` | → `root` (the message as it is now), `messages` (its replies, oldest first), `complete`, `position`. `before` and `limit` as above | `invalid-conversation`, `message-not-found` |
 | `GET /conversations/{id}/changes?after={position}` | → `messages`, `position`, `hasMore`, `reset`, `visibleAfter`. Every message and reply that changed after the position; `limit` up to 200, also without it | `invalid-conversation` |
 | `POST /conversations/{id}/messages` | `requestId`, `text` (with files it may be left out), optional `threadId` (a reply), optional `attachments` (IDs of uploads) → `201` the message, `Location` its address | `invalid-message`, `message-not-found`, `nested-thread`, `person-removed`, `request-id-reused`, `attachment-not-found`, `too-many-attachments`, `files-unavailable`, `too-many-requests` |
-| `PATCH /conversations/{id}/messages/{message}` | `text`, `expectedContentRevision`, optional `attachments` (all files afterwards) → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author`, `precondition-required`, `edit-conflict`, `attachment-not-found`, `too-many-attachments`, `files-unavailable` |
+| `PATCH /conversations/{id}/messages/{message}` | `text`, `expectedContentRevision`, optional `attachments` (all files afterwards) → the message. Its author only | `invalid-message`, `message-not-found`, `not-the-author`, `person-removed`, `precondition-required`, `edit-conflict`, `attachment-not-found`, `too-many-attachments`, `files-unavailable` |
 | `DELETE /conversations/{id}/messages/{message}` | → `204`. Its author only; it keeps its place without text and files | `message-not-found`, `not-the-author` |
-| `PUT /conversations/{id}/messages/{message}/reactions` | `emoji`, `on` (`true` or `false`) → the message. Every member; repeating it changes nothing | `invalid-reaction`, `message-not-found`, `too-many-reactions`, `too-many-requests` |
+| `PUT /conversations/{id}/messages/{message}/reactions` | `emoji`, `on` (`true` or `false`) → the message. Every member; repeating it changes nothing | `invalid-reaction`, `message-not-found`, `person-removed`, `too-many-reactions`, `too-many-requests` |
 | `POST /conversations/{id}/typing` | optional `threadId` → `204`. Nothing is saved; the other members get the event `typing` | `message-not-found`, `too-many-requests` |
 | `PUT /conversations/{id}/read` | `upTo` (a sequence) → `204`, on all devices of the user | `invalid-conversation` |
 | `POST /conversations/{id}/attachments?name={name}` | the file as the body, raw bytes, its type as `Content-Type` → `201` the file with `locationRemoved`, `Location` its download. With `removesPhotoLocation`, the location is removed from JPEG, PNG and WebP | `invalid-attachment`, `file-too-large`, `quota-exceeded`, `attachment-refused`, `storage-full`, `files-unavailable`, `switched-off`, `too-many-requests` |
@@ -1435,7 +1435,8 @@ everybody else every request about it answers `404 conversation-not-found`, whet
 - **Removed users:** when an administrator deletes an account, its messages and reactions stay with a person whose
   `removed` is `true`, whose name is `Removed user` and whose `loginName` is empty; show your own text for it if you like.
   It leaves its groups (a group without another owner gets all its members as owners) and stays the other person of its
-  direct conversations, which can then be read but not written in (`person-removed`). It is never found, listed or
+  direct conversations, which can then be read but not written in (`person-removed` for new messages, edits and
+  reactions; deleting an own message and clearing the own history still work). It is never found, listed or
   called, and its login name is free for a new account.
 - **What a conversation says:** in the list, each has `id`, `kind`, `name` (of a group, or `null`: then the others
   name it), `others` (up to three other members, the earliest first), `members` (how many, with the own user), `role`

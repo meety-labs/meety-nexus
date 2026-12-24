@@ -186,6 +186,8 @@ public sealed class ConversationTests(PostgresServer postgres)
         Assert.Equal((HttpStatusCode.Conflict, Problems.NotTheAuthor), (foreign.Status, foreign.Type));
         Accounts.Answer unsure = await scene.Alice.PatchAsync(at, new { text = "One, corrected" });
         Assert.Equal(((HttpStatusCode)428, Problems.PreconditionRequired), (unsure.Status, unsure.Type));
+        Accounts.Answer nothing = await scene.Alice.PatchAsync(at, new { text = "One, corrected", expectedContentRevision = (long?)null });
+        Assert.Equal(((HttpStatusCode)428, Problems.PreconditionRequired), (nothing.Status, nothing.Type));
         Accounts.Answer edited = await scene.Alice.PatchAsync(at, new { text = "One, corrected", expectedContentRevision = 1 });
         Assert.Equal((HttpStatusCode.OK, 2L), (edited.Status, edited.Body.GetProperty("contentRevision").GetInt64()));
         Assert.NotEqual(JsonValueKind.Null, edited.Body.GetProperty("editedAt").ValueKind);

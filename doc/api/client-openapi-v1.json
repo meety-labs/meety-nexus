@@ -4657,6 +4657,16 @@
               }
             }
           },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -6345,13 +6355,19 @@
       },
       "EditRequest": {
         "required": [
-          "text"
+          "text",
+          "expectedContentRevision"
         ],
         "type": "object",
         "properties": {
           "text": {
             "type": "string",
             "description": "Plain text, 1 to 4000 characters after trimming; may be empty while the message has files."
+          },
+          "expectedContentRevision": {
+            "type": "integer",
+            "description": "The `contentRevision` of the message that the edit began from. Required; if the message has changed since, the edit is refused with `edit-conflict` and the message as it is now.",
+            "format": "int64"
           },
           "attachments": {
             "type": [
@@ -6363,14 +6379,6 @@
               "format": "uuid"
             },
             "description": "All files of the message afterwards: those left out go, new IDs are own uploads in this conversation that were not sent yet. Omit it to keep the files."
-          },
-          "expectedContentRevision": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "description": "The `contentRevision` of the message that the edit began from. Required; if the message has changed since, the edit is refused with `edit-conflict` and the message as it is now.",
-            "format": "int64"
           }
         }
       },

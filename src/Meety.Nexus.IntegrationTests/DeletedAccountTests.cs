@@ -68,7 +68,7 @@ public sealed class DeletedAccountTests(PostgresServer postgres)
         await using Scene scene = await SceneAsync();
         Accounts.Answer direct = await scene.Alice.PostAsync("/api/v1/conversations", new { kind = "direct", with = scene.Bob.User });
         Guid id = direct.Body.GetProperty("id").GetGuid();
-        await SendAsync(scene.Alice, id, "Hello");
+        Guid hello = await SendAsync(scene.Alice, id, "Hello");
         FollowedConversation alice = await FollowedConversation.StartAsync(scene.Alice, id);
 
         await DeleteAsync(scene, "bob");
@@ -79,6 +79,13 @@ public sealed class DeletedAccountTests(PostgresServer postgres)
         Assert.Equal((scene.Bob.User, true), (other.GetProperty("id").GetGuid(), other.GetProperty("removed").GetBoolean()));
         Accounts.Answer refused = await scene.Alice.PostAsync($"/api/v1/conversations/{id}/messages", new { requestId = Guid.NewGuid(), text = "Still there?" });
         Assert.Equal((HttpStatusCode.Conflict, Problems.PersonRemoved), (refused.Status, refused.Type));
+        string message = $"/api/v1/conversations/{id}/messages/{hello}";
+        Accounts.Answer edit = await scene.Alice.PatchAsync(message, new { text = "Hello?", expectedContentRevision = 1 });
+        Accounts.Answer react = await scene.Alice.PutAsync($"{message}/reactions", new { emoji = "👍", on = true });
+        Assert.Equal((HttpStatusCode.Conflict, Problems.PersonRemoved), (edit.Status, edit.Type));
+        Assert.Equal((HttpStatusCode.Conflict, Problems.PersonRemoved), (react.Status, react.Type));
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync(message)).Status); // The own history stays the user's.
+        await alice.AssertSameAsFreshAsync();
 
         await DeleteAsync(scene, "alice");
         Assert.Equal((0L, 0L), (await scene.CountAsync("conversations"), await scene.CountAsync("messages")));

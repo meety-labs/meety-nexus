@@ -283,10 +283,10 @@ export interface DirectoryAnswer {
 export interface EditRequest {
   /** Plain text, 1 to 4000 characters after trimming; may be empty while the message has files. */
   text: string;
+  /** The `contentRevision` of the message that the edit began from. Required; if the message has changed since, the edit is refused with `edit-conflict` and the message as it is now. */
+  expectedContentRevision: number;
   /** All files of the message afterwards: those left out go, new IDs are own uploads in this conversation that were not sent yet. Omit it to keep the files. */
   attachments?: null | string[];
-  /** The `contentRevision` of the message that the edit began from. Required; if the message has changed since, the edit is refused with `edit-conflict` and the message as it is now. */
-  expectedContentRevision?: null | number;
 }
 
 export interface ElsewhereAnswer {

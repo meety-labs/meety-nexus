@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The client API description requires `expectedContentRevision` (not null) when a message is edited, as the server
+  always did, and lists `428 precondition-required`. Generated clients now require it.
+
+### Fixed
+
+- A direct conversation whose other person was removed is read-only for edits and reactions too
+  (`409 person-removed`), as for new messages. Deleting an own message still works.
+
 ## [0.5.0] - 2026-12-24
 
 Calls in step with their meetings in Meety 0.5, joining from several devices, messages read and edited in a new way,

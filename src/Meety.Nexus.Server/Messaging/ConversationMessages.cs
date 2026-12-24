@@ -267,6 +267,11 @@ public sealed partial class ConversationMessages(
                 return ConversationOutcome.MessageNotFound; // Nothing left to edit.
             }
 
+            if (await DeletedAccounts.HasRemovedPartnerAsync(scope).ConfigureAwait(false))
+            {
+                return ConversationOutcome.PersonRemoved; // Read-only, as for new messages.
+            }
+
             if (message.ContentRevision != expected)
             {
                 return ConversationOutcome.EditConflict;
@@ -396,6 +401,11 @@ public sealed partial class ConversationMessages(
             if (message is null)
             {
                 return ConversationOutcome.MessageNotFound;
+            }
+
+            if (await DeletedAccounts.HasRemovedPartnerAsync(scope).ConfigureAwait(false))
+            {
+                return ConversationOutcome.PersonRemoved; // Read-only, as for new messages.
             }
 
             NexusDbContext database = scope.Database;

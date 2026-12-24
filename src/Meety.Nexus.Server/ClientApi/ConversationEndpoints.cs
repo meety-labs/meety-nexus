@@ -130,7 +130,7 @@ public static class ConversationEndpoints
     /// conversation that were not sent yet. Omit it to keep the files.</param>
     /// <param name="ExpectedContentRevision">The `contentRevision` of the message that the edit began from. Required; if the message
     /// has changed since, the edit is refused with `edit-conflict` and the message as it is now.</param>
-    public sealed record EditRequest(string? Text, IReadOnlyList<Guid>? Attachments = null, long? ExpectedContentRevision = null);
+    public sealed record EditRequest(string? Text, long? ExpectedContentRevision, IReadOnlyList<Guid>? Attachments = null);
 
     /// <param name="Emoji">One emoji, with its modifiers, such as a skin tone.</param>
     /// <param name="On">`true` to put it on the message, `false` to take it away.</param>
@@ -216,7 +216,8 @@ public static class ConversationEndpoints
                 + "not sent yet. Without it the files stay. The text may be empty while the message has files. `expectedContentRevision` is "
                 + "required: an edit of a message that changed since is refused with `edit-conflict`, with the message as it is now in `message`.")
             .Produces<MessageItem>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
         conversations.MapDelete("/{id:guid}/messages/{message:guid}", DeleteAsync).WithName("DeleteMessage").WithSummary("Delete an own message")
             .WithDescription("It keeps its place without its text and its files.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
