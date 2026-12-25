@@ -150,7 +150,7 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
             (503, "urn:meety:media-unavailable", Problems.Unavailable, "Warning"),
             (500, null, Problems.Unavailable, "Warning"),
             (404, "urn:meety:conference-not-found", Problems.Unavailable, "Warning"),
-            (409, "urn:meety:conference-full", Problems.Unavailable, "Warning"),
+            (409, "urn:meety:conference-full", Problems.MeetingFull, "Warning"), // Not an outage: the client waits for a place.
             (404, null, Problems.Unavailable, "Error"), // older than this request
             (401, "urn:meety:api-key-invalid", Problems.Unavailable, "Error"),
             (400, "urn:meety:invalid-participant", Problems.Unavailable, "Error"),
