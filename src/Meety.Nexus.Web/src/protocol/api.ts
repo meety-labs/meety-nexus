@@ -674,7 +674,11 @@ export class Api {
     }
     const { url, alsoElsewhere, expiresInSeconds } = valid(answer.body, isJoinLink);
     // Without a lifetime (or 0) the link is the 15 minutes that Nexus has always given.
-    return { url, alsoElsewhere: alsoElsewhere ?? false, expiresInSeconds: expiresInSeconds || 900 };
+    return {
+      url,
+      alsoElsewhere: alsoElsewhere ?? false,
+      expiresInSeconds: expiresInSeconds || 900,
+    };
   }
 
   /** A personal link for another browser, which needs no Nexus, or what is true now if there is none.

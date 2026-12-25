@@ -155,7 +155,9 @@ export const isJoinLink = (
 ): value is { url: string; alsoElsewhere?: boolean; expiresInSeconds?: number } =>
   isLink(value) &&
   ['undefined', 'boolean'].includes(typeof (value as { alsoElsewhere?: unknown }).alsoElsewhere) &&
-  ['undefined', 'number'].includes(typeof (value as { expiresInSeconds?: unknown }).expiresInSeconds);
+  ['undefined', 'number'].includes(
+    typeof (value as { expiresInSeconds?: unknown }).expiresInSeconds,
+  );
 
 /** A personal link for another browser. */
 export const isElsewhereLink = (
