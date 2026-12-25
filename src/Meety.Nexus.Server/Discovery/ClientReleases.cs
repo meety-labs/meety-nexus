@@ -10,7 +10,7 @@ public static class ClientReleases
     public static readonly ClientVersion? DesktopMinimum = new ClientVersion(0, 2, 0);
 
     /// <summary>The Desktop that this release was tested with.</summary>
-    public static readonly ClientVersion? DesktopRecommended = new ClientVersion(0, 2, 0);
+    public static readonly ClientVersion? DesktopRecommended = new ClientVersion(0, 2, 1);
 
     /// <summary>The files of an official release of Desktop, as its release workflow names them.</summary>
     public static IReadOnlyList<DownloadOptions> DesktopDownloads(ClientVersion version)

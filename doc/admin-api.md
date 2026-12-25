@@ -201,14 +201,14 @@ A user looks like this:
 
 ```json
 {
-  "server": { "version": "0.5.0", "commit": "d3b54d1bb9", "startedAt": "2026-12-11T06:36:19.574+00:00", "ready": true,
+  "server": { "version": "0.5.1", "commit": "d3b54d1bb9", "startedAt": "2026-12-11T06:36:19.574+00:00", "ready": true,
     "processorPercent": 0.4, "memoryBytes": 213561344, "memoryLimitBytes": null, "openStreams": 2 },
   "database": { "answerMilliseconds": 0.3, "version": "18.7", "sizeBytes": 8992447,
     "connections": 3, "maxConnections": 100, "checkedAt": "2026-12-11T06:37:26.027+00:00" },
   "accounts": { "users": 2, "disabledUsers": 1, "devices": 2, "connectedDevices": 2 },
   "calls": { "current": [], "currentCount": 0,
     "lastDay": [{ "outcome": "ended", "count": 1 }], "lastWeek": [{ "outcome": "ended", "count": 1 }] },
-  "meety": { "reachable": true, "integrationApi": true, "version": "0.5.0", "updateTo": null,
+  "meety": { "reachable": true, "integrationApi": true, "version": "0.5.1", "updateTo": null,
     "checkedAt": "2026-12-11T06:37:26.034+00:00",
     "lastRequest": { "at": "2026-12-11T06:36:58.412+00:00", "result": "created" } },
   "mail": { "on": true, "lastSentAt": "2026-12-11T06:30:02.118+00:00", "lastFailure": null }

@@ -14,7 +14,7 @@ services:
       edge:
 
   meety:
-    image: ${MEETY_IMAGE:-docker.io/russlank/meety:0.5.0}
+    image: ${MEETY_IMAGE:-docker.io/russlank/meety:0.5.1}
     restart: unless-stopped
     depends_on: [livekit]
     environment:

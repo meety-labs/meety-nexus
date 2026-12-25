@@ -32,11 +32,11 @@ folder of the installation, `deploy/compose`.
 
 ```console
 $ ./nexus status
-Nexus     0.5.0 (d3b54d1bb9), since 2026-12-11 06:36 UTC, ready
+Nexus     0.5.1 (d3b54d1bb9), since 2026-12-11 06:36 UTC, ready
 Database  PostgreSQL 18.7, 8 MB, 3 of 100 connections
 Accounts  2 users, 0 disabled, 2 devices, 1 connected
 Calls     0 now, 2 in the last 24 hours
-Meety     answers, version 0.5.0, integration API on
+Meety     answers, version 0.5.1, integration API on
 Mail      last sent 2026-12-11 06:30 UTC
 ```
 

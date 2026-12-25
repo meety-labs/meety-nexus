@@ -161,7 +161,7 @@ It says nothing about users.
 {
   "format": 1,
   "product": "meety-nexus",
-  "server": { "version": "0.5.0", "commit": "6c7f2b4501" },
+  "server": { "version": "0.5.1", "commit": "6c7f2b4501" },
   "installation": { "name": "Example" },
   "apis": { "client": { "base": "/api/v1", "contract": "0.5", "oldest": "0.5" } },
   "clients": {
@@ -173,7 +173,7 @@ It says nothing about users.
       "downloads": [{ "platform": "windows-x64", "kind": "installer", "url": "https://…/meety-nexus-desktop-setup-0.2.1-x64.exe" }]
     }
   },
-  "links": { "guide": "https://github.com/russlank/meety-nexus/blob/v0.5.0/doc/client-api.md" }
+  "links": { "guide": "https://github.com/russlank/meety-nexus/blob/v0.5.1/doc/client-api.md" }
 }
 ```
 

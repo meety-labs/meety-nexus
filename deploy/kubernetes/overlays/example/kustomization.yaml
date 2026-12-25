@@ -16,7 +16,7 @@ resources:
 
 images:
   - name: docker.io/russlank/meety-nexus
-    newTag: 0.5.0
+    newTag: 0.5.1
 
 # Their names get a hash of the content, so a changed setting starts Nexus again.
 configMapGenerator:

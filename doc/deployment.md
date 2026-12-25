@@ -494,7 +494,7 @@ docker compose up -d --wait
 
 | `NEXUS_VERSION` | Follows |
 |---|---|
-| `0.5.0` | Nothing. Recommended |
+| `0.5.1` | Nothing. Recommended |
 | `0.5` | Every release of 0.5. They can change the tables. Only with backups that you have tried |
 | `latest` | Every release. Only with backups that you have tried |
 
@@ -512,6 +512,7 @@ Other pairs that were tried:
 
 | Nexus | Meety | Result |
 |---|---|---|
+| 0.5.1 | 0.5.0 | Works (the tests against Meety) |
 | 0.1.0 | 0.4.0 | Works |
 | 0.4.2 | 0.4.1 | Works; meeting tabs stay open after leaving |
 | 0.4.0 | 0.3.2 | Calls work. [Clients that show the conversation themselves](client-api.md#with-a-client-of-your-own) do not |

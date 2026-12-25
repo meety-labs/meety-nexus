@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
+Corrections from the review of 0.5.0: push for messages while a window is open but out of sight, edits that no
+longer overwrite another device's change, cleared threads that stay away, and a full meeting that is not an outage.
+Tested with Meety 0.5.1 and 0.5.0 and PostgreSQL 18.
+
+Upgrading: set `NEXUS_VERSION=0.5.1` (Kubernetes: `newTag` in the overlay). No new settings and no changes to the
+tables. `compose.meety.yaml` now starts Meety 0.5.1; Nexus still works with Meety 0.5.0. The discovery document
+recommends Desktop 0.2.1, which needs this release to stop counting a window in the tray as read.
+
 ### Added
 
 - The answer of `POST /calls/{id}/join` says how long the link can be used to enter (`expiresInSeconds`). The web client
@@ -14,6 +24,9 @@ All notable changes are recorded here. The format follows
 - A full meeting is told apart from an outage: joining, a link for another device and media credentials answer
   `503 meeting-full` with `Retry-After: 10`. The web client says "The meeting is full. Waiting for a place." and keeps
   asking.
+- On a touch screen the web client offers two buttons for attaching, **Photos and videos** and **Files**; a picture or
+  video that did not load offers **Retry**; a picture much larger than the window is shown whole in the viewer (UI
+  library 0.8.0).
 
 ### Changed
 
@@ -631,7 +644,10 @@ Tested with Meety 0.3.2 and PostgreSQL 18. How to begin:
 - The `arm64` image has not been tried on such a machine yet. It has the same
   application files as the one for `amd64`.
 
-[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.7...HEAD
+[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/russlank/meety-nexus/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/russlank/meety-nexus/compare/v0.4.8...v0.5.0
+[0.4.8]: https://github.com/russlank/meety-nexus/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/russlank/meety-nexus/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/russlank/meety-nexus/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/russlank/meety-nexus/compare/v0.4.4...v0.4.5

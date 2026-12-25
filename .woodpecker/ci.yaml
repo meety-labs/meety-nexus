@@ -22,7 +22,7 @@ services:
           auto_create: false
 
   meety:
-    image: russlank/meety:0.5.0
+    image: russlank/meety:0.5.1
     directory: /app # Otherwise it starts in the workspace and does not find its files.
     environment:
       Meety__PublicBaseUrl: https://meet.example.test
